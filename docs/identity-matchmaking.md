@@ -15,3 +15,7 @@ Authenticated HTTP requests have a bounded, per-tenant-and-subject fixed-window 
 ## Authenticated editor candidate
 
 During Play, open shared race tools and switch to authenticated matchmaking. Enter an operator-approved course ID and short-lived race access token. The editor uses same-origin bearer requests with no cookies, redirects or persistent token storage, verifies the canonical course SHA-256, caches validated course data and rejects mismatched identities or backwards snapshot ticks. Poll/input runs sequentially; each request has a ten-second deadline and a bounded response. Leave, switch tools, stop or clear credentials disconnects and restores the local authored playtest; the private server expires abandoned tickets. Local anonymous race tools remain available. A real loopback two-browser regression uses signed synthetic identities and the actual authoritative simulation; live login and public deployment remain open. Full CI required.
+
+## Page lifecycle and credential cleanup candidate
+
+On pagehide, the authenticated editor now cancels pending requests and polling, sends a best-effort leave with keepalive, disconnects the authoritative viewport exactly once and clears in-memory credentials and match UI. Restored pages must explicitly authenticate again. The server's existing ticket expiry remains the fallback when leave cannot be delivered. Automated coverage dispatches persisted page lifecycle events after a real signed two-client race, but does not certify actual physical-device or back/forward-cache behavior. Full CI required.
