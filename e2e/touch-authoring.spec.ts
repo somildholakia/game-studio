@@ -5,10 +5,14 @@ test('touch-capable mobile profiles author, edit, save and reopen a scene in bot
  const page=await context.newPage();
  try{
   await page.goto('/');await expect(page.getByLabel('3D game viewport',{exact:true})).toBeVisible();
-  expect(await page.evaluate(()=>navigator.maxTouchPoints)).toBeGreaterThan(0);
-  await page.evaluate(()=>{(window as any).__touchAuthoring=0;document.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')(window as any).__touchAuthoring++;},true);});
+  // Some Linux browser engines report zero maxTouchPoints even with Playwright touch emulation.
+  // Require trusted touch pointer delivery instead of overriding navigator or dispatching synthetic DOM events.
+  const touchPoints=await page.evaluate(()=>navigator.maxTouchPoints);
+  await page.evaluate(()=>{(window as any).__touchAuthoring=0;document.addEventListener('pointerdown',e=>{if(e.isTrusted&&e.pointerType==='touch')(window as any).__touchAuthoring++;},true);});
+  test.info().annotations.push({type:'touch capability',description:`${browserName}: navigator.maxTouchPoints=${touchPoints}; trusted pointer delivery required`});
   const workspace=page.locator('aside').first(),inspector=page.locator('aside').last();
   await workspace.getByRole('button',{name:'Load Treasure Run'}).tap();
+  expect(await page.evaluate(()=>(window as any).__touchAuthoring),'browser must deliver a trusted touch pointer, not a mouse fallback').toBeGreaterThan(0);
   await workspace.getByRole('button',{name:'+ box',exact:true}).tap();
   await workspace.getByRole('button',{name:'box',exact:true}).tap();
   const name=inspector.getByLabel('Name',{exact:true});await name.tap();await name.fill('Touch authored prop');
