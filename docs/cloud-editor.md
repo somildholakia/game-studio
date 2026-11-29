@@ -13,3 +13,7 @@ The production-preview regression reached the second successful backup in Valida
 ## Cancellation and bounded operation lifetime
 
 A backup operation has a 30-second total deadline; the creator can also cancel the active request or clear credentials while it is in flight. Cancellation invalidates the local history and pending review, and late completion cannot overwrite a new request. The editor explicitly warns that a remote write may already have committed, so refresh history before retrying. The response parser requires the exact JSON media type (parameters allowed). The browser regression stalls responses and checks cancellation, credential clearing and recovery. Existing actual HTTP backup acceptance remains unchanged. Full CI required.
+
+## Tenant admission candidate
+
+The private backup server enforces an independent process-local per-tenant admission budget: 120 requests per minute, at most four in-flight operations, and at most 1,024 tracked tenants by default. Different credentials for one tenant share the budget. Entries with active operations cannot be evicted; when the table is full, new tenants fail closed until inactive windows expire. An idempotent release runs even when a storage operation fails. The global request/concurrency cap remains in effect. This limits storage work, not distributed traffic or socket buffering; production ingress, multi-instance quotas and monitoring are still required. Deterministic and real HTTP regressions exercise cross-tenant progress and quota isolation. Full CI required.
