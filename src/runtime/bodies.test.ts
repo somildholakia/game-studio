@@ -47,3 +47,16 @@ it('transfers floor friction into spin for opt-in rolling spheres',()=>{
  const specs=compileBodies(p);let state=initialBodies(specs);for(let i=0;i<120;i++)state=advanceBodies(specs,state,[],[floor],[],20,-30,1/120,noContactPlayer,[0,0,0]);
  const b=state.get(specs[0].id)!;expect(b.position[1]).toBeCloseTo(.75);expect(b.angular!.angularVelocity[2]).toBeLessThan(-1);expect(b.velocity[0]).toBeLessThan(3);expect(b.velocity[0]+.75*b.angular!.angularVelocity[2]).toBeCloseTo(0,3);
 });
+
+const sphereFixture=(positions:[number,number,number][],velocities:[number,number,number][])=>({version:1,name:'Spheres',entities:positions.map((position,i)=>({...entity('sphere'),id:'sphere'+i,role:'dynamic' as const,position,body:{...defaultBody,velocity:velocities[i],restitution:0,friction:0,angular:{velocity:[0,0,0] as [number,number,number],damping:0}}}))} as Project);
+it('preserves diagonally separated opt-in spheres despite overlapping AABBs',()=>{
+ const specs=compileBodies(sphereFixture([[0,5,0],[1.2,6.2,0]],[[0,0,0],[0,0,0]]));
+ const state=contactStep(specs,1/120);expect(state.get('sphere0')!.position).toEqual([0,5,0]);expect(state.get('sphere1')!.position).toEqual([1.2,6.2,0]);
+});
+it('applies radial normal impulses at glancing spherical contact',()=>{
+ const specs=compileBodies(sphereFixture([[-2,5.9,0],[0,5,0]],[[10,0,0],[0,0,0]]));
+ const state=contactStep(specs,.1),a=state.get('sphere0')!,b=state.get('sphere1')!;
+ expect(a.velocity[1]).toBeGreaterThan(0);expect(b.velocity[1]).toBeLessThan(0);
+ expect(a.velocity[0]+b.velocity[0]).toBeCloseTo(10);expect(a.velocity[1]+b.velocity[1]).toBeCloseTo(0);
+ expect(Math.hypot(...a.angular!.angularVelocity)).toBeLessThan(1e-8);expect(Math.hypot(...b.angular!.angularVelocity)).toBeLessThan(1e-8);
+});

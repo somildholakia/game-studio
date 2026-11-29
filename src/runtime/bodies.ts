@@ -1,5 +1,6 @@
 import type {Project,Vec3} from '../core/project';
 import {bounds,moveAxis,overlaps,combineBounds,type Bounds,type BoundsSource} from './collision';
+import {spherePenetration,sweepSphereAxis,sphereContactNormal} from './sphereContacts';
 import {eulerQuaternion,integrateAngular,inverseInertia,rotatedHalf,solveAngularContact,type AngularState,type InertialBody} from './angularContacts';
 export type AngularSettings={velocity:Vec3;damping:number};
 export type BodySettings={mass:number;restitution:number;friction:number;velocity:Vec3;angular?:AngularSettings};
@@ -45,6 +46,17 @@ function separateBodies(specs:readonly BodySpec[],states:Map<string,BodyState>,s
   for(let i=0;i<specs.length;i++)for(let j=i+1;j<specs.length;j++){
    const sa=specs[i],sb=specs[j],a=states.get(sa.id)!,b=states.get(sb.id)!;
    const ah=bodyBounds(sa,a).half,bh=bodyBounds(sb,b).half;
+   if(sa.angularShape?.sphere&&sb.angularShape?.sphere){
+    const contact=spherePenetration(a.position,b.position,ah[0]+bh[0]);if(!contact)continue;
+    const ia=1/sa.settings.mass,ib=1/sb.settings.mass,sum=ia+ib,depth=contact.depth+1e-6;
+    const pa=a.position.map((v,k)=>v+contact.normal[k]*depth*ia/sum) as Vec3,pb=b.position.map((v,k)=>v-contact.normal[k]*depth*ib/sum) as Vec3;
+    if(clear(pa,ah)&&clear(pb,bh)){a.position=pa;b.position=pb;changed=true;}
+    else{
+     const fa=a.position.map((v,k)=>v+contact.normal[k]*depth) as Vec3,fb=b.position.map((v,k)=>v-contact.normal[k]*depth) as Vec3;
+     if(clear(fa,ah)){a.position=fa;changed=true;}else if(clear(fb,bh)){b.position=fb;changed=true;}
+    }
+    continue;
+   }
    if(!overlaps(a.position,ah,bodyBounds(sb,b)))continue;
    const depths=ah.map((h,k)=>h+bh[k]-Math.abs(a.position[k]-b.position[k]));
    const axes=([0,1,2] as const).slice().sort((x,y)=>depths[x]-depths[y]);
@@ -81,7 +93,7 @@ export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,soli
  const delta=b.velocity[axis]*dt;const moved=moveAxis(b.position,half,axis,delta,obstacles);
  let target=moved.position,hit=moved.hit,contact:BodySpec|undefined;
  // Pick the nearest swept contact; a static collider wins exact ties.
- for(const candidate of other){const sweep=moveAxis(b.position,half,axis,delta,[bodyBounds(candidate,next.get(candidate.id)!)]);if(sweep.hit&&(delta>0?sweep.position<target:sweep.position>target)){target=sweep.position;hit=true;contact=candidate;}}
+ for(const candidate of other){const peer=next.get(candidate.id)!;const sweep=spec.angularShape?.sphere&&candidate.angularShape?.sphere?sweepSphereAxis(b.position,peer.position,half[0]+candidate.angularShape.half[0],axis,delta):moveAxis(b.position,half,axis,delta,[bodyBounds(candidate,peer)]);if(sweep.hit&&(delta>0?sweep.position<target:sweep.position>target)){target=sweep.position;hit=true;contact=candidate;}}
  if(axis===1&&delta<0){
  let surface=-Infinity;
  for(const floor of floors)if(overlaps(b.position,half,floor,[0,2])&&floor.center[1]+floor.half[1]+half[1]<=b.position[1]+.0001)surface=Math.max(surface,floor.center[1]+floor.half[1]);
@@ -98,8 +110,13 @@ export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,soli
   const inertial=(s:BodySpec,state:BodyState):InertialBody=>({mass:s.settings.mass,position:state.position,velocity:state.velocity,angular:state.angular,inverseInertia:s.angularShape?.inverseInertia});
   if(contact){
    const peer=next.get(contact.id)!,peerHalf=bodyBounds(contact,peer).half;
-   rb[axis]=-direction*peerHalf[axis];
-   for(const k of [0,1,2] as const)if(k!==axis){const middle=(Math.max(b.position[k]-half[k],peer.position[k]-peerHalf[k])+Math.min(b.position[k]+half[k],peer.position[k]+peerHalf[k]))/2;ra[k]=middle-b.position[k];rb[k]=middle-peer.position[k];}
+   if(spec.angularShape?.sphere&&contact.angularShape?.sphere){
+    const n=sphereContactNormal(b.position,peer.position);
+    for(const k of [0,1,2] as const){normal[k]=n[k];ra[k]=-n[k]*half[0];rb[k]=n[k]*peerHalf[0];}
+   }else{
+    rb[axis]=-direction*peerHalf[axis];
+    for(const k of [0,1,2] as const)if(k!==axis){const middle=(Math.max(b.position[k]-half[k],peer.position[k]-peerHalf[k])+Math.min(b.position[k]+half[k],peer.position[k]+peerHalf[k]))/2;ra[k]=middle-b.position[k];rb[k]=middle-peer.position[k];}
+   }
    solveAngularContact(inertial(spec,b),inertial(contact,peer),ra,rb,normal,Math.min(settings.restitution,contact.settings.restitution),Math.min(settings.friction,contact.settings.friction)/20);
   }else solveAngularContact(inertial(spec,b),null,ra,rb,normal,settings.restitution,settings.friction/20);
  }else if(contact){
