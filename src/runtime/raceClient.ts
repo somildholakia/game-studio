@@ -15,9 +15,13 @@ export function readRaceSnapshot(raw:unknown,project:Project,self:string):RaceSn
  if(!ids.has(self)||!ids.has(s.hostId))throw Error('Race membership missing from snapshot');
  return structuredClone(s);
 }
+export function readSharedRaceProject(raw:unknown):Project{
+ if(typeof raw!=='string'||raw.length>256000)throw Error('Invalid race project');
+ const project=parseProject(raw);if(project.entities.length>128||project.entities.some(e=>e.patrol||e.gate||['dynamic','hazard','checkpoint','platform','trigger'].includes(e.role??''))||project.logic?.rules.length||project.logic?.maxLives!==undefined||project.logic?.autoWin===false||!project.entities.some(e=>e.role==='player')||!project.entities.some(e=>e.role==='goal'))throw Error('Unsupported shared race project');
+ return project;
+}
 export function readRaceSession(data:Record<string,unknown>):{member:Membership;project:Project;snapshot:RaceSnapshot}{
- const member=readMembership(data);if(typeof data.project!=='string'||data.project.length>256000)throw Error('Invalid race project');
- const project=parseProject(data.project);if(project.entities.length>128||project.entities.some(e=>e.patrol||e.gate||['dynamic','hazard','checkpoint','platform','trigger'].includes(e.role??''))||project.logic?.rules.length||project.logic?.maxLives!==undefined||project.logic?.autoWin===false||!project.entities.some(e=>e.role==='player')||!project.entities.some(e=>e.role==='goal'))throw Error('Unsupported shared race project');
+ const member=readMembership(data),project=readSharedRaceProject(data.project);
  return {member,project,snapshot:readRaceSnapshot(data.snapshot,project,member.id)};
 }
 export async function raceRequest(body:object,signal?:AbortSignal):Promise<Record<string,unknown>>{

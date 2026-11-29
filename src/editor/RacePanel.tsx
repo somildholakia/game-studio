@@ -3,11 +3,12 @@ import type {Project} from '../core/project';
 import type {Input} from '../runtime/simulation';
 import type {RaceSnapshot} from '../runtime/raceMatch';
 import type {Membership} from '../runtime/rooms';
+import {AuthenticatedRacePanel} from './AuthenticatedRacePanel';
 import {raceRequest,readRaceSession,readRaceSnapshot} from '../runtime/raceClient';
 type Connection=ReturnType<typeof readRaceSession>;
-type Props={project:Project;getInput:()=>Input;onConnect:(project:Project,snapshot:RaceSnapshot,id:string)=>void;onSnapshot:(snapshot:RaceSnapshot,id:string)=>void;onDisconnect:()=>void;focus:()=>void};
+export type RaceProps={project:Project;getInput:()=>Input;onConnect:(project:Project,snapshot:RaceSnapshot,id:string)=>void;onSnapshot:(snapshot:RaceSnapshot,id:string)=>void;onDisconnect:()=>void;focus:()=>void};
 const leave=(member:Membership)=>{void fetch('/api/race',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'leave',...member}),keepalive:true}).catch(()=>{});};
-export function RacePanel(props:Props){
+function LocalRacePanel(props:RaceProps){
  const [name,setName]=useState('Player'),[code,setCode]=useState(''),[connection,setConnection]=useState<Connection|null>(null),[snapshot,setSnapshot]=useState<RaceSnapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const callbacks=useRef(props);callbacks.current=props;
  const alive=useRef(true),request=useRef<AbortController|null>(null),startPending=useRef(false),startWanted=useRef(false);
@@ -45,4 +46,9 @@ export function RacePanel(props:Props){
  {snapshot.phase==='lobby'&&host&&<button disabled={snapshot.racers.length<2} onClick={()=>{if(!startPending.current){startWanted.current=true;callbacks.current.focus();}}}>Start shared race</button>}
  <button onClick={()=>callbacks.current.focus()}>Focus race viewport</button><button onClick={()=>{setConnection(null);setSnapshot(null);}}>Leave shared race</button></>:<><label>Race display name<input maxLength={32} value={name} onChange={e=>setName(e.target.value)}/></label><button disabled={busy||!name.trim()} onClick={()=>void connect('create')}>Create shared race</button><label>Shared race code<input maxLength={8} value={code} onChange={e=>setCode(e.target.value)}/></label><button disabled={busy||!name.trim()||!/^[a-f0-9]{8}$/i.test(code.trim())} onClick={()=>void connect('join')}>Join shared race</button></>}
  {error&&<p role="alert">{error}</p>}</fieldset>;
+}
+
+export function RacePanel(props:RaceProps){
+ const [authenticated,setAuthenticated]=useState(false);
+ return <><button onClick={()=>setAuthenticated(v=>!v)}>{authenticated?'Use local shared race':'Use authenticated matchmaking'}</button>{authenticated?<AuthenticatedRacePanel {...props}/>:<LocalRacePanel {...props}/>}</>;
 }
