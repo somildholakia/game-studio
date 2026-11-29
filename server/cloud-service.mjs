@@ -9,7 +9,7 @@ import {createCloudBackupStore,replicateCloudTenant} from './cloud-backup-store.
  * It is never in the repository, project payload, browser or HTTP response. */
 export function tokenFileSupplier(path){
  if(typeof path!=='string'||!path.length)throw Error('Access token file required');
- return async()=>{const bytes=await readFile(path);if(bytes.length>8192)throw Error('Access token exceeds limit');const token=new TextDecoder('utf-8',{fatal:true}).decode(bytes).trim();if(!token||/[\x00-\x20\x7f]/.test(token))throw Error('Invalid access token file');return token;};
+ return async signal=>{const bytes=await readFile(path,{signal});if(bytes.length>8192)throw Error('Access token exceeds limit');const token=new TextDecoder('utf-8',{fatal:true}).decode(bytes).trim();if(!token||/[\x00-\x20\x7f]/.test(token))throw Error('Invalid access token file');return token;};
 }
 export async function loadCloudConfig(path){
  if(typeof path!=='string'||!path.length)throw Error('Configuration file required');
