@@ -69,17 +69,19 @@ export function createMatchmaker({createMatch,courses,now=()=>performance.now(),
 function send(res,status,body){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body));}
 /** Bounded per-principal admission for authenticated HTTP calls. A full table
  * fails closed for new identities; active entries are not evicted to reset quotas. */
-export function createPrincipalAdmission({now=()=>performance.now(),limit=120,windowMs=1000,maxPrincipals=2048}={}){
- if(![limit,windowMs,maxPrincipals].every(n=>Number.isSafeInteger(n)&&n>0)||maxPrincipals>4096)throw Error('Invalid principal admission policy');
- const windows=new Map();let sweepAt=0;
+export function createPrincipalAdmission({now=()=>performance.now(),limit=120,tenantLimit=960,windowMs=1000,maxPrincipals=2048,maxTenants=1024}={}){
+ if(![limit,tenantLimit,windowMs,maxPrincipals,maxTenants].every(n=>Number.isSafeInteger(n)&&n>0)||maxPrincipals>4096||maxTenants>4096)throw Error('Invalid principal admission policy');
+ const windows=new Map(),tenants=new Map();let sweepAt=0;
  return p=>{
-  if(!p||typeof p.tenant!=='string'||typeof p.subject!=='string')return false;
+  if(!p||typeof p.tenant!=='string'||!safeId.test(p.tenant)||typeof p.subject!=='string'||!p.subject.length||p.subject.length>255)return false;
   const time=now();if(!Number.isFinite(time))return false;
-  if(time>=sweepAt){for(const [key,w] of windows)if(time-w.start>=windowMs)windows.delete(key);sweepAt=time+windowMs;}
-  const key=JSON.stringify([p.tenant,p.subject]);let w=windows.get(key);
-  if(!w){if(windows.size>=maxPrincipals)return false;w={start:time,count:0};windows.set(key,w);}
-  else if(time-w.start>=windowMs){w.start=time;w.count=0;}
-  if(w.count>=limit)return false;w.count++;return true;
+  if(time>=sweepAt){for(const table of [windows,tenants])for(const [key,w] of table)if(time-w.start>=windowMs)table.delete(key);sweepAt=time+windowMs;}
+  const key=JSON.stringify([p.tenant,p.subject]),prior=windows.get(key),priorTenant=tenants.get(p.tenant);
+  const w=prior&&time-prior.start<windowMs?prior:{start:time,count:0};
+  const t=priorTenant&&time-priorTenant.start<windowMs?priorTenant:{start:time,count:0};
+  if((!prior&&windows.size>=maxPrincipals)||(!priorTenant&&tenants.size>=maxTenants)||w.count>=limit||t.count>=tenantLimit)return false;
+  // Charge both quotas atomically; rejected requests never allocate new entries.
+  w.count++;t.count++;windows.set(key,w);tenants.set(p.tenant,t);return true;
  };
 }
 /** Private loopback service. HTTPS termination and distributed admission are deployment concerns. */
