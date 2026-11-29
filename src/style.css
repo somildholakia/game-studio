@@ -27,9 +27,9 @@ textarea{display:block;width:100%;min-width:0;resize:vertical;background:#101620
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 
 @media(max-width:760px), (max-width:900px) and (max-height:500px){
- .workspace aside button,.workspace aside .button{min-height:36px}
+ .workspace aside button,.workspace aside .button{min-height:44px}
  .workspace aside input,.workspace aside select,.workspace aside textarea{min-width:0;max-width:100%}
- .workspace aside input:not([type=checkbox]):not([type=range]),.workspace aside select{min-height:36px;font-size:16px}
+ .workspace aside input:not([type=checkbox]):not([type=range]),.workspace aside select{min-height:44px;font-size:16px}
  .workspace aside textarea{font-size:16px}
  .workspace aside fieldset{padding:7px}
 }

@@ -13,7 +13,9 @@ test('touch-capable mobile profiles author, edit, save and reopen a scene in bot
   const workspace=page.locator('aside').first(),inspector=page.locator('aside').last();
   await workspace.getByRole('button',{name:'Load Treasure Run'}).tap();
   expect(await page.evaluate(()=>(window as any).__touchAuthoring),'browser must deliver a trusted touch pointer, not a mouse fallback').toBeGreaterThan(0);
-  await workspace.getByRole('button',{name:'+ box',exact:true}).tap();
+  const add=workspace.getByRole('button',{name:'+ box',exact:true});
+  await add.scrollIntoViewIfNeeded();expect((await add.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await add.tap();
   await workspace.getByRole('button',{name:'box',exact:true}).tap();
   const name=inspector.getByLabel('Name',{exact:true});await name.tap();await name.fill('Touch authored prop');
   const position=inspector.getByRole('group',{name:'position',exact:true});await position.getByLabel('X',{exact:true}).tap();await position.getByLabel('X',{exact:true}).fill('3');
