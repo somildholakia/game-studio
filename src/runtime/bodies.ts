@@ -120,10 +120,10 @@ export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,soli
  if(b.angular&&spec.angularShape&&settings.angular){
   // Bound extreme impulses from tiny inertia and keep a finite normalized orientation.
   const speed=Math.hypot(...b.angular.angularVelocity);if(speed>80)b.angular.angularVelocity=b.angular.angularVelocity.map(v=>v*80/speed) as Vec3;
-  const rotated=integrateAngular(b.angular,dt,settings.angular.damping),newHalf=spec.angularShape.sphere?spec.angularShape.half:rotatedHalf(rotated.orientation,spec.angularShape.half);
+  const rotated=integrateAngular(b.angular,dt,settings.angular.damping,spec.angularShape.inverseInertia),newHalf=spec.angularShape.sphere?spec.angularShape.half:rotatedHalf(rotated.orientation,spec.angularShape.half);
   const candidates='query' in solids?solids.query(b.position,newHalf,0,0):solids;
   const blocked=!spec.angularShape.sphere&&(candidates.some(o=>overlaps(b.position,newHalf,o))||overlaps(b.position,newHalf,player)||other.some(s=>overlaps(b.position,newHalf,bodyBounds(s,next.get(s.id)!)))||floors.some(f=>overlaps(b.position,newHalf,f,[0,2])&&b.position[1]-newHalf[1]<f.center[1]+f.half[1]-1e-6)||terrains.some(t=>{const h=t.height(b.position[0],b.position[2]);return h!==null&&b.position[1]-newHalf[1]<h-1e-6;}));
-  if(blocked)b.angular.angularVelocity=[0,0,0];else b.angular=rotated;
+  if(blocked)b.angular.angularVelocity=[0,0,0];else{const finalSpeed=Math.hypot(...rotated.angularVelocity);if(finalSpeed>80)rotated.angularVelocity=rotated.angularVelocity.map(v=>v*80/finalSpeed) as Vec3;b.angular=rotated;}
  }
  if(b.position[1]<fallLimit){b.position=[...spec.bounds.center];b.velocity=[...settings.velocity];if(spec.angularShape)b.angular=structuredClone(spec.angularShape.initial);}
  }

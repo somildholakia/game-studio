@@ -21,3 +21,29 @@ describe('angular contact primitives',()=>{
   const a:InertialBody={mass:1,position:[0,0,0],velocity:[0,1,0]};expect(solveAngularContact(a,null,[0,-1,0],[0,0,0],[0,1,0],.9,1)).toEqual({normalImpulse:0,tangentImpulse:0});
  });
 });
+
+describe('torque-free anisotropic rotation',()=>{
+ const inverse:[number,number,number]=[.3,.7,1.1];
+ const initial={orientation:eulerQuaternion([0,0,0]),angularVelocity:[.9,1.7,.4] as [number,number,number]};
+ function momentum(s:typeof initial){
+  const q=s.orientation,local=rotate([-q[0],-q[1],-q[2],q[3]],s.angularVelocity);
+  return rotate(q,local.map((v,i)=>v/inverse[i]) as [number,number,number]);
+ }
+ const energy=(s:typeof initial)=>s.angularVelocity.reduce((a,v,i)=>a+v*momentum(s)[i],0)/2;
+ it('conserves world angular momentum while angular velocity precesses',()=>{
+  let s=initial;for(let i=0;i<2400;i++)s=integrateAngular(s,1/240,0,inverse);
+  const l0=momentum(initial),l1=momentum(s);
+  expect(Math.hypot(...l0.map((v,i)=>v-l1[i]))).toBeLessThan(1e-9);
+  expect(Math.abs(energy(s)-energy(initial))/energy(initial)).toBeLessThan(.01);
+  expect(Math.hypot(...s.orientation)).toBeCloseTo(1,10);
+  expect(Math.hypot(...s.angularVelocity.map((v,i)=>v-initial.angularVelocity[i]))).toBeGreaterThan(.1);
+ });
+ it('decays world momentum exponentially under damping',()=>{
+  let s=initial;for(let i=0;i<240;i++)s=integrateAngular(s,1/240,.5,inverse);
+  expect(Math.hypot(...momentum(initial).map((v,i)=>v*Math.exp(-.5)-momentum(s)[i]))).toBeLessThan(1e-9);
+ });
+ it('preserves uniform-sphere spin in the absence of torque',()=>{
+  let s=initial;for(let i=0;i<240;i++)s=integrateAngular(s,1/240,0,[.5,.5,.5]);
+  expect(Math.hypot(...s.angularVelocity.map((v,i)=>v-initial.angularVelocity[i]))).toBeLessThan(1e-9);
+ });
+});

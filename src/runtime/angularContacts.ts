@@ -24,11 +24,29 @@ export function inverseInertia(mass:number,half:Vec3,sphere=false):Vec3{
  const [x,y,z]=half;const factor=sphere?1/5:1/3;
  return [y*y+z*z,x*x+z*z,x*x+y*y].map(v=>1/Math.max(1e-8,mass*factor*v)) as Vec3;
 }
-export function integrateAngular(s:AngularState,dt:number,damping:number):AngularState{
- const velocity=scale(s.angularVelocity,Math.exp(-Math.max(0,damping)*dt));
+function tensorWorld(q:Quaternion,diagonal:Vec3,v:Vec3):Vec3{
+ const local=rotate([-q[0],-q[1],-q[2],q[3]],v);
+ return rotate(q,local.map((n,i)=>n*diagonal[i]) as Vec3);
+}
+function advanceOrientation(q:Quaternion,velocity:Vec3,dt:number):Quaternion{
  const speed=Math.hypot(...velocity),angle=speed*dt/2;
- const q:Quaternion=speed>1e-9?[...scale(velocity,Math.sin(angle)/speed),Math.cos(angle)]:[0,0,0,1];
- return {orientation:normalize(multiplyQuaternion(q,s.orientation)),angularVelocity:velocity};
+ const delta:Quaternion=speed>1e-9?[...scale(velocity,Math.sin(angle)/speed),Math.cos(angle)]:[0,0,0,1];
+ return normalize(multiplyQuaternion(delta,q));
+}
+/** Torque-free rotation in world angular momentum coordinates, with exponential drag.
+ * The explicit midpoint orientation update approximates energy conservation while
+ * reconstructing velocity from the same world momentum after every step. */
+export function integrateAngular(s:AngularState,dt:number,damping:number,inverse?:Vec3):AngularState{
+ const drag=Math.exp(-Math.max(0,damping)*dt);
+ if(!inverse){const velocity=scale(s.angularVelocity,drag);return {orientation:advanceOrientation(s.orientation,velocity,dt),angularVelocity:velocity};}
+ const inertia=inverse.map(v=>1/v) as Vec3;
+ const momentum=tensorWorld(s.orientation,inertia,s.angularVelocity);
+ const halfMomentum=scale(momentum,Math.sqrt(drag));
+ const start=tensorWorld(s.orientation,inverse,halfMomentum);
+ const mid=advanceOrientation(s.orientation,start,dt/2);
+ const velocity=tensorWorld(mid,inverse,halfMomentum);
+ const orientation=advanceOrientation(s.orientation,velocity,dt);
+ return {orientation,angularVelocity:tensorWorld(orientation,inverse,scale(momentum,drag))};
 }
 function worldInverse(body:InertialBody,v:Vec3):Vec3{
  if(!body.angular||!body.inverseInertia)return [0,0,0];
