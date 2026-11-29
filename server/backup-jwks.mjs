@@ -15,16 +15,28 @@ async function loadJson(response){
 }
 /** Explicitly pinned HTTPS JWKS endpoint, bounded refresh and fail-closed expiration.
  * Never follows token-supplied key URLs or redirects. Membership remains server configuration. */
-export function createRefreshingJwtAuthenticator({jwksUrl,fetcher=fetch,cacheMs=300000,minRefreshMs=30000,clock=()=>performance.now(),...policy}){
+export function createRefreshingJwtAuthenticator({jwksUrl,fetcher=fetch,cacheMs=300000,minRefreshMs=30000,timeoutMs=5000,clock=()=>performance.now(),...policy}){
  const url=new URL(jwksUrl);
- if(url.protocol!=='https:'||url.username||url.password||url.hash||url.search||!Number.isSafeInteger(cacheMs)||cacheMs<1000||cacheMs>3600000||!Number.isSafeInteger(minRefreshMs)||minRefreshMs<1000||minRefreshMs>cacheMs)throw Error('Invalid trusted JWKS configuration');
+ if(url.protocol!=='https:'||url.username||url.password||url.hash||url.search||!Number.isSafeInteger(cacheMs)||cacheMs<1000||cacheMs>3600000||!Number.isSafeInteger(minRefreshMs)||minRefreshMs<1000||minRefreshMs>cacheMs||!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000)throw Error('Invalid trusted JWKS configuration');
  let cached=null,pending=null,lastAttempt=-Infinity;
  async function refresh(){
   if(pending)return pending;
   const time=clock();if(time-lastAttempt<minRefreshMs)return false;lastAttempt=time;
   pending=Promise.resolve().then(async()=>{try{
-   const response=await fetcher(url.href,{redirect:'error',signal:AbortSignal.timeout(5000),headers:{Accept:'application/json'}});
-   const jwks=await loadJson(response),auth=createJwtBackupAuthenticator({...policy,jwks});
+   const controller=new AbortController();let timer;
+   // Bound the entire fetch and body read, even if an injected transport ignores AbortSignal.
+   // A late result cannot replace the cache: only the race winner is published.
+   let jwks;
+   try{
+    const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('Identity key deadline exceeded'));},timeoutMs);});
+    const work=Promise.resolve().then(async()=>{
+     const response=await fetcher(url.href,{redirect:'error',signal:controller.signal,headers:{Accept:'application/json'}});
+     if(controller.signal.aborted){void response.body?.cancel().catch(()=>{});throw Error('Identity key deadline exceeded');}
+     return loadJson(response);
+    });
+    jwks=await Promise.race([work,deadline]);
+   }finally{clearTimeout(timer);}
+   const auth=createJwtBackupAuthenticator({...policy,jwks});
    cached={auth,ids:new Set(jwks.keys.map(k=>k.kid)),expires:clock()+cacheMs};return true;
   }catch{return false;}}).finally(()=>{pending=null;});
   return pending;
