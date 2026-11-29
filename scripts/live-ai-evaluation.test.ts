@@ -1,9 +1,10 @@
 // Manual opt-in only: real provider calls may cost money. Not part of normal CI.
 import {it,expect} from 'vitest';
-import {createServer} from 'node:http';
+import {generateKeyPairSync,sign} from 'node:crypto';
 import type {AddressInfo} from 'node:net';
 import {mkdir,writeFile} from 'node:fs/promises';
-import {createAiMiddleware} from '../server/ai-proxy.mjs';
+import {createPrivateAiServer} from '../server/ai-proxy.mjs';
+import {createJwtBackupAuthenticator} from '../server/backup-jwt.mjs';
 import {entity,parseProject,type Project} from '../src/core/project';
 import {buildPlanPrompt,previewPlan} from '../src/ai/plan';
 import {campaign} from '../src/core/scenes';
@@ -25,7 +26,14 @@ it('evaluates five synthetic games through a live chosen provider, validator and
  if(process.env.GAME_STUDIO_LIVE_AI!=='1'||!provider||!['openai','openrouter','anthropic'].includes(provider)||!model)throw Error('Explicit live opt-in, provider, model and a locally configured provider key are required.');
  const keyName={openai:'OPENAI_API_KEY',openrouter:'OPENROUTER_API_KEY',anthropic:'ANTHROPIC_API_KEY'}[provider]!;
  if(!process.env[keyName])throw Error('Configure the chosen provider key in the local environment first.');
- const middleware=createAiMiddleware(),server=createServer((req,res)=>middleware(req,res,()=>{res.writeHead(404);res.end();}));
+ // Ephemeral signing identity exercises the private production-reference API, not a live OIDC issuer.
+ const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+ const issuer='https://identity.example.test/',audience='studio-live-ai',trustedOrigin='https://studio.example.test';
+ const jwk={...publicKey.export({format:'jwk'}),kid:'live-evaluation',alg:'RS256',use:'sig'};
+ const authenticate=createJwtBackupAuthenticator({issuer,audience,jwks:{keys:[jwk]},subjects:[{sub:'synthetic',tenant:'live-evaluation'}],purpose:'ai'});
+ const encode=(value:unknown)=>Buffer.from(JSON.stringify(value)).toString('base64url');
+ function authorization(){const iat=Math.floor(Date.now()/1000),raw=encode({alg:'RS256',typ:'at+jwt',kid:jwk.kid})+'.'+encode({iss:issuer,aud:audience,sub:'synthetic',iat,exp:iat+120,scope:'ai:plan'});return 'Bearer '+raw+'.'+sign('RSA-SHA256',Buffer.from(raw),privateKey).toString('base64url');}
+ const server=createPrivateAiServer({origin:trustedOrigin,authenticate});
  await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
  const origin='http://127.0.0.1:'+(server.address() as AddressInfo).port;
  const results:{name:string;status:string;elapsedMs:number}[]=[];
@@ -33,7 +41,7 @@ it('evaluates five synthetic games through a live chosen provider, validator and
  for(const c of cases){
   const start=performance.now();let status='request-failed';
   try{
-   const p=base();const response=await fetch(origin+'/api/ai/plan',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({provider,model,context:buildPlanPrompt(p),task:c.task}),signal:AbortSignal.timeout(95000)});
+   const p=base();const response=await fetch(origin+'/v1/ai/plan',{method:'POST',headers:{Origin:trustedOrigin,Authorization:authorization(),'Content-Type':'application/json'},body:JSON.stringify({provider,model,apiKey:process.env[keyName],context:buildPlanPrompt(p),task:c.task}),signal:AbortSignal.timeout(95000)});
    if(!response.ok){status='provider-http-'+response.status;continue;}
    const body=await response.json();status='invalid-plan';
    const next=parseProject(JSON.stringify(previewPlan(p,body.plan).next));
@@ -45,7 +53,7 @@ it('evaluates five synthetic games through a live chosen provider, validator and
  }
  }finally{
   await new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});
-  await mkdir('reports',{recursive:true});await writeFile('reports/live-ai-evaluation.json',JSON.stringify({provider,model,scope:'synthetic five-case live evaluation; no user project data',results},null,2)+'\n');
+  await mkdir('reports',{recursive:true});await writeFile('reports/live-ai-evaluation.json',JSON.stringify({provider,model,scope:'synthetic five-case live provider evaluation through private authenticated BYOK API; ephemeral local signing identity; no user project data',results},null,2)+'\n');
  }
  expect(results.map(r=>r.status)).toEqual(cases.map(()=> 'pass'));
 },600000);
