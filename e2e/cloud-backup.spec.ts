@@ -57,3 +57,35 @@ test('editor saves, verifies, restores and isolates private backup history over 
   }
  }
 });
+
+test('stalled backup operations can be cancelled or cleared without applying late history',async({page})=>{
+ await page.goto('/');
+ const panel=page.getByRole('group',{name:'Cloud backups',exact:true});
+ await panel.getByText('Connect private backup service').click();
+ const token=panel.getByLabel('Backup access token'),refresh=panel.getByRole('button',{name:'Refresh backup history'});
+ const url='**/v1/projects/game/revisions';
+ const stall=async()=>{
+  let release!:()=>void;const gate=new Promise<void>(resolve=>{release=resolve;});
+  let started!:()=>void;const hit=new Promise<void>(resolve=>{started=resolve;});
+  await page.route(url,async route=>{started();await gate;await route.fulfill({json:{revisions:[{revision:1,sha:'a'.repeat(64)}]}}).catch(()=>{});},{times:1});
+  return {hit,release};
+ };
+ await token.fill('test-token');
+ const first=await stall();try{
+  await refresh.click();await first.hit;
+  await expect(refresh).toBeDisabled();
+  await panel.getByRole('button',{name:'Cancel backup request'}).click();
+  await expect(panel.getByRole('alert')).toContainText('Backup request cancelled');
+  await expect(refresh).toBeEnabled();
+ }finally{first.release();}
+ const second=await stall();try{
+  await refresh.click();await second.hit;
+  await panel.getByRole('button',{name:'Clear backup credentials'}).click();
+  await expect(token).toHaveValue('');
+  await expect(panel.getByRole('button',{name:'Save current backup'})).toHaveCount(0);
+ }finally{second.release();}
+ await page.route(url,route=>route.fulfill({json:{revisions:[]}}),{times:1});
+ await token.fill('replacement-token');await refresh.click();
+ await expect(panel.getByRole('status')).toHaveText('No backup revisions yet.');
+ await expect(panel.getByRole('combobox',{name:'Backup revision'})).toHaveCount(0);
+});
