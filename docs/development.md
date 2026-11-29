@@ -139,3 +139,8 @@ The translational physics solver now separates initially overlapping dynamic AAB
 Compact screens now get a full-width 3D viewport above independently scrollable workspace/inspector panes, with 44-pixel touch game controls and a short-landscape scroll layout. A compact browser authoring regression covers create/rename/undo/redo/save/reload/play. Emulated screen size is not physical mobile-device evidence; screen readers, GPU/device behavior and sustained mobile use remain open.
 
 The private backup reference now has an asynchronous Google Cloud Storage adapter, generation-CAS tenant index, independently verified backup/recovery copies, trusted JWKS refresh and a runnable private service. See [backup service](backup-service.md). No external identity provider or cloud bucket is provisioned by normal CI. A manual live AI workflow is prepared; it requires operator-selected provider/model, approved credentials and explicit cost authorization.
+
+
+## Current integration handoff
+
+Angular point impulses and identity-bound tenant matchmaking have been integrated and verified in combined CI at e0ee3b5. The touch and backup editor changes remain staged in PRs #4 and #5 until their full verification succeeds. See the acceptance evidence ledger for exact revisions and checks; the live service and hardware boundaries remain unchanged.

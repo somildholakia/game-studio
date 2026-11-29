@@ -28,3 +28,6 @@ Subsequent development includes mass-weighted translational body contacts, a bou
 
 
 The shared local race prototype now includes a 3D editor lobby, host-controlled start, authoritative movement and one shared collectible/winner state on static courses. The cloud backup adapter supports conditional Google Cloud Storage generations and verified separate-store recovery, but requires operator-provisioned storage and identity. The compact editor layout and manual live-provider workflow are additional candidates; see [acceptance evidence](docs/acceptance-evidence.md) for actual test scope and open release gates.
+
+
+Angular contact physics and identity-bound tenant matchmaking reference increments have now been integrated; complete rigid-body/contact physics, external identity and production cloud gates remain open. See the [current evidence ledger](docs/acceptance-evidence.md) for the exact verified source and staged mobile/backup editor work.
