@@ -60,10 +60,19 @@ export function createCloudBackupStore(objects,config={}){
  * Never overwrites divergent history; destination is published only after every referenced blob verifies. */
 export async function replicateCloudTenant(source,destination,tenant,config={}){
  if(source===destination)throw Error('Separate object stores are required');
- const limits=options(config),snapshot=await index(source,tenant,limits),target=await index(destination,tenant,limits);
+ const limits=options(config),snapshot=await index(source,tenant,limits);
+ // A missing/empty index is not evidence of a recoverable tenant. Fail closed
+ // before reading or mutating the destination rather than certify an empty copy.
+ if(snapshot.version===null||snapshot.projects.size===0)fail(404,'Source backup history not found');
+ const target=await index(destination,tenant,limits);
  for(const [project,history] of target.projects){const original=snapshot.projects.get(project);if(!original||history.length>original.length||history.some((r,i)=>r.sha!==original[i].sha||r.size!==original[i].size))fail(409,'Destination backup history diverged');}
  let revisions=0,bytes=0;
  for(const [project,history] of snapshot.projects)for(const r of history){const data=await readBlob(source,tenant,project,r,limits);await ensureBlob(destination,tenant,project,r,data,limits);revisions++;bytes+=data.length;}
- if(!await destination.put(indexKey(tenant),encode(snapshot.projects),target.version))fail(409,'Destination changed during replication');
- return {projects:snapshot.projects.size,revisions,bytes};
+ const manifest=encode(snapshot.projects);
+ if(!await destination.put(indexKey(tenant),manifest,target.version))fail(409,'Destination changed during replication');
+ // Verify the published index, not merely the storage API's acknowledgement.
+ // A concurrent update is conservatively reported as an unverified copy.
+ const verified=await destination.get(indexKey(tenant),MAX_INDEX);
+ if(!verified||!verified.bytes.equals(manifest))fail(409,'Destination changed or could not be verified after replication');
+ return {projects:snapshot.projects.size,revisions,bytes,indexSha:sha(manifest)};
 }

@@ -44,3 +44,19 @@ test('authenticated HTTP API awaits async storage and preserves tenant and revis
  assert.deepEqual((await (await request(a)).json()).revisions.map(r=>r.revision),[1]);assert.equal((await request(a,'PUT','','{}',0)).status,409);
  assert.equal((await request(a,'POST','/1/restore',undefined,1)).status,201);assert.equal(await (await request(a,'GET','/2')).text(),'{"name":"a"}');
 });
+
+test('rejects missing and empty source histories rather than certifying empty recovery',async()=>{
+ const source=objects(),destination=objects();
+ await assert.rejects(replicateCloudTenant(source,destination,'tenant'),status(404));
+ assert.equal(destination.data.size,0);
+ await source.put('studio/tenant/index.json',b({version:1,projects:[]}),null);
+ await assert.rejects(replicateCloudTenant(source,destination,'tenant'),status(404));assert.equal(destination.data.size,0);
+});
+test('reports a verified manifest digest and rejects an acknowledged but missing destination index',async()=>{
+ const primary=objects(),destination=objects(),source=createCloudBackupStore(primary);
+ await source.append('tenant','game',0,b({name:'original'}));
+ const report=await replicateCloudTenant(primary,destination,'tenant');
+ const key='studio/tenant/index.json';assert.equal(report.indexSha,createHash('sha256').update(destination.data.get(key).bytes).digest('hex'));
+ const broken=objects(),put=broken.put;broken.put=async(key,bytes,expected)=>key.endsWith('/index.json')?true:put(key,bytes,expected);
+ await assert.rejects(replicateCloudTenant(primary,broken,'tenant'),status(409));assert.equal(broken.data.has(key),false);
+});
