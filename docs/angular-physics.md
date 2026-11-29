@@ -15,3 +15,7 @@ The optional angular body runtime now evolves the orientation with a midpoint an
 ## Spherical narrow-phase candidate
 
 Two uniform spheres with angular dynamics enabled now use exact radial overlap, inverse-mass penetration correction and a swept sphere-pair intersection within each existing sequential axis sweep. Contact impulses use the true center-to-center normal and radial contact offsets; frictionless impacts do not create artificial spin. Other shapes, static surfaces, player collision and the sequential moving-body approximation remain conservative AABB or existing terrain handling. This is not general convex collision, simultaneous continuous collision detection, joints, or full contact physics. Numerical and runtime regressions cover diagonal false positives, grazing sweeps, glancing momentum conservation and coincident centers. Full CI required.
+
+## Rounded static bounds candidate
+
+Uniform angular spheres now sweep against rounded Minkowski expansions of static AABBs, including radial normals at corners and edges. A diagonal path outside the rounded corner no longer registers a false static collision. The existing broad-phase index is retained; player, terrain, floor, non-spherical dynamics and overlap recovery retain their existing approximations. Static authored geometry itself is still represented by conservative bounds. Added deterministic helper and runtime regressions; full CI is required before merging. No general convex collision or full physics gate credit.

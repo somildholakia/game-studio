@@ -60,3 +60,17 @@ it('applies radial normal impulses at glancing spherical contact',()=>{
  expect(a.velocity[0]+b.velocity[0]).toBeCloseTo(10);expect(a.velocity[1]+b.velocity[1]).toBeCloseTo(0);
  expect(Math.hypot(...a.angular!.angularVelocity)).toBeLessThan(1e-8);expect(Math.hypot(...b.angular!.angularVelocity)).toBeLessThan(1e-8);
 });
+
+it('allows a sphere to pass outside a static box corner without a false contact',()=>{
+ const specs=compileBodies(sphereFixture([[-2,6.1,1.1]],[[10,0,0]]));
+ const wall:Bounds={center:[0,5,0],half:[.5,.5,.5]};
+ const state=advanceBodies(specs,initialBodies(specs),[wall],[],[],0,-30,.2,noContactPlayer,[0,0,0]);
+ expect(state.get('sphere0')!.position[0]).toBeCloseTo(0);expect(state.get('sphere0')!.velocity[0]).toBeCloseTo(10);
+});
+it('deflects a frictionless sphere from a static rounded corner without artificial spin',()=>{
+ const specs=compileBodies(sphereFixture([[-2,5.95,0]],[[10,0,0]]));
+ const wall:Bounds={center:[0,5,0],half:[.5,.5,.5]};
+ const state=advanceBodies(specs,initialBodies(specs),[wall],[],[],0,-30,.1,noContactPlayer,[0,0,0]),body=state.get('sphere0')!;
+ expect(body.velocity[0]).toBeCloseTo(3.6);expect(body.velocity[1]).toBeCloseTo(4.8);
+ expect(Math.hypot(...body.angular!.angularVelocity)).toBeLessThan(1e-8);
+});

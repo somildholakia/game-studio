@@ -1,6 +1,6 @@
 import type {Project,Vec3} from '../core/project';
 import {bounds,moveAxis,overlaps,combineBounds,type Bounds,type BoundsSource} from './collision';
-import {spherePenetration,sweepSphereAxis,sphereContactNormal} from './sphereContacts';
+import {spherePenetration,sweepSphereAxis,sphereContactNormal,sweepSphereBounds} from './sphereContacts';
 import {eulerQuaternion,integrateAngular,inverseInertia,rotatedHalf,solveAngularContact,type AngularState,type InertialBody} from './angularContacts';
 export type AngularSettings={velocity:Vec3;damping:number};
 export type BodySettings={mass:number;restitution:number;friction:number;velocity:Vec3;angular?:AngularSettings};
@@ -90,18 +90,20 @@ export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,soli
  b.velocity[1]=Math.max(-40,b.velocity[1]-gravity*dt);
  let grounded=false;
  for(const axis of [0,2,1] as const){
- const delta=b.velocity[axis]*dt;const moved=moveAxis(b.position,half,axis,delta,obstacles);
- let target=moved.position,hit=moved.hit,contact:BodySpec|undefined;
+ const delta=b.velocity[axis]*dt;const sphere=spec.angularShape?.sphere;
+ const moved=moveAxis(b.position,half,axis,delta,sphere?[player]:obstacles);
+ let target=moved.position,hit=moved.hit,contact:BodySpec|undefined,staticNormal:Vec3|undefined;
+ if(sphere){const sweep=sweepSphereBounds(b.position,half[0],axis,delta,solids);if(sweep.hit&&(!hit||(delta>0?sweep.position<target:sweep.position>target))){target=sweep.position;hit=true;staticNormal=sweep.normal;}}
  // Pick the nearest swept contact; a static collider wins exact ties.
- for(const candidate of other){const peer=next.get(candidate.id)!;const sweep=spec.angularShape?.sphere&&candidate.angularShape?.sphere?sweepSphereAxis(b.position,peer.position,half[0]+candidate.angularShape.half[0],axis,delta):moveAxis(b.position,half,axis,delta,[bodyBounds(candidate,peer)]);if(sweep.hit&&(delta>0?sweep.position<target:sweep.position>target)){target=sweep.position;hit=true;contact=candidate;}}
+ for(const candidate of other){const peer=next.get(candidate.id)!;const sweep=spec.angularShape?.sphere&&candidate.angularShape?.sphere?sweepSphereAxis(b.position,peer.position,half[0]+candidate.angularShape.half[0],axis,delta):moveAxis(b.position,half,axis,delta,[bodyBounds(candidate,peer)]);if(sweep.hit&&(delta>0?sweep.position<target:sweep.position>target)){target=sweep.position;hit=true;contact=candidate;staticNormal=undefined;}}
  if(axis===1&&delta<0){
  let surface=-Infinity;
  for(const floor of floors)if(overlaps(b.position,half,floor,[0,2])&&floor.center[1]+floor.half[1]+half[1]<=b.position[1]+.0001)surface=Math.max(surface,floor.center[1]+floor.half[1]);
  for(const t of terrains){const h=t.height(b.position[0],b.position[2]);if(h!==null&&h+half[1]<=b.position[1]+.0001)surface=Math.max(surface,h);}
- const top=surface+half[1];if(Number.isFinite(top)&&target<top&&b.position[1]>=top-.0001){target=top;hit=true;contact=undefined;}
+ const top=surface+half[1];if(Number.isFinite(top)&&target<top&&b.position[1]>=top-.0001){target=top;hit=true;contact=undefined;staticNormal=undefined;}
  grounded=hit;
  }
- if(axis!==1){const candidate=[...b.position] as Vec3;candidate[axis]=target;for(const t of terrains){const h=t.height(candidate[0],candidate[2]);if(h!==null&&candidate[1]-half[1]<h-.001){target=b.position[axis];hit=true;contact=undefined;break;}}}
+ if(axis!==1){const candidate=[...b.position] as Vec3;candidate[axis]=target;for(const t of terrains){const h=t.height(candidate[0],candidate[2]);if(h!==null&&candidate[1]-half[1]<h-.001){target=b.position[axis];hit=true;contact=undefined;staticNormal=undefined;break;}}}
  b.position[axis]=target;
  if(hit){
  if(b.angular||(contact&&next.get(contact.id)?.angular)){
@@ -118,7 +120,10 @@ export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,soli
     for(const k of [0,1,2] as const)if(k!==axis){const middle=(Math.max(b.position[k]-half[k],peer.position[k]-peerHalf[k])+Math.min(b.position[k]+half[k],peer.position[k]+peerHalf[k]))/2;ra[k]=middle-b.position[k];rb[k]=middle-peer.position[k];}
    }
    solveAngularContact(inertial(spec,b),inertial(contact,peer),ra,rb,normal,Math.min(settings.restitution,contact.settings.restitution),Math.min(settings.friction,contact.settings.friction)/20);
-  }else solveAngularContact(inertial(spec,b),null,ra,rb,normal,settings.restitution,settings.friction/20);
+  }else{
+  if(staticNormal)for(const k of [0,1,2] as const){normal[k]=staticNormal[k];ra[k]=-staticNormal[k]*half[0];}
+  solveAngularContact(inertial(spec,b),null,ra,rb,normal,settings.restitution,settings.friction/20);
+ }
  }else if(contact){
   // Equal and opposite normal impulses conserve linear momentum. Only approaching pairs collide.
   const peer=next.get(contact.id)!,direction=Math.sign(delta),closing=(b.velocity[axis]-peer.velocity[axis])*direction;
