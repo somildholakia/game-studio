@@ -24,3 +24,8 @@ On pagehide, the authenticated editor now cancels pending requests and polling, 
 ## Aggregate tenant request admission candidate
 
 The private matchmaking HTTP process now charges each authenticated request against both its principal (120 requests/second by default) and tenant (960 requests/second by default) windows, using bounded independent tables. A rejected request does not allocate a new principal or tenant entry. The aggregate limit prevents many identities in one tenant from bypassing the per-principal allowance. Independent tenants retain independent windows, subject to global connection and concurrency limits. Deterministic and signed loopback HTTP tests exercise exhaustion, isolation and expiry. This is process-local admission, not distributed rate limiting or an internet-scale load certification. Full CI required.
+
+
+## Authenticated multi-match load candidate
+
+The built matchmaking service is exercised over actual loopback HTTP with 32 independently signed users across four tenants, 16 simultaneous matches, bounded eight-client request batches, compact digest-based updates, advancing authoritative simulation and explicit ticket cleanup. Tests assert tenant isolation and replay acknowledgements and report observed p95 request latency as a diagnostic, not a production SLO. The clock is deterministic and this is not WAN, sustained load or distributed deployment evidence. Full CI required.
