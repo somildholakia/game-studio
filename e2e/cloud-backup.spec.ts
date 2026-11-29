@@ -35,7 +35,7 @@ test('editor saves, verifies, restores and isolates private backup history over 
   await panel.getByRole('button',{name:'Save current backup'}).click();await expect(panel.getByRole('status')).toHaveText('Saved backup revision 1.');
   await page.getByRole('button',{name:'Load Sky Steps'}).click();
   await panel.getByRole('button',{name:'Save current backup'}).click();await expect(panel.getByRole('status')).toHaveText('Saved backup revision 2.');
-  await panel.getByLabel('Backup revision',{exact:true}).selectOption('1');await panel.getByRole('button',{name:'Inspect backup revision'}).click();
+  await expect(panel.getByRole('combobox',{name:'Backup revision',exact:true})).toHaveValue('2');await panel.getByLabel('Backup revision',{exact:true}).selectOption('1');await panel.getByRole('button',{name:'Inspect backup revision'}).click();
   await expect(panel.getByRole('status')).toHaveText('Verified revision 1: Treasure Run');
   await panel.getByRole('button',{name:'Restore as new backup'}).click();await expect(panel.getByRole('status')).toHaveText('Restored as backup revision 3.');
   expect(store.read('a','game',3).sha).toBe(store.read('a','game',1).sha);await expect(page.locator('header')).toContainText('Sky Steps');

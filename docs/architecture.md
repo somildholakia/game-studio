@@ -40,3 +40,8 @@ The local gateway telemetry stores fixed-route counters and a bounded latency wi
 - Shared race mode: server-owned movement/collectibles/result, host-controlled lobby, temporary canonical level on join, actual 3D client input and state presentation; intentionally static courses and noncolliding players only. General shared rigid bodies, arbitrary rule state, interpolation/prediction, matchmaking and public transport remain open.
 - Cloud adapter: content-addressed immutable bytes and per-tenant generation-CAS index on Google Cloud Storage JSON API, verified separate-store copy and restore, private service wiring with pinned refreshing RS256 signing keys. Cloud configuration, provisioned buckets, workload identity, public service integration, user login and disaster-recovery acceptance remain open.
 - Responsive editor: compact full-width viewport and scrollable authoring panes, emulated-browser regression; physical-device and assistive-technology evidence remains open.
+
+
+## Integrated reference modules
+
+The runtime now includes opt-in quaternion angular motion, inertia-aware point impulses and friction-induced rolling; general convex manifolds, joints and full contact physics remain open. Matchmaking includes signed purpose-scoped principals, tenant queues, approved courses and identity-bound tickets in the reference service. External identity-provider login, public transport and production tenant acceptance remain open. The pending private backup editor and touch authoring branches must pass their own and combined checks before integration.
