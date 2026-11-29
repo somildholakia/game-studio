@@ -33,6 +33,6 @@ test('private service aggregate observes real HTTP without exposing paths or cre
  t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();}));
  const url='http://127.0.0.1:'+server.address().port+'/v1/projects/private-project/revisions?secret=private-secret';
  for(const method of ['GET','PUT']){const response=await fetch(url,{method,headers:{Authorization:'Bearer private-token'},...(method==='PUT'?{body:'private-body'}:{})});await response.text();}
- const row=metrics.snapshot();assert.equal(row.service,'backup');assert.equal(row.requests,2);assert.equal(row.active,0);assert.equal(row.ok,1);assert.equal(row.rateLimited,1);assert.equal(row.samples,2);assert.ok(row.p95Ms>=0);assert.ok(!JSON.stringify(row).includes('private-'));
+ const row=metrics.snapshot();assert.equal(row.service,'backup');assert.equal(row.requests,2);assert.equal(row.active,0);assert.equal(row.ok,1);assert.equal(row.rateLimited,1);assert.equal(row.samples,2);assert.ok(row.p95Ms>=0);for(const secret of ['private-project','private-secret','private-token','private-body'])assert.ok(!JSON.stringify(row).includes(secret));
  assert.equal(validateMetricsInterval(),0);assert.equal(validateMetricsInterval(10000),10000);assert.throws(()=>validateMetricsInterval(1));assert.throws(()=>validateMetricsInterval(3600001));assert.equal(startPrivateMetrics(server,metrics,0),undefined);
 });
