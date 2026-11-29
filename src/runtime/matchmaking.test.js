@@ -1,9 +1,9 @@
 import {it,expect} from 'vitest';
-import {generateKeyPairSync,sign} from 'node:crypto';
+import {generateKeyPairSync,sign,createHash} from 'node:crypto';
 import {once} from 'node:events';
 import {entity} from '../core/project';
 import {createRaceMatch} from './raceMatch';
-import {createMatchmaker,createMatchmakingServer} from '../../server/matchmaking.mjs';
+import {createMatchmaker,createMatchmakingServer,createPrincipalAdmission} from '../../server/matchmaking.mjs';
 import {createJwtBackupAuthenticator} from '../../server/backup-jwt.mjs';
 const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
 const key={...publicKey.export({format:'jwk'}),kid:'race-key',alg:'RS256',use:'sig'};
@@ -33,6 +33,10 @@ it('pairs only authenticated tenant/course peers and rejects stolen tickets, for
   const b=(await request(token('bob'),join)).body;expect(b.phase).toBe('matched');
   const getA=()=>request(token('alice'),{action:'poll',ticket:a.ticket});
   const first=(await getA()).body;expect(first.snapshot).toEqual(b.snapshot);expect(first.snapshot.racers.map(r=>r.name)).toEqual(['Alice','Bob']);
+  expect(first.projectSha).toBe(createHash('sha256').update(first.project).digest('hex'));
+  const compact=await request(token('alice'),{action:'poll',ticket:a.ticket,knownProjectSha:first.projectSha});expect(compact.status).toBe(200);expect(compact.body.project).toBeUndefined();expect(compact.body.snapshot).toEqual(first.snapshot);
+  const stale=await request(token('alice'),{action:'poll',ticket:a.ticket,knownProjectSha:'0'.repeat(64)});expect(stale.body.project).toBe(first.project);
+  expect((await request(token('alice'),{action:'poll',ticket:a.ticket,knownProjectSha:'bad'})).status).toBe(400);
   for(const who of ['bob','eve','dan'])expect((await request(token(who),{action:'poll',ticket:a.ticket})).status).toBe(404);
   expect((await request(token('alice'),{action:'input',ticket:a.ticket,sequence:0,input,position:[999,0,0]})).status).toBe(400);
   expect((await request(token('alice'),{action:'input',ticket:a.ticket,sequence:0,input})).status).toBe(200);
@@ -52,4 +56,24 @@ it('enforces tenant and global capacity, rejects switching queue without leaving
  const j={action:'join',course:'course'},first=m.handle(a,j);
  expect(first.status).toBe(200);expect(m.handle(a,{action:'join',course:'other'}).status).toBe(409);expect(m.handle(b,j).status).toBe(429);expect(m.handle(c,j).status).toBe(200);
  time+=31000;m.pump();expect(m.counts().tickets).toBe(0);expect(m.handle(b,j).status).toBe(200);
+});
+
+it('bounds authenticated admission independently by tenant and subject without quota-reset eviction',()=>{
+ let time=0;const admit=createPrincipalAdmission({now:()=>time,limit:2,windowMs:100,maxPrincipals:2});
+ const a={tenant:'red',subject:'a'},b={tenant:'blue',subject:'a'},c={tenant:'red',subject:'c'};
+ expect(admit(a)).toBe(true);expect(admit(a)).toBe(true);expect(admit(a)).toBe(false);
+ expect(admit(b)).toBe(true);expect(admit(c)).toBe(false);expect(admit(a)).toBe(false);
+ time=100;expect(admit(c)).toBe(true);expect(admit(a)).toBe(true);expect(admit(b)).toBe(false);
+});
+it('enforces admission over actual authenticated HTTP before calling the matchmaker',async()=>{
+ const authenticate=createJwtBackupAuthenticator({issuer,audience,jwks:{keys:[key]},subjects,purpose:'race',now:()=>200});
+ const matchmaker=createMatchmaker({createMatch:createRaceMatch,courses:[{id:'course',project}],now:()=>0});
+ const server=createMatchmakingServer({matchmaker,authenticate,autoTick:false,admit:createPrincipalAdmission({now:()=>0,limit:1})});
+ server.listen(0,'127.0.0.1');await once(server,'listening');
+ try{
+  const url='http://127.0.0.1:'+server.address().port+'/v1/matchmaking';
+  const join=who=>fetch(url,{method:'POST',headers:{Authorization:token(who),'Content-Type':'application/json'},body:JSON.stringify({action:'join',course:'course'})});
+  for(const [who,status] of [['alice',200],['alice',429],['eve',200]]){const response=await join(who);expect(response.status).toBe(status);await response.json();}
+  expect(matchmaker.counts().tickets).toBe(2);
+ }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });
