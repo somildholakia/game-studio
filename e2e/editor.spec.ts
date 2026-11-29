@@ -669,3 +669,10 @@ test('AI preview warns about an unplayable generated level before approval',asyn
  await expect(ai.getByRole('button',{name:'Apply as one undoable edit'})).toBeEnabled();
  await expect(ai.getByText('Add level: Draft level',{exact:true})).toBeVisible();
 });
+
+test('keyboard stop returns focus to play and allows a second play session without searching for controls',async({page})=>{
+ await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ const play=page.getByRole('button',{name:'▶ Play',exact:true});await expect(play).toBeEnabled();await play.focus();await page.keyboard.press('Enter');
+ const stop=page.getByRole('button',{name:'■ Stop',exact:true});await expect(stop).toBeVisible();await stop.focus();await page.keyboard.press('Space');
+ await expect(play).toBeFocused();await page.keyboard.press('Enter');await expect(stop).toBeVisible();await stop.focus();await page.keyboard.press('Enter');await expect(play).toBeFocused();
+});
