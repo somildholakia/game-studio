@@ -32,3 +32,24 @@ test('mocked BYOK response generates a reviewed, playable and exported key quest
  await page.keyboard.down('d');try{await expect(page.locator('#hud')).toContainText('Level complete!',{timeout:30000});}finally{await page.keyboard.up('d');}
  await expect(page.locator('#hud')).toContainText('keys: 1');
 });
+
+test('authenticated BYOK requires both credentials and previews without persisting them',async({page})=>{
+ const plan={version:1,summary:'Private plan fixture',commands:[]};let calls=0;
+ await page.route('**/v1/ai/plan',async route=>{
+  const req=route.request();expect(req.headers().authorization).toBe('Bearer synthetic-access-token');
+  const input=req.postDataJSON();expect(input.apiKey).toBe('synthetic-provider-key');expect(input.task).toBe('Create a scene');calls++;
+  await route.fulfill({json:{plan:JSON.stringify(plan)}});
+ });
+ await page.goto('/');const ai=page.getByRole('group',{name:'AI Studio · Command preview'});
+ await ai.getByText('Generate with your own API key (local server)',{exact:true}).click();
+ await ai.getByLabel('Use configured authenticated private service').check();
+ await ai.getByLabel('Model ID').fill('fixture-model');await ai.getByLabel('Describe your game or change').fill('Create a scene');
+ await ai.getByLabel(/I allow this project context/).check();const generate=ai.getByRole('button',{name:'Generate edit plan'});
+ await expect(generate).toBeDisabled();await ai.getByLabel('AI service access token').fill('synthetic-access-token');
+ await expect(generate).toBeDisabled();await ai.getByLabel('Your provider API key (required)').fill('synthetic-provider-key');
+ await expect(generate).toBeEnabled();await generate.click();
+ await expect(ai.getByLabel('AI service access token')).toHaveValue('');await expect(ai.getByLabel('Your provider API key (required)')).toHaveValue('');
+ await expect(ai.getByLabel('JSON edit plan')).toHaveValue(JSON.stringify(plan));expect(calls).toBe(1);
+ const stored=await page.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]));
+ expect(stored).not.toContain('synthetic-access-token');expect(stored).not.toContain('synthetic-provider-key');
+});
