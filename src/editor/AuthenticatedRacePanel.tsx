@@ -6,6 +6,11 @@ export function AuthenticatedRacePanel(props:RaceProps){
  const [course,setCourse]=useState('course'),[token,setToken]=useState(''),[active,setActive]=useState(false),[snapshot,setSnapshot]=useState<RaceSnapshot|null>(null),[self,setSelf]=useState(''),[status,setStatus]=useState(''),[error,setError]=useState('');
  const callbacks=useRef(props);callbacks.current=props;
  useEffect(()=>{
+  const clear=()=>{setActive(false);setToken('');setSnapshot(null);setSelf('');setStatus('');setError('');};
+  window.addEventListener('pagehide',clear);
+  return()=>window.removeEventListener('pagehide',clear);
+ },[]);
+ useEffect(()=>{
   if(!active)return;
   const controller=new AbortController();let alive=true,connected=false,ticket:string|undefined,cache:MatchConnection|undefined,timer:ReturnType<typeof setTimeout>|undefined,sequence=0;
   const leave=()=>{if(ticket){const previous=ticket;ticket=undefined;void matchmakingRequest(token,{action:'leave',ticket:previous},new AbortController().signal).catch(()=>{});}};
@@ -13,7 +18,7 @@ export function AuthenticatedRacePanel(props:RaceProps){
   const stop=()=>{alive=false;controller.abort();clearTimeout(timer);leave();disconnect();};
   // A page can be frozen and later restored from the back/forward cache without
   // unmounting React. Do not retain credentials or a dead authoritative session.
-  const unload=()=>{stop();setActive(false);setToken('');setSnapshot(null);setSelf('');setStatus('');setError('');};
+  const unload=stop;
   async function update(){
    try{
     const input=callbacks.current.getInput();
