@@ -27,6 +27,9 @@ test('authenticated editor clients join a shared course with verified identity a
    await page.getByRole('button',{name:'Use shared race tools'}).click();await page.getByRole('button',{name:'Use authenticated matchmaking'}).click();
   }
   const pa=a.getByRole('group',{name:'Authenticated matchmaking'}),pb=b.getByRole('group',{name:'Authenticated matchmaking'});
+  await pa.getByLabel('Matchmaking access token').fill(token('a'));
+  await a.evaluate(()=>{window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));});
+  await expect(pa.getByLabel('Matchmaking access token')).toHaveValue('');
   await pa.getByLabel('Matchmaking access token').fill(token('a'));await pa.getByRole('button',{name:'Join authenticated race'}).click();await expect(pa.getByRole('status')).toHaveText('Waiting for an authenticated opponent');
   await pb.getByLabel('Matchmaking access token').fill(token('b'));await pb.getByRole('button',{name:'Join authenticated race'}).click();
   await expect(pa.getByRole('status')).toHaveText('Authenticated race running');await expect(pb.getByRole('status')).toHaveText('Authenticated race running');
