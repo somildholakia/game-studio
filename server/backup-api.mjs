@@ -18,14 +18,36 @@ async function readBody(req,limit){
  const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>limit)fail(413,'Backup exceeds request limit');chunks.push(chunk);}
  const bytes=Buffer.concat(chunks);try{const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));if(!value||typeof value!=='object'||Array.isArray(value))throw Error();}catch{fail(400,'Invalid project JSON');}return bytes;
 }
+/** Process-local tenant admission. All credentials for the same tenant share
+ * request and concurrency budgets. Active entries cannot be evicted. */
+export function createBackupAdmission({clock=()=>performance.now(),windowMs=60000,maxRequests=120,maxActive=4,maxTenants=1024}={}){
+ if(typeof clock!=='function'||![windowMs,maxRequests,maxActive,maxTenants].every(v=>Number.isSafeInteger(v)&&v>0)||maxTenants>4096)throw Error('Invalid backup admission policy');
+ const tenants=new Map();let sweepAt=-Infinity;
+ return tenant=>{
+  if(typeof tenant!=='string'||!ident.test(tenant))return null;
+  const time=clock();if(!Number.isFinite(time))return null;
+  if(time>=sweepAt){
+   for(const [id,entry] of tenants)if(entry.active===0&&time-entry.start>=windowMs)tenants.delete(id);
+   sweepAt=time+windowMs;
+  }
+  let entry=tenants.get(tenant);
+  if(!entry){if(tenants.size>=maxTenants)return null;entry={start:time,count:0,active:0};tenants.set(tenant,entry);}
+  if(time-entry.start>=windowMs){entry.start=time;entry.count=0;}
+  if(entry.count>=maxRequests||entry.active>=maxActive)return null;
+  entry.count++;entry.active++;let released=false;
+  return ()=>{if(!released){released=true;entry.active--;}};
+ };
+}
 /** Standalone reference HTTP API. Bind privately; TLS, external identity, distributed quotas and storage are deployment concerns. */
-export function createBackupServer({store,authenticate,maxBytes=10_000_000,maxConcurrent=8}){
- if(!Number.isSafeInteger(maxBytes)||maxBytes<=0||!Number.isSafeInteger(maxConcurrent)||maxConcurrent<=0)throw Error('Invalid API quotas');
+export function createBackupServer({store,authenticate,maxBytes=10_000_000,maxConcurrent=8,admit=createBackupAdmission()}){
+ if(!Number.isSafeInteger(maxBytes)||maxBytes<=0||!Number.isSafeInteger(maxConcurrent)||maxConcurrent<=0||typeof admit!=='function')throw Error('Invalid API quotas');
  let active=0;
  const server=createServer({requestTimeout:15000,headersTimeout:10000,maxHeaderSize:8192},(req,res)=>{
   if(active>=maxConcurrent){send(res,429,{error:'Backup service busy'},{Connection:'close'});return;}active++;
+  let release;
   void (async()=>{
    const p=await authenticate(req.headers.authorization);if(!p)fail(401,'Authentication required');
+   release=admit(p.tenant);if(!release)fail(429,'Tenant backup request limit reached');
    const match=/^\/v1\/projects\/([a-zA-Z0-9][a-zA-Z0-9_-]{0,63})\/revisions(?:\/([1-9][0-9]{0,3})(\/restore)?)?$/.exec(req.url||'');
    if(!match)fail(404,'Backup endpoint not found');const [,project,number,restore]=match,revision=number?Number(number):null;
    if(req.method==='GET'&&!restore){if(revision===null){send(res,200,{revisions:await store.list(p.tenant,project)});return;}const record=await store.read(p.tenant,project,revision);res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="project.json"','Content-Length':record.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','ETag':'"'+record.sha+'"'});res.end(record.bytes);return;}
@@ -35,7 +57,7 @@ export function createBackupServer({store,authenticate,maxBytes=10_000_000,maxCo
     if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')fail(415,'JSON required');
     const bytes=await readBody(req,maxBytes);send(res,201,await store.append(p.tenant,project,head,bytes));return;
    }fail(405,'Method not allowed');
-  })().catch(e=>{if(!res.headersSent&&!res.destroyed)send(res,e instanceof BackupError?e.status:500,{error:e instanceof BackupError?e.message:'Backup operation failed'},{Connection:'close'});else if(!res.destroyed)res.end();}).finally(()=>{active--;});
+  })().catch(e=>{if(!res.headersSent&&!res.destroyed)send(res,e instanceof BackupError?e.status:500,{error:e instanceof BackupError?e.message:'Backup operation failed'},{Connection:'close'});else if(!res.destroyed)res.end();}).finally(()=>{release?.();active--;});
  });
  server.maxConnections=64;return server;
 }
