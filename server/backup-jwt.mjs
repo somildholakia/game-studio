@@ -6,7 +6,7 @@ function object(value){const p=JSON.parse(new TextDecoder('utf-8',{fatal:true}).
 function text(value,max){return typeof value==='string'&&value.length>0&&value.length<=max&&!/[\u0000-\u001f\u007f]/.test(value);}
 /** Strict RS256 JWT access-token verifier. Only trusted, provisioned issuer keys and subject memberships are accepted. */
 export function createJwtBackupAuthenticator({issuer,audience,jwks,subjects,now=()=>Math.floor(Date.now()/1000),maxLifetimeSec=900,clockSkewSec=30,purpose='backup'}){
- if(!['backup','race'].includes(purpose))throw Error('Invalid token purpose');
+ if(!['backup','race','ai'].includes(purpose))throw Error('Invalid token purpose');
  let url;try{url=new URL(issuer);}catch{throw Error('Invalid token issuer');}
  if(typeof issuer!=='string'||url.protocol!=='https:'||url.username||url.password||url.search||url.hash||!text(audience,256)||!Number.isSafeInteger(maxLifetimeSec)||maxLifetimeSec<1||maxLifetimeSec>3600||!Number.isSafeInteger(clockSkewSec)||clockSkewSec<0||clockSkewSec>60)throw Error('Invalid token policy');
  if(!Array.isArray(jwks?.keys)||!jwks.keys.length||jwks.keys.length>16||!Array.isArray(subjects)||!subjects.length||subjects.length>1024)throw Error('Invalid identity configuration');
@@ -22,8 +22,8 @@ export function createJwtBackupAuthenticator({issuer,audience,jwks,subjects,now=
    const h=object(parts[0]);if(h.alg!=='RS256'||!['at+jwt','application/at+jwt'].includes(h.typ)||typeof h.kid!=='string'||Object.keys(h).some(k=>!['alg','typ','kid'].includes(k)))return null;
    const key=keys.get(h.kid);if(!key||!verify('RSA-SHA256',Buffer.from(parts[0]+'.'+parts[1]),key,segment(parts[2])))return null;
    const c=object(parts[1]),time=now();if(!Number.isSafeInteger(time)||c.iss!==issuer||!(c.aud===audience||(Array.isArray(c.aud)&&c.aud.length===1&&c.aud[0]===audience))||!text(c.sub,255)||!Number.isSafeInteger(c.exp)||!Number.isSafeInteger(c.iat)||c.exp<=c.iat||c.exp-c.iat>maxLifetimeSec||c.exp<=time-clockSkewSec||c.iat>time+clockSkewSec||(c.nbf!==undefined&&(!Number.isSafeInteger(c.nbf)||c.nbf>time+clockSkewSec||c.nbf>=c.exp)))return null;
-   if(typeof c.scope!=='string'||c.scope.length>512)return null;const scopes=new Set(c.scope.split(' '));if(!scopes.has(purpose==='race'?'race:play':'backup:read'))return null;
-   const p=memberships.get(c.sub);if(!p)return null;return purpose==='race'?{tenant:p.tenant,subject:c.sub,name:p.name.trim()}:{tenant:p.tenant,write:p.write&&scopes.has('backup:write')};
+   if(typeof c.scope!=='string'||c.scope.length>512)return null;const scopes=new Set(c.scope.split(' '));if(!scopes.has(purpose==='race'?'race:play':purpose==='ai'?'ai:plan':'backup:read'))return null;
+   const p=memberships.get(c.sub);if(!p)return null;return purpose==='race'?{tenant:p.tenant,subject:c.sub,name:p.name.trim()}:purpose==='ai'?{tenant:p.tenant,subject:c.sub}:{tenant:p.tenant,write:p.write&&scopes.has('backup:write')};
   }catch{return null;}
  };
 }
