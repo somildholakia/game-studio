@@ -29,3 +29,20 @@ test('signed private BYOK isolates tenant admission and requires user-owned prov
  assert.equal((await request(token('a'))).status,429);
  const second=await request(token('c'));assert.equal(second.status,200);assert.deepEqual(await second.json(),{plan});assert.equal(calls,2);
 });
+
+import {createUpstreamBudget} from '../server/local-policy.mjs';
+test('private BYOK releases admission after stalled fetch and response stream, rejects late data',async t=>{
+ const origin='https://studio.example.test';let calls=0,late,firstSignal,cancelled=false;
+ const server=createPrivateAiServer({origin,authenticate:async()=>({tenant:'red',subject:'a'}),providerTimeoutMs:50,budget:createUpstreamBudget({maxConcurrent:1,maxStarts:8,windowMs:60000}),admit:createBackupAdmission({maxRequests:8,maxActive:1}),maxConcurrent:1,fetcher:async(url,options)=>{
+  calls++;if(calls===1){firstSignal=options.signal;return new Promise(resolve=>{late=resolve;});}
+  if(calls===2)return new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('{'));},cancel(){cancelled=true;}}));
+  return new Response(JSON.stringify({choices:[{message:{content:'{}'}}]}));
+ }});
+ server.listen(0,'127.0.0.1');await once(server,'listening');t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
+ const url='http://127.0.0.1:'+server.address().port+'/v1/ai/plan';
+ const request=()=>fetch(url,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Authorization:'Bearer synthetic'},body:JSON.stringify({provider:'openai',model:'fixture',apiKey:'synthetic',context:'schema',task:'Build'})});
+ const first=await request();assert.equal(first.status,502);await first.json();assert.equal(firstSignal.aborted,true);
+ late(new Response(JSON.stringify({choices:[{message:{content:'late'}}]})));
+ const second=await request();assert.equal(second.status,502);await second.json();assert.equal(cancelled,true);
+ const third=await request();assert.equal(third.status,200);assert.deepEqual(await third.json(),{plan:'{}'});assert.equal(calls,3);
+});
