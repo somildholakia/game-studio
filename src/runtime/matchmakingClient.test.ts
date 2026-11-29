@@ -20,3 +20,8 @@ it('uses same-origin bearer request with no redirects or cookie credentials',asy
  const mock:typeof fetch=async(url,init)=>{called=true;expect(url).toBe('/v1/matchmaking');expect(init?.redirect).toBe('error');expect(init?.credentials).toBe('omit');expect(new Headers(init?.headers).get('authorization')).toBe('Bearer token');return new Response(JSON.stringify({phase:'queued',course,ticket}),{headers:{'content-type':'application/json'}});};
  const result=await matchmakingRequest('token',{action:'join',course},new AbortController().signal,mock);expect(called).toBe(true);expect(await readMatchResponse(result,course)).toEqual({phase:'queued',course,ticket});
 });
+
+it('allows only a small leave request to survive page navigation',async()=>{
+ const mock:typeof fetch=async(_url,init)=>{expect(init?.keepalive).toBe(JSON.parse(String(init?.body)).action==='leave');return new Response(JSON.stringify({phase:'left'}),{headers:{'content-type':'application/json'}});};
+ for(const body of [{action:'leave',ticket},{action:'poll',ticket}])await matchmakingRequest('token',body,new AbortController().signal,mock);
+});

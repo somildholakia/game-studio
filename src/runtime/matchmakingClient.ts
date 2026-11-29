@@ -27,7 +27,7 @@ export async function matchmakingRequest(token:string,body:object,signal:AbortSi
  const controller=new AbortController(),abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();
  const timer=setTimeout(abort,10000);
  try{
-  const response=await fetcher('/v1/matchmaking',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',body:JSON.stringify(body),signal:controller.signal});
+  const response=await fetcher('/v1/matchmaking',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',keepalive:'action' in body&&body.action==='leave',body:JSON.stringify(body),signal:controller.signal});
   if(!response.ok){await response.body?.cancel();throw Error(response.status===401?'Matchmaking authentication failed':response.status===429?'Matchmaking request limit reached':response.status===404?'Course or match ticket not found':'Matchmaking request failed ('+response.status+')');}
   if(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json'||!response.body){await response.body?.cancel();throw Error('Matchmaking requires a configured same-origin private service');}
   const reader=response.body.getReader();const parts:Uint8Array[]=[];let size=0;
