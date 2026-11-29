@@ -1,8 +1,8 @@
 import type {Project,Vec3} from '../core/project';
 import {bounds,moveAxis,overlaps,combineBounds,type Bounds,type BoundsSource} from './collision';
 import {spherePenetration,sweepSphereAxis,sphereContactNormal,sweepSphereBounds} from './sphereContacts';
-import {eulerQuaternion,integrateAngular,inverseInertia,rotatedHalf,rotate,solveWorldPointPin,solveAngularContact,type AngularState,type InertialBody} from './angularContacts';
-export type AngularSettings={velocity:Vec3;damping:number;pin?:Vec3};
+import {eulerQuaternion,integrateAngular,inverseInertia,rotatedHalf,rotate,solveWorldPointPin,solveWorldHinge,solveAngularContact,type AngularState,type InertialBody} from './angularContacts';
+export type AngularSettings={velocity:Vec3;damping:number;pin?:Vec3;hingeAxis?:0|1|2};
 export type BodySettings={mass:number;restitution:number;friction:number;velocity:Vec3;angular?:AngularSettings};
 export const defaultBody:BodySettings={mass:1,restitution:.2,friction:4,velocity:[0,0,0]};
 export const MAX_BODIES=64;
@@ -12,9 +12,10 @@ export function readBody(raw:unknown):BodySettings{
  for(const [v,min,max] of [[b.mass,.1,100],[b.restitution,0,.9],[b.friction,0,20]])if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max)throw Error('Invalid body settings');
  const a=b.angular;if(a!==undefined&&(!a||!Array.isArray(a.velocity)||a.velocity.length!==3||!a.velocity.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=20)||typeof a.damping!=='number'||!Number.isFinite(a.damping)||a.damping<0||a.damping>10))throw Error('Invalid angular body settings');
  if(a?.pin!==undefined&&(!Array.isArray(a.pin)||a.pin.length!==3||!a.pin.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=20)))throw Error('Invalid local pin offset');
- return {mass:b.mass,restitution:b.restitution,friction:b.friction,velocity:[...b.velocity],...(a?{angular:{velocity:[...a.velocity],damping:a.damping,...(a.pin?{pin:[...a.pin]}:{})}}:{})};
+ if(a?.hingeAxis!==undefined&&(!a.pin||![0,1,2].includes(a.hingeAxis)))throw Error('Invalid hinge axis');
+ return {mass:b.mass,restitution:b.restitution,friction:b.friction,velocity:[...b.velocity],...(a?{angular:{velocity:[...a.velocity],damping:a.damping,...(a.pin?{pin:[...a.pin]}:{}),...(a.hingeAxis!==undefined?{hingeAxis:a.hingeAxis}:{})}}:{})};
 }
-export type BodySpec={id:string;bounds:Bounds;settings:BodySettings;angularShape?:{half:Vec3;sphere:boolean;initial:AngularState;inverseInertia:Vec3;pinAnchor?:Vec3}};
+export type BodySpec={id:string;bounds:Bounds;settings:BodySettings;angularShape?:{half:Vec3;sphere:boolean;initial:AngularState;inverseInertia:Vec3;pinAnchor?:Vec3;hingeWorld?:Vec3;hingeLocal?:Vec3}};
 export type BodyState={position:Vec3;velocity:Vec3;angular?:AngularState};
 export type BodyStates=ReadonlyMap<string,BodyState>;
 export function compileBodies(p:Project):BodySpec[]{
@@ -27,7 +28,8 @@ export function compileBodies(p:Project):BodySpec[]{
   const sphere=e.kind==='sphere'&&Math.max(...half)-Math.min(...half)<1e-6;
   const orientation=eulerQuaternion(e.rotation),pin=settings.angular.pin;
   const pinAnchor=pin?base.bounds.center.map((v,i)=>v+rotate(orientation,pin)[i]) as Vec3:undefined;
-  return {...base,angularShape:{half,sphere,initial:{orientation,angularVelocity:[...settings.angular.velocity]},inverseInertia:inverseInertia(settings.mass,half,sphere),...(pinAnchor?{pinAnchor}:{})}};
+  const hingeLocal=settings.angular.hingeAxis===undefined?undefined:([0,1,2].map(i=>i===settings.angular!.hingeAxis?1:0) as Vec3);
+  return {...base,angularShape:{half,sphere,initial:{orientation,angularVelocity:[...settings.angular.velocity]},inverseInertia:inverseInertia(settings.mass,half,sphere),...(pinAnchor?{pinAnchor}:{}),...(hingeLocal?{hingeLocal,hingeWorld:rotate(orientation,hingeLocal)}:{})}};
  });
 }
 export function initialBodies(specs:readonly BodySpec[]):BodyStates{return new Map(specs.map(b=>[b.id,{position:[...b.bounds.center],velocity:[...b.settings.velocity],...(b.angularShape?{angular:structuredClone(b.angularShape.initial)}:{})}]));}
@@ -95,7 +97,14 @@ export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,soli
  for(const axis of [0,2] as const){if(push[axis]*(b.position[axis]-player.center[axis])>0)b.velocity[axis]=Math.max(-20,Math.min(20,b.velocity[axis]+push[axis]*dt*12/settings.mass));}
  }
  b.velocity[1]=Math.max(-40,b.velocity[1]-gravity*dt);
- if(spec.angularShape?.pinAnchor&&settings.angular?.pin&&b.angular)solveWorldPointPin({mass:settings.mass,position:b.position,velocity:b.velocity,angular:b.angular,inverseInertia:spec.angularShape.inverseInertia},settings.angular.pin,spec.angularShape.pinAnchor,dt);
+ if(spec.angularShape?.pinAnchor&&settings.angular?.pin&&b.angular){
+  const body:InertialBody={mass:settings.mass,position:b.position,velocity:b.velocity,angular:b.angular,inverseInertia:spec.angularShape.inverseInertia};
+  const {hingeLocal,hingeWorld}=spec.angularShape;
+  if(hingeLocal&&hingeWorld){
+   // Alternate coupled point and angular constraints. Existing ball pins retain their original solver.
+   for(let pass=0;pass<6;pass++){solveWorldPointPin(body,settings.angular.pin,spec.angularShape.pinAnchor,dt);solveWorldHinge(body,hingeLocal,hingeWorld,dt);}
+  }else solveWorldPointPin(body,settings.angular.pin,spec.angularShape.pinAnchor,dt);
+ }
  let grounded=false;
  for(const axis of [0,2,1] as const){
  const delta=b.velocity[axis]*dt;const sphere=spec.angularShape?.sphere;
