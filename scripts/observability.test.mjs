@@ -25,3 +25,14 @@ test('loopback metrics endpoint rejects cross-origin access and reports aggregat
  assert.equal((await post('/api/local/metrics','https://bad.example')).status,403);
  const response=await post('/api/local/metrics');assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');const s=await response.json();assert.equal(s.routes['/api/rooms'].rateLimited,1);assert.equal(s.routes['/api/rooms'].active,0);assert.ok(!JSON.stringify(s).includes('private-secret'));
 });
+
+import {attachPrivateObservability,startPrivateMetrics,validateMetricsInterval} from '../server/observability.mjs';
+test('private service aggregate observes real HTTP without exposing paths or credentials',async t=>{
+ const server=createServer((req,res)=>{res.writeHead(req.method==='GET'?429:201);res.end('{}');});
+ const metrics=attachPrivateObservability(server,'backup');server.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+ t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();}));
+ const url='http://127.0.0.1:'+server.address().port+'/v1/projects/private-project/revisions?secret=private-secret';
+ for(const method of ['GET','PUT']){const response=await fetch(url,{method,headers:{Authorization:'Bearer private-token'},...(method==='PUT'?{body:'private-body'}:{})});await response.text();}
+ const row=metrics.snapshot();assert.equal(row.service,'backup');assert.equal(row.requests,2);assert.equal(row.active,0);assert.equal(row.ok,1);assert.equal(row.rateLimited,1);assert.equal(row.samples,2);assert.ok(row.p95Ms>=0);assert.ok(!JSON.stringify(row).includes('private-'));
+ assert.equal(validateMetricsInterval(),0);assert.equal(validateMetricsInterval(10000),10000);assert.throws(()=>validateMetricsInterval(1));assert.throws(()=>validateMetricsInterval(3600001));assert.equal(startPrivateMetrics(server,metrics,0),undefined);
+});
