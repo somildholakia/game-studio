@@ -21,7 +21,7 @@ export function createBackupClient(id:string,token:string,fetcher:typeof fetch=f
   const response=await fetcher(base+path,{method,signal,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{}),...(head!==undefined?{'If-Match':'"'+head+'"'}:{})},...(body?{body:new Uint8Array(body).buffer}:{})});
   if(!response.ok){try{await response.body?.cancel();}catch{}throw new BackupRequestError(response.status);}return response;
  }
- async function json(response:Response){if(!response.headers.get('content-type')?.includes('application/json'))throw Error('Cloud backup requires the configured same-origin backup service.');return JSON.parse(decode(await bounded(response,32768)));}
+ async function json(response:Response){if(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json'){await response.body?.cancel();throw Error('Cloud backup requires the configured same-origin backup service.');}return JSON.parse(decode(await bounded(response,32768)));}
  return {
   async list(signal:AbortSignal):Promise<BackupRevision[]>{const data=await json(await request('','GET',signal));if(!Array.isArray(data?.revisions)||data.revisions.length>MAX_VERSIONS)throw Error('Invalid backup history');return data.revisions.map((r:unknown,i:number)=>readRecord(r,i+1));},
   async read(record:BackupRevision,signal:AbortSignal):Promise<Project>{

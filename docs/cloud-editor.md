@@ -9,3 +9,7 @@ The two-browser regression uses the actual loopback backup HTTP server, syntheti
 The browser regression now runs the built production editor with a dedicated loopback preview proxy, bounded actions and independent browser/server cleanup. The prior run timed out; this candidate requires fresh CI before merge or acceptance.
 
 The production-preview regression reached the second successful backup in Validate 46271713812, then timed out locating the historical revision selector by its exact accessible name. The selector now has an explicit stable accessible name and the test checks the selected head before historical inspection. All original history, integrity and isolation assertions remain. Reverify the full matrix before merge.
+
+## Cancellation and bounded operation lifetime
+
+A backup operation has a 30-second total deadline; the creator can also cancel the active request or clear credentials while it is in flight. Cancellation invalidates the local history and pending review, and late completion cannot overwrite a new request. The editor explicitly warns that a remote write may already have committed, so refresh history before retrying. The response parser requires the exact JSON media type (parameters allowed). The browser regression stalls responses and checks cancellation, credential clearing and recovery. Existing actual HTTP backup acceptance remains unchanged. Full CI required.
