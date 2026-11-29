@@ -29,3 +29,8 @@ Enable angular dynamics and Pin body to world in the dynamic-body inspector. The
 ## World hinge candidate
 
 The optional pin can now restrict rotation to one authored local X/Y/Z axis, fixed in world space at play start. The solver alternates bilateral point impulses and transverse angular impulses with bounded alignment bias. The free-rotation pin remains available. Existing unpinned bodies are unchanged. This is a world-attached hinge without limits or motors, not a general two-body joint graph; sequential contacts may introduce drift. Unit tests cover persistence, invalid configurations, transverse spin and off-center swings. Full CI required; no new rubric credit.
+
+
+## Velocity-driven world hinge candidate
+
+A world hinge can opt into a velocity motor with signed target speed (±20 radians/second) and maximum torque (.01–1000 scene units). The solver applies one axial torque impulse capped by torque times the simulation step, then runs the existing coupled pin/angular constraints. A zero target acts as bounded braking; it is not a positional servo. Free pins and existing nonmotor hinges are unchanged. Tests cover persisted settings, target convergence, one-step torque cap and invalid inputs. This is a bounded world-hinge motor, not a generalized multi-body motor, joint limits, or full physics acceptance. Full CI required.
