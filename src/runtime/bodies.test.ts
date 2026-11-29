@@ -111,3 +111,17 @@ it('allows off-center pinned bodies to swing while limiting world attachment dri
  }
  expect(maxError).toBeLessThan(.1);expect(Math.abs(s.get(specs[0].id)!.position[0])).toBeGreaterThan(.01);expect(initial.get(specs[0].id)!.position).toEqual([0,4,0]);
 });
+
+it('persists hinge axis and suppresses transverse spin while preserving rotation around the hinge',()=>{
+ const p=fixture();p.entities[0].body={...defaultBody,angular:{velocity:[2,3,4],damping:0,pin:[0,0,0],hingeAxis:2}};
+ const parsed=parseProject(JSON.stringify(p));expect(parsed.entities[0].body?.angular?.hingeAxis).toBe(2);
+ const specs=compileBodies(parsed);let s=initialBodies(specs);for(let i=0;i<120;i++)s=advanceBodies(specs,s,[],[],[],0,-30,1/120,noContactPlayer,[0,0,0]);
+ const state=s.get(specs[0].id)!;expect(state.position).toEqual([0,4,0]);expect(state.angular!.angularVelocity[0]).toBeCloseTo(0);expect(state.angular!.angularVelocity[1]).toBeCloseTo(0);expect(state.angular!.angularVelocity[2]).toBeCloseTo(4);expect(rotate(state.angular!.orientation,[0,0,1])).toEqual([0,0,1]);
+ expect(()=>readBody({...defaultBody,angular:{velocity:[0,0,0],damping:0,hingeAxis:2}})).toThrow('Invalid hinge axis');expect(()=>readBody({...defaultBody,angular:{velocity:[0,0,0],damping:0,pin:[0,0,0],hingeAxis:3}})).toThrow('Invalid hinge axis');
+});
+it('allows off-center world hinges to swing around one fixed authored axis',()=>{
+ const p=fixture();p.entities[0].body={...defaultBody,angular:{velocity:[0,0,0],damping:.1,pin:[.75,0,0],hingeAxis:2}};
+ const specs=compileBodies(p);let s=initialBodies(specs),maxError=0;
+ for(let i=0;i<240;i++){s=advanceBodies(specs,s,[],[],[],20,-30,1/120,noContactPlayer,[0,0,0]);const b=s.get(specs[0].id)!,r=rotate(b.angular!.orientation,[.75,0,0]);maxError=Math.max(maxError,Math.hypot(b.position[0]+r[0]-.75,b.position[1]+r[1]-4,b.position[2]+r[2]));expect(b.angular!.angularVelocity[0]).toBeCloseTo(0);expect(b.angular!.angularVelocity[1]).toBeCloseTo(0);}
+ expect(maxError).toBeLessThan(.1);expect(Math.abs(s.get(specs[0].id)!.position[0])).toBeGreaterThan(.01);
+});

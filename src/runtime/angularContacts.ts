@@ -91,3 +91,19 @@ export function solveWorldPointPin(body:InertialBody,local:Vec3,anchor:Vec3,dt:n
   if(Number.isFinite(j))apply(body,r,scale(n,j));
  }
 }
+
+/** World hinge angular constraint: remove two transverse degrees of freedom.
+ * Apply a bounded alignment bias using the world inverse inertia tensor. */
+export function solveWorldHinge(body:InertialBody,local:Vec3,axis:Vec3,dt:number){
+ if(!body.angular||!body.inverseInertia||!Number.isFinite(dt)||dt<=0)return;
+ const current=rotate(body.angular.orientation,local),error=cross(current,axis);
+ const bias=scale(error,Math.min(.2/dt,24));
+ const reference:Vec3=Math.abs(axis[0])<.8?[1,0,0]:[0,1,0];
+ const tangent=cross(axis,reference),u=scale(tangent,1/Math.hypot(...tangent)),v=cross(axis,u);
+ for(let pass=0;pass<8;pass++)for(const n of [u,v]){
+  const inverse=worldInverse(body,n),denom=dot(n,inverse);
+  if(!Number.isFinite(denom)||denom<1e-9)continue;
+  const impulse=dot(sub(bias,body.angular.angularVelocity),n)/denom;
+  if(Number.isFinite(impulse))body.angular.angularVelocity=add(body.angular.angularVelocity,scale(inverse,impulse));
+ }
+}

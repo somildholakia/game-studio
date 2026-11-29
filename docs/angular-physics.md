@@ -24,3 +24,8 @@ Uniform angular spheres now sweep against rounded Minkowski expansions of static
 ## World-point pin candidate
 
 Enable angular dynamics and Pin body to world in the dynamic-body inspector. The bounded local attachment offset (scene units, relative to the unscaled body center) is rotated by the initial authored orientation and fixed at that world position when play starts. A bilateral sequential effective-mass velocity solver pulls and pushes, including off-center torque. Drift correction is bounded and collision sweeps remain active; no direct position teleport is used. A central pin holds position while allowing spin; an off-center pin can swing. This is not a general multi-body joint graph, hinge, motor or contact manifold; pin/contact conflicts may drift. Respawn resets authored state. The project parser retains and validates the optional pin field; old projects are unchanged. Added runtime regressions for central and off-center pins. Full CI required; no acceptance points claimed.
+
+
+## World hinge candidate
+
+The optional pin can now restrict rotation to one authored local X/Y/Z axis, fixed in world space at play start. The solver alternates bilateral point impulses and transverse angular impulses with bounded alignment bias. The free-rotation pin remains available. Existing unpinned bodies are unchanged. This is a world-attached hinge without limits or motors, not a general two-body joint graph; sequential contacts may introduce drift. Unit tests cover persistence, invalid configurations, transverse spin and off-center swings. Full CI required; no new rubric credit.
