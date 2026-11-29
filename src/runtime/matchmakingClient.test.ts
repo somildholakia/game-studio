@@ -1,10 +1,9 @@
 import {it,expect} from 'vitest';
 import {entity} from '../core/project';
-import {createHash} from 'node:crypto';
 import {readMatchResponse,matchmakingRequest} from './matchmakingClient';
 const course='course',ticket='a'.repeat(48),id='b'.repeat(16);
 const project=JSON.stringify({version:1,name:'Test course',entities:[{...entity('box'),role:'player',position:[0,.75,0]},{...entity('box'),role:'goal',position:[4,.75,0]}]});
-const projectSha=createHash('sha256').update(project).digest('hex');
+const projectSha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(project).buffer)),v=>v.toString(16).padStart(2,'0')).join('');
 const snapshot={tick:1,mode:'shared',phase:'running',hostId:id,winnerId:null,collectedIds:[],racers:[{id,name:'A',position:[0,.75,0],ack:-1,score:0,collected:0,claimed:0,won:false,lost:false,elapsed:0,respawns:0}]};
 const response={phase:'matched',course,ticket,id,project,projectSha,snapshot};
 it('verifies canonical project and reuses cached course without trusting a changed identity',async()=>{
