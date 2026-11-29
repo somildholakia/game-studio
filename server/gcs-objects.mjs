@@ -9,6 +9,7 @@ async function bounded(response,limit){
  if(!response.body)invalid();
  const reader=response.body.getReader(),parts=[];let count=0;
  try{while(true){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>limit){await reader.cancel();invalid();}parts.push(Buffer.from(value));}}
+ catch(e){if(e instanceof BackupError)throw e;unavailable();}
  finally{reader.releaseLock();}
  return Buffer.concat(parts,count);
 }
@@ -20,9 +21,13 @@ export function createGcsObjectStore({bucket,accessToken,fetcher=fetch,timeoutMs
  const upload='https://storage.googleapis.com/upload/storage/v1/b/'+encodeURIComponent(bucket)+'/o';
  const keyPath=key=>{if(typeof key!=='string'||!key.length||key.length>1024||!/^studio\/[a-zA-Z0-9/_-]+(?:\.json)?$/.test(key)||key.includes('//'))throw Error('Invalid object key');return encodeURIComponent(key);};
  async function request(url,options={}){
-  try{const token=await accessToken();if(typeof token!=='string'||!token.length||token.length>8192||/[\x00-\x20\x7f]/.test(token))unavailable();
-   return await fetcher(url,{...options,redirect:'error',signal:AbortSignal.timeout(timeoutMs),headers:{Authorization:'Bearer '+token,...options.headers}});
-  }catch{unavailable();}
+  // Include the credential supplier in the same per-request deadline. A stalled
+  // workload-identity agent must not permanently occupy an HTTP admission slot.
+  const signal=AbortSignal.timeout(timeoutMs);
+  let abort;
+  try{const token=await Promise.race([Promise.resolve().then(()=>accessToken(signal)),new Promise((_,reject)=>{abort=()=>reject(signal.reason);signal.addEventListener('abort',abort,{once:true});})]);if(typeof token!=='string'||!token.length||token.length>8192||/[\x00-\x20\x7f]/.test(token))unavailable();
+   return await fetcher(url,{...options,redirect:'error',signal,headers:{Authorization:'Bearer '+token,...options.headers}});
+  }catch{unavailable();}finally{if(abort)signal.removeEventListener('abort',abort);}
  }
  return {
   async get(key,maxBytes){
@@ -32,7 +37,7 @@ export function createGcsObjectStore({bucket,accessToken,fetcher=fetch,timeoutMs
     const meta=await request(path);
     if(meta.status===404){await discard(meta);return null;}
     if(!meta.ok){await discard(meta);unavailable();}
-    let m;try{m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await bounded(meta,32768)));}catch{invalid();}
+    let m;try{m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await bounded(meta,32768)));}catch(e){if(e instanceof BackupError)throw e;invalid();}
     if(!generation(m?.generation)||typeof m.size!=='string'||!/^(?:0|[1-9][0-9]*)$/.test(m.size)||!Number.isSafeInteger(Number(m.size))||Number(m.size)>maxBytes)invalid();
     const response=await request(path+'?alt=media&generation='+m.generation);
     if(response.status===404||response.status===412){await discard(response);continue;}
