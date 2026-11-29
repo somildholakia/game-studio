@@ -19,3 +19,8 @@ During Play, open shared race tools and switch to authenticated matchmaking. Ent
 ## Page lifecycle and credential cleanup candidate
 
 On pagehide, the authenticated editor now cancels pending requests and polling, sends a best-effort leave with keepalive, disconnects the authoritative viewport exactly once and clears in-memory credentials and match UI. Restored pages must explicitly authenticate again. The server's existing ticket expiry remains the fallback when leave cannot be delivered. Automated coverage dispatches persisted page lifecycle events after a real signed two-client race, but does not certify actual physical-device or back/forward-cache behavior. Full CI required.
+
+
+## Aggregate tenant request admission candidate
+
+The private matchmaking HTTP process now charges each authenticated request against both its principal (120 requests/second by default) and tenant (960 requests/second by default) windows, using bounded independent tables. A rejected request does not allocate a new principal or tenant entry. The aggregate limit prevents many identities in one tenant from bypassing the per-principal allowance. Independent tenants retain independent windows, subject to global connection and concurrency limits. Deterministic and signed loopback HTTP tests exercise exhaustion, isolation and expiry. This is process-local admission, not distributed rate limiting or an internet-scale load certification. Full CI required.

@@ -77,3 +77,27 @@ it('enforces admission over actual authenticated HTTP before calling the matchma
   expect(matchmaker.counts().tickets).toBe(2);
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });
+
+it('bounds aggregate tenant admission across identities without starving another tenant or allocating rejected principals',()=>{
+ let time=0;const admit=createPrincipalAdmission({now:()=>time,limit:3,tenantLimit:4,windowMs:100,maxPrincipals:4,maxTenants:2});
+ const p=(tenant,subject)=>({tenant,subject});
+ for(let i=0;i<3;i++)expect(admit(p('red','a'))).toBe(true);
+ expect(admit(p('red','a'))).toBe(false);expect(admit(p('red','b'))).toBe(true);
+ for(let i=0;i<20;i++)expect(admit(p('red','extra'+i))).toBe(false);
+ expect(admit(p('blue','a'))).toBe(true);expect(admit(p('green','a'))).toBe(false);
+ time=100;expect(admit(p('green','a'))).toBe(true);expect(admit(p('red','c'))).toBe(true);
+});
+it('applies aggregate tenant quota over signed HTTP before queue allocation',async()=>{
+ const authenticate=createJwtBackupAuthenticator({issuer,audience,jwks:{keys:[key]},subjects,purpose:'race',now:()=>200});
+ const matchmaker=createMatchmaker({createMatch:createRaceMatch,courses:[{id:'course',project}],now:()=>0});
+ const server=createMatchmakingServer({matchmaker,authenticate,autoTick:false,admit:createPrincipalAdmission({now:()=>0,limit:10,tenantLimit:1})});
+ server.listen(0,'127.0.0.1');await once(server,'listening');
+ try{
+  const url='http://127.0.0.1:'+server.address().port+'/v1/matchmaking';
+  for(const [who,status] of [['alice',200],['bob',429],['eve',200]]){
+   const response=await fetch(url,{method:'POST',headers:{Authorization:token(who),'Content-Type':'application/json'},body:JSON.stringify({action:'join',course:'course'})});
+   expect(response.status).toBe(status);await response.json();
+  }
+  expect(matchmaker.counts()).toEqual({tickets:2,matches:0,queues:2});
+ }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+});
