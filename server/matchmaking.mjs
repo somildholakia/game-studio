@@ -1,9 +1,9 @@
-import {randomBytes} from 'node:crypto';
+import {randomBytes,createHash} from 'node:crypto';
 import {createServer} from 'node:http';
 const safeId=/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const validName=s=>typeof s==='string'&&s.trim().length>0&&s.length<=32&&!/[\u0000-\u001f\u007f]/.test(s);
 const TTL=30000,MAX_TICK=8,TICK_MS=1000/60,MAX_MATCH_MS=300000;
-const fields={join:['action','course'],poll:['action','ticket'],input:['action','ticket','sequence','input'],leave:['action','ticket']};
+const fields={join:['action','course'],poll:['action','ticket','knownProjectSha'],input:['action','ticket','sequence','input','knownProjectSha'],leave:['action','ticket']};
 const fail=(status,error)=>({status,body:{error}}),ok=body=>({status:200,body});
 const random=n=>randomBytes(n).toString('hex');
 /** One private matchmaking process; only operator-approved shared courses.
@@ -11,7 +11,7 @@ const random=n=>randomBytes(n).toString('hex');
 export function createMatchmaker({createMatch,courses,now=()=>performance.now(),maxTickets=64,maxMatches=16,maxPerTenant=16}){
  if(typeof createMatch!=='function'||!Array.isArray(courses)||courses.length<1||courses.length>16||![maxTickets,maxMatches,maxPerTenant].every(n=>Number.isSafeInteger(n)&&n>0&&n<=256))throw Error('Invalid matchmaking config');
  const catalog=new Map();
- for(const c of courses){if(!c||typeof c.id!=='string'||!safeId.test(c.id)||catalog.has(c.id)||typeof c.project!=='string')throw Error('Invalid course');const match=createMatch(c.project,'shared');catalog.set(c.id,match.projectJson);}
+ for(const c of courses){if(!c||typeof c.id!=='string'||!safeId.test(c.id)||catalog.has(c.id)||typeof c.project!=='string')throw Error('Invalid course');const match=createMatch(c.project,'shared');catalog.set(c.id,{json:match.projectJson,sha:createHash('sha256').update(match.projectJson).digest('hex')});}
  const members=new Map(),matches=new Map(),queues=new Map();
  const principalKey=p=>JSON.stringify([p.tenant,p.subject]);
  const queueKey=m=>JSON.stringify([m.tenant,m.course]);
@@ -30,7 +30,7 @@ export function createMatchmaker({createMatch,courses,now=()=>performance.now(),
   }
   for(const [key,q] of queues){
    while(q.length>=2&&matches.size<maxMatches){
-    const [a,b]=q.splice(0,2);const match=createMatch(catalog.get(a.course),'shared');
+    const [a,b]=q.splice(0,2);const match=createMatch(catalog.get(a.course).json,'shared');
     const id=random(16);a.racer=random(8);b.racer=random(8);
     if(!match.add(a.racer,a.name)||!match.add(b.racer,b.name)||!match.start(a.racer))throw Error('Configured race could not start');
     const game={match,members:new Set([a,b]),started:time,last:time};
@@ -38,14 +38,15 @@ export function createMatchmaker({createMatch,courses,now=()=>performance.now(),
    }if(!q.length)queues.delete(key);
   }
  }
- function view(m){
+ function view(m,knownProjectSha){
   if(!m.match)return ok({phase:'queued',ticket:m.ticket,course:m.course});
   const g=matches.get(m.match);if(!g)return fail(410,'Match expired');
-  return ok({phase:'matched',ticket:m.ticket,course:m.course,id:m.racer,project:g.match.projectJson,snapshot:g.match.snapshot()});
+  const course=catalog.get(m.course);return ok({phase:'matched',ticket:m.ticket,course:m.course,id:m.racer,projectSha:course.sha,...(knownProjectSha===course.sha?{}:{project:g.match.projectJson}),snapshot:g.match.snapshot()});
  }
  function handle(p,body){
   if(!p||typeof p.tenant!=='string'||!safeId.test(p.tenant)||typeof p.subject!=='string'||!p.subject.length||p.subject.length>255||!validName(p.name))return fail(401,'Authentication required');
   if(!body||typeof body!=='object'||Array.isArray(body)||typeof body.action!=='string'||!Object.hasOwn(fields,body.action)||Object.keys(body).some(k=>!fields[body.action].includes(k)))return fail(400,'Invalid matchmaking request');
+  if(body.knownProjectSha!==undefined&&(typeof body.knownProjectSha!=='string'||!/^[a-f0-9]{64}$/.test(body.knownProjectSha)))return fail(400,'Invalid project digest');
   pump();const key=principalKey(p),existing=members.get(key),time=now();
   if(body.action==='join'){
    if(typeof body.course!=='string'||!catalog.has(body.course))return fail(404,'Course not found');
@@ -61,13 +62,28 @@ export function createMatchmaker({createMatch,courses,now=()=>performance.now(),
    const game=matches.get(existing.match);if(!game)return fail(410,'Match expired');
    if(game.match.snapshot().phase!=='finished'&&!game.match.input(existing.racer,body.sequence,body.input))return fail(400,'Invalid or stale movement input');
   }
-  existing.seen=time;return view(existing);
+  existing.seen=time;return view(existing,body.knownProjectSha);
  }
  return {pump,handle,counts:()=>({tickets:members.size,matches:matches.size,queues:queues.size})};
 }
 function send(res,status,body){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body));}
+/** Bounded per-principal admission for authenticated HTTP calls. A full table
+ * fails closed for new identities; active entries are not evicted to reset quotas. */
+export function createPrincipalAdmission({now=()=>performance.now(),limit=120,windowMs=1000,maxPrincipals=2048}={}){
+ if(![limit,windowMs,maxPrincipals].every(n=>Number.isSafeInteger(n)&&n>0)||maxPrincipals>4096)throw Error('Invalid principal admission policy');
+ const windows=new Map();let sweepAt=0;
+ return p=>{
+  if(!p||typeof p.tenant!=='string'||typeof p.subject!=='string')return false;
+  const time=now();if(!Number.isFinite(time))return false;
+  if(time>=sweepAt){for(const [key,w] of windows)if(time-w.start>=windowMs)windows.delete(key);sweepAt=time+windowMs;}
+  const key=JSON.stringify([p.tenant,p.subject]);let w=windows.get(key);
+  if(!w){if(windows.size>=maxPrincipals)return false;w={start:time,count:0};windows.set(key,w);}
+  else if(time-w.start>=windowMs){w.start=time;w.count=0;}
+  if(w.count>=limit)return false;w.count++;return true;
+ };
+}
 /** Private loopback service. HTTPS termination and distributed admission are deployment concerns. */
-export function createMatchmakingServer({matchmaker,authenticate,maxConcurrent=16,autoTick=true}){
+export function createMatchmakingServer({matchmaker,authenticate,maxConcurrent=16,autoTick=true,admit=createPrincipalAdmission()}){
  if(!Number.isSafeInteger(maxConcurrent)||maxConcurrent<1||maxConcurrent>64)throw Error('Invalid concurrency limit');
  let active=0,timer;
  const server=createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},(req,res)=>{
@@ -75,6 +91,7 @@ export function createMatchmakingServer({matchmaker,authenticate,maxConcurrent=1
   if(active>=maxConcurrent){send(res,429,{error:'Matchmaking busy'});return;}active++;
   void (async()=>{
    const p=await authenticate(req.headers.authorization);if(!p){send(res,401,{error:'Authentication required'});return;}
+   if(!admit(p)){send(res,429,{error:'Identity request limit reached'});return;}
    if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json'){send(res,415,{error:'JSON required'});return;}
    const length=req.headers['content-length'];if(length!==undefined&&(!/^\d+$/.test(length)||Number(length)>8192)){send(res,413,{error:'Request too large'});return;}
    let body;try{const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>8192){send(res,413,{error:'Request too large'});return;}chunks.push(chunk);}body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));}catch{if(!res.destroyed&&!res.headersSent)send(res,400,{error:'Invalid JSON'});return;}
