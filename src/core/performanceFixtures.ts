@@ -16,3 +16,9 @@ export function runtimeStressProject():Project{
  for(let i=0;i<32;i++)p.entities.push({...entity('sphere'),role:'collectible',position:[i*3,1,-20]});
  return p;
 }
+
+/** Shared active-play acceptance workload; reproducible identifiers for physical and CI runs. */
+export function deviceProfileFixture():Project{
+ const source=runtimeStressProject(),entities=[source.entities[0],{...entity('ground'),scale:[4,1,4] as Vec3},...source.entities.filter(e=>e.role==='solid').slice(0,96),...source.entities.filter(e=>e.role==='dynamic').slice(0,12),...source.entities.filter(e=>e.role==='collectible').slice(0,16)];
+ return {...source,entities:entities.map((e,i)=>({...e,id:'device-fixture-'+i}))};
+}

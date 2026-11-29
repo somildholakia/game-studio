@@ -1,13 +1,14 @@
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
-import {runtimeStressProject} from '../src/core/performanceFixtures';
-import {entity} from '../src/core/project';
+import {deviceProfileFixture} from '../src/core/performanceFixtures';
 test('profile actual gameplay in desktop and compact software-device configurations',async({page,browserName},testInfo)=>{
  test.setTimeout(120000);
- const source=runtimeStressProject(),fixture={...source,entities:[source.entities[0],{...entity('ground'),scale:[4,1,4]},...source.entities.filter(e=>e.role==='solid').slice(0,96),...source.entities.filter(e=>e.role==='dynamic').slice(0,12),...source.entities.filter(e=>e.role==='collectible').slice(0,16)]};
+ const fixture=deviceProfileFixture();
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  await page.setViewportSize({width:1280,height:800});await page.goto('/');
- await page.locator('header input[type=file]').setInputFiles({name:'runtime.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});await expect(page.locator('header')).toContainText('Runtime benchmark');
+ const [fixtureDownload]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download device benchmark scene'}).click()]);
+ const fixtureBytes=await readFile(await fixtureDownload.path());expect(fixtureDownload.suggestedFilename()).toBe('game-studio-device-fixture.json');expect(JSON.parse(fixtureBytes.toString())).toEqual(fixture);expect(fixture.entities).toHaveLength(126);
+ await page.locator('header input[type=file]').setInputFiles({name:'runtime.json',mimeType:'application/json',buffer:fixtureBytes});await expect(page.locator('header')).toContainText('Runtime benchmark');
  const play=page.getByRole('button',{name:'▶ Play',exact:true}),stop=page.getByRole('button',{name:'■ Stop',exact:true});
  async function measure(exportReport=false){
   await play.click();await expect(page.locator('.game-hud')).toBeVisible();
