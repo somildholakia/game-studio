@@ -73,3 +73,21 @@ export function solveAngularContact(a:InertialBody,b:InertialBody|null,ra:Vec3,r
  if(!Number.isFinite(d)||d<1e-9)return {normalImpulse:j,tangentImpulse:0};
  const jt=Math.min(speed/d,friction*j),tangentJ=scale(tangent,-jt);apply(a,ra,tangentJ);if(b)apply(b,rb,scale(tangentJ,-1));return {normalImpulse:j,tangentImpulse:jt};
 }
+
+/** Bilateral world-point pin. Unlike a unilateral contact, it can pull and push.
+ * The anchor is fixed; the local offset rotates with the body. Bias corrects drift
+ * through velocity rather than teleporting through collision geometry. */
+export function solveWorldPointPin(body:InertialBody,local:Vec3,anchor:Vec3,dt:number){
+ if(!body.angular||!body.inverseInertia||!Number.isFinite(dt)||dt<=0)return;
+ const r=rotate(body.angular.orientation,local),error=sub(add(body.position,r),anchor);
+ const bias=scale(error,Math.min(.2/dt,24));
+ const speed=Math.hypot(...bias);const target=scale(bias,speed>10?-10/speed:-1);
+ // Sequential bilateral impulses account for the complete angular effective mass.
+ // A fixed iteration budget keeps even very elongated bodies bounded.
+ const axes:Vec3[]=[[1,0,0],[0,1,0],[0,0,1]];
+ for(let pass=0;pass<12;pass++)for(const n of axes){
+  const denom=effective(body,r,n);if(!Number.isFinite(denom)||denom<1e-9)continue;
+  const j=dot(sub(target,pointVelocity(body,r)),n)/denom;
+  if(Number.isFinite(j))apply(body,r,scale(n,j));
+ }
+}
