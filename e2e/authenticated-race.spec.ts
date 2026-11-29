@@ -36,5 +36,11 @@ test('authenticated editor clients join a shared course with verified identity a
   await pb.getByRole('button',{name:'Leave authenticated race'}).click();await expect(b.locator('.game-hud')).toContainText('Collectibles 0 / 2');
   await pb.getByRole('button',{name:'Clear matchmaking credentials'}).click();await expect(pb.getByLabel('Matchmaking access token')).toHaveValue('');
   await b.getByRole('button',{name:'■ Stop',exact:true}).click();await expect(b.locator('header')).toContainText('Treasure Run');
+  // Simulate a persisted page transition; the actual browser cache and physical
+  // device lifecycle still require separate acceptance testing.
+  await a.evaluate(()=>{window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));});
+  await expect(pa.getByLabel('Matchmaking access token')).toHaveValue('');
+  await expect(pa.getByRole('button',{name:'Join authenticated race'})).toBeDisabled();
+  await expect(a.locator('.game-hud')).toContainText('Collectibles 0 / 2');
  }finally{try{await Promise.allSettled([ca.close(),cb.close()]);}finally{try{await vite.close();}finally{api.closeAllConnections();await new Promise<void>(resolve=>api.close(()=>resolve()));}}}
 });
