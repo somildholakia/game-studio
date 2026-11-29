@@ -74,3 +74,20 @@ it('deflects a frictionless sphere from a static rounded corner without artifici
  expect(body.velocity[0]).toBeCloseTo(3.6);expect(body.velocity[1]).toBeCloseTo(4.8);
  expect(Math.hypot(...body.angular!.angularVelocity)).toBeLessThan(1e-8);
 });
+
+it('refreshes the cached peer bound after same-step angular integration',()=>{
+ const p:Project={version:1,name:'Rotating peer',entities:[
+  {...entity('box'),id:'rotating',role:'dynamic',position:[0,5,0],scale:[1,2,1],body:{...defaultBody,restitution:0,friction:0,angular:{velocity:[0,0,Math.PI*5],damping:0}}},
+  {...entity('box'),id:'incoming',role:'dynamic',position:[2.6,5,0],body:{...defaultBody,velocity:[-10,0,0],restitution:0,friction:0}}
+ ]};
+ const result=contactStep(compileBodies(p),.1);
+ expect(result.get('rotating')!.angular!.orientation[2]).toBeCloseTo(Math.SQRT1_2);
+ expect(result.get('incoming')!.position[0]).toBeCloseTo(2.25);
+});
+it('keeps all 64 independently spinning bodies deterministic and finite without altering initial state',()=>{
+ const p:Project={version:1,name:'Bounded angular scene',entities:Array.from({length:64},(_,i)=>({...entity('box'),id:'body'+i,role:'dynamic' as const,position:[(i%8)*8,5,Math.floor(i/8)*8] as [number,number,number],scale:[1,2,1] as [number,number,number],body:{...defaultBody,angular:{velocity:[.1,1,.5] as [number,number,number],damping:0}}}))};
+ const specs=compileBodies(p),initial=initialBodies(specs);let a=initial,b=initial;
+ for(let i=0;i<12;i++){a=advanceBodies(specs,a,[],[],[],0,-30,1/120,noContactPlayer,[0,0,0]);b=advanceBodies(specs,b,[],[],[],0,-30,1/120,noContactPlayer,[0,0,0]);}
+ expect(a).toEqual(b);
+ for(const [id,state] of a){expect(state.position).toEqual(initial.get(id)!.position);expect(Math.hypot(...state.angular!.orientation)).toBeCloseTo(1);expect(initial.get(id)!.angular!.orientation).toEqual([0,0,0,1]);}
+});
