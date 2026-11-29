@@ -32,7 +32,7 @@ export function bodyBounds(spec:BodySpec,state:BodyState):Bounds{const shape=spe
 type Surface={height(x:number,z:number):number|null};
 /** Resolve initially overlapping dynamic AABBs using inverse-mass position corrections.
  * Correct only where both proposed positions are clear of static geometry and floor surfaces. */
-function separateBodies(specs:readonly BodySpec[],states:Map<string,BodyState>,solids:BoundsSource,floors:readonly Bounds[],terrains:readonly Surface[],player:Bounds){
+function separateBodies(specs:readonly BodySpec[],states:Map<string,BodyState>,cached:ReadonlyMap<string,Bounds>,solids:BoundsSource,floors:readonly Bounds[],terrains:readonly Surface[],player:Bounds){
  function clear(position:Vec3,half:Vec3){
   if(overlaps(position,half,player))return false;
   const obstacles='query' in solids?solids.query(position,half,0,0):solids;
@@ -45,7 +45,7 @@ function separateBodies(specs:readonly BodySpec[],states:Map<string,BodyState>,s
   let changed=false;
   for(let i=0;i<specs.length;i++)for(let j=i+1;j<specs.length;j++){
    const sa=specs[i],sb=specs[j],a=states.get(sa.id)!,b=states.get(sb.id)!;
-   const ah=bodyBounds(sa,a).half,bh=bodyBounds(sb,b).half;
+   const ah=cached.get(sa.id)!.half,bh=cached.get(sb.id)!.half;
    if(sa.angularShape?.sphere&&sb.angularShape?.sphere){
     const contact=spherePenetration(a.position,b.position,ah[0]+bh[0]);if(!contact)continue;
     const ia=1/sa.settings.mass,ib=1/sb.settings.mass,sum=ia+ib,depth=contact.depth+1e-6;
@@ -57,7 +57,7 @@ function separateBodies(specs:readonly BodySpec[],states:Map<string,BodyState>,s
     }
     continue;
    }
-   if(!overlaps(a.position,ah,bodyBounds(sb,b)))continue;
+   if(!overlaps(a.position,ah,{center:b.position,half:bh}))continue;
    const depths=ah.map((h,k)=>h+bh[k]-Math.abs(a.position[k]-b.position[k]));
    const axes=([0,1,2] as const).slice().sort((x,y)=>depths[x]-depths[y]);
    const ia=1/sa.settings.mass,ib=1/sb.settings.mass,sum=ia+ib;
@@ -78,11 +78,15 @@ function separateBodies(specs:readonly BodySpec[],states:Map<string,BodyState>,s
 
 export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,solids:BoundsSource,floors:readonly Bounds[],terrains:readonly Surface[],gravity:number,fallLimit:number,dt:number,player:Bounds,push:Vec3):BodyStates{
  const next=new Map<string,BodyState>();for(const spec of specs){const b=previous.get(spec.id)!;next.set(spec.id,{position:[...b.position],velocity:[...b.velocity],...(b.angular?{angular:structuredClone(b.angular)}:{})});}
- separateBodies(specs,next,solids,floors,terrains,player);
- for(const spec of specs){
- const b=next.get(spec.id)!,half=bodyBounds(spec,b).half,settings=spec.settings;
- const other=specs.filter(s=>s.id!==spec.id);
+ // Positions may change within this sequential solver; angular geometry only
+ // changes after accepted integration or respawn. Reuse one bound per body.
+ const cached=new Map(specs.map(spec=>[spec.id,bodyBounds(spec,next.get(spec.id)!)]));
+ separateBodies(specs,next,cached,solids,floors,terrains,player);
+ for(const [id,b] of next)cached.get(id)!.center=b.position;
  const obstacles=combineBounds(solids,[player]);
+ for(const spec of specs){
+ const b=next.get(spec.id)!,bound=cached.get(spec.id)!,half=bound.half,settings=spec.settings;
+ const other=specs.filter(s=>s.id!==spec.id);
  // Contact-driven horizontal force; player remains a kinematic controller.
  if(overlaps(b.position,half,{center:[player.center[0]+push[0]*dt,player.center[1],player.center[2]+push[2]*dt],half:player.half})){
  for(const axis of [0,2] as const){if(push[axis]*(b.position[axis]-player.center[axis])>0)b.velocity[axis]=Math.max(-20,Math.min(20,b.velocity[axis]+push[axis]*dt*12/settings.mass));}
@@ -95,7 +99,7 @@ export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,soli
  let target=moved.position,hit=moved.hit,contact:BodySpec|undefined,staticNormal:Vec3|undefined;
  if(sphere){const sweep=sweepSphereBounds(b.position,half[0],axis,delta,solids);if(sweep.hit&&(!hit||(delta>0?sweep.position<target:sweep.position>target))){target=sweep.position;hit=true;staticNormal=sweep.normal;}}
  // Pick the nearest swept contact; a static collider wins exact ties.
- for(const candidate of other){const peer=next.get(candidate.id)!;const sweep=spec.angularShape?.sphere&&candidate.angularShape?.sphere?sweepSphereAxis(b.position,peer.position,half[0]+candidate.angularShape.half[0],axis,delta):moveAxis(b.position,half,axis,delta,[bodyBounds(candidate,peer)]);if(sweep.hit&&(delta>0?sweep.position<target:sweep.position>target)){target=sweep.position;hit=true;contact=candidate;staticNormal=undefined;}}
+ if(delta!==0)for(const candidate of other){const peer=next.get(candidate.id)!;const sweep=spec.angularShape?.sphere&&candidate.angularShape?.sphere?sweepSphereAxis(b.position,peer.position,half[0]+candidate.angularShape.half[0],axis,delta):moveAxis(b.position,half,axis,delta,[cached.get(candidate.id)!]);if(sweep.hit&&(delta>0?sweep.position<target:sweep.position>target)){target=sweep.position;hit=true;contact=candidate;staticNormal=undefined;}}
  if(axis===1&&delta<0){
  let surface=-Infinity;
  for(const floor of floors)if(overlaps(b.position,half,floor,[0,2])&&floor.center[1]+floor.half[1]+half[1]<=b.position[1]+.0001)surface=Math.max(surface,floor.center[1]+floor.half[1]);
@@ -111,7 +115,7 @@ export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,soli
   normal[axis]=-direction;ra[axis]=direction*half[axis];
   const inertial=(s:BodySpec,state:BodyState):InertialBody=>({mass:s.settings.mass,position:state.position,velocity:state.velocity,angular:state.angular,inverseInertia:s.angularShape?.inverseInertia});
   if(contact){
-   const peer=next.get(contact.id)!,peerHalf=bodyBounds(contact,peer).half;
+   const peer=next.get(contact.id)!,peerHalf=cached.get(contact.id)!.half;
    if(spec.angularShape?.sphere&&contact.angularShape?.sphere){
     const n=sphereContactNormal(b.position,peer.position);
     for(const k of [0,1,2] as const){normal[k]=n[k];ra[k]=-n[k]*half[0];rb[k]=n[k]*peerHalf[0];}
@@ -144,10 +148,10 @@ export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,soli
   const speed=Math.hypot(...b.angular.angularVelocity);if(speed>80)b.angular.angularVelocity=b.angular.angularVelocity.map(v=>v*80/speed) as Vec3;
   const rotated=integrateAngular(b.angular,dt,settings.angular.damping,spec.angularShape.inverseInertia),newHalf=spec.angularShape.sphere?spec.angularShape.half:rotatedHalf(rotated.orientation,spec.angularShape.half);
   const candidates='query' in solids?solids.query(b.position,newHalf,0,0):solids;
-  const blocked=!spec.angularShape.sphere&&(candidates.some(o=>overlaps(b.position,newHalf,o))||overlaps(b.position,newHalf,player)||other.some(s=>overlaps(b.position,newHalf,bodyBounds(s,next.get(s.id)!)))||floors.some(f=>overlaps(b.position,newHalf,f,[0,2])&&b.position[1]-newHalf[1]<f.center[1]+f.half[1]-1e-6)||terrains.some(t=>{const h=t.height(b.position[0],b.position[2]);return h!==null&&b.position[1]-newHalf[1]<h-1e-6;}));
-  if(blocked)b.angular.angularVelocity=[0,0,0];else{const finalSpeed=Math.hypot(...rotated.angularVelocity);if(finalSpeed>80)rotated.angularVelocity=rotated.angularVelocity.map(v=>v*80/finalSpeed) as Vec3;b.angular=rotated;}
+  const blocked=!spec.angularShape.sphere&&(candidates.some(o=>overlaps(b.position,newHalf,o))||overlaps(b.position,newHalf,player)||other.some(s=>overlaps(b.position,newHalf,cached.get(s.id)!))||floors.some(f=>overlaps(b.position,newHalf,f,[0,2])&&b.position[1]-newHalf[1]<f.center[1]+f.half[1]-1e-6)||terrains.some(t=>{const h=t.height(b.position[0],b.position[2]);return h!==null&&b.position[1]-newHalf[1]<h-1e-6;}));
+  if(blocked)b.angular.angularVelocity=[0,0,0];else{const finalSpeed=Math.hypot(...rotated.angularVelocity);if(finalSpeed>80)rotated.angularVelocity=rotated.angularVelocity.map(v=>v*80/finalSpeed) as Vec3;b.angular=rotated;bound.half=newHalf;}
  }
- if(b.position[1]<fallLimit){b.position=[...spec.bounds.center];b.velocity=[...settings.velocity];if(spec.angularShape)b.angular=structuredClone(spec.angularShape.initial);}
+ if(b.position[1]<fallLimit){b.position=[...spec.bounds.center];b.velocity=[...settings.velocity];if(spec.angularShape)b.angular=structuredClone(spec.angularShape.initial);bound.center=b.position;bound.half=bodyBounds(spec,b).half;}
  }
  return next;
 }
