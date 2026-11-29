@@ -144,3 +144,9 @@ The private backup reference now has an asynchronous Google Cloud Storage adapte
 ## Current integration handoff
 
 Angular point impulses and identity-bound tenant matchmaking have been integrated and verified in combined CI at e0ee3b5. The touch and backup editor changes remain staged in PRs #4 and #5 until their full verification succeeds. See the acceptance evidence ledger for exact revisions and checks; the live service and hardware boundaries remain unchanged.
+
+## Sustained physical-device evidence candidate
+
+The Graphics and performance panel now records an uninterrupted active local play window using bounded one-millisecond timing histograms, independently of the existing recent 180-frame window. The sustained p95 is a conservative upper estimate; samples beyond 2,000 ms retain their maximum. Pause, backgrounding, resize, context loss, race mode, stop and new play sessions reset the window. The JSON export is local and user-triggered, with browser/viewport/render dimensions, timing and a five-minute-window flag; it does not certify physical hardware, GPU-only timing, memory growth, thermal stability or accessibility.
+
+For the real device gate, load the documented active gameplay fixture, use the target render settings, play continuously for at least 300 seconds, export before pausing or stopping, and record the exact commit, hardware model, OS/browser/GPU/driver, memory, thermal state and operator observations alongside the report. Follow the unchanged budgets and physical-device requirements in performance-budgets.md. Repeat on actual desktop and low/mid-tier mobile hardware and complete separate touch, accessibility and context-loss acceptance. The automated browser regression only verifies a short software-rendered report and pause reset; no new rubric credit.
