@@ -19,3 +19,8 @@ Two uniform spheres with angular dynamics enabled now use exact radial overlap, 
 ## Rounded static bounds candidate
 
 Uniform angular spheres now sweep against rounded Minkowski expansions of static AABBs, including radial normals at corners and edges. A diagonal path outside the rounded corner no longer registers a false static collision. The existing broad-phase index is retained; player, terrain, floor, non-spherical dynamics and overlap recovery retain their existing approximations. Static authored geometry itself is still represented by conservative bounds. Added deterministic helper and runtime regressions; full CI is required before merging. No general convex collision or full physics gate credit.
+
+
+## World-point pin candidate
+
+Enable angular dynamics and Pin body to world in the dynamic-body inspector. The bounded local attachment offset (scene units, relative to the unscaled body center) is rotated by the initial authored orientation and fixed at that world position when play starts. A bilateral sequential effective-mass velocity solver pulls and pushes, including off-center torque. Drift correction is bounded and collision sweeps remain active; no direct position teleport is used. A central pin holds position while allowing spin; an off-center pin can swing. This is not a general multi-body joint graph, hinge, motor or contact manifold; pin/contact conflicts may drift. Respawn resets authored state. The project parser retains and validates the optional pin field; old projects are unchanged. Added runtime regressions for central and off-center pins. Full CI required; no acceptance points claimed.

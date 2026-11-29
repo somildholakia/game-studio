@@ -91,3 +91,23 @@ it('keeps all 64 independently spinning bodies deterministic and finite without 
  expect(a).toEqual(b);
  for(const [id,state] of a){expect(state.position).toEqual(initial.get(id)!.position);expect(Math.hypot(...state.angular!.orientation)).toBeCloseTo(1);expect(initial.get(id)!.angular!.orientation).toEqual([0,0,0,1]);}
 });
+
+it('persists and validates opt-in world pin settings, holding a central attachment against gravity',()=>{
+ const p=fixture();p.entities[0].body={...defaultBody,angular:{velocity:[0,0,0],damping:0,pin:[0,0,0]}};
+ const parsed=parseProject(JSON.stringify(p));expect(parsed.entities[0].body?.angular?.pin).toEqual([0,0,0]);
+ const specs=compileBodies(parsed),initial=initialBodies(specs);let s=initial;
+ for(let i=0;i<240;i++)s=advanceBodies(specs,s,[],[],[],20,-30,1/120,noContactPlayer,[0,0,0]);
+ expect(s.get(specs[0].id)!.position).toEqual([0,4,0]);expect(s.get(specs[0].id)!.velocity).toEqual([0,0,0]);
+ expect(()=>readBody({...defaultBody,angular:{velocity:[0,0,0],damping:0,pin:[21,0,0]}})).toThrow('Invalid local pin offset');
+});
+import {rotate} from './angularContacts';
+it('allows off-center pinned bodies to swing while limiting world attachment drift',()=>{
+ const p=fixture();p.entities[0].body={...defaultBody,angular:{velocity:[0,0,0],damping:.1,pin:[.75,0,0]}};
+ const specs=compileBodies(p),initial=initialBodies(specs);let s=initial,maxError=0;
+ for(let i=0;i<240;i++){
+  s=advanceBodies(specs,s,[],[],[],20,-30,1/120,noContactPlayer,[0,0,0]);
+  const b=s.get(specs[0].id)!,r=rotate(b.angular!.orientation,[.75,0,0]);
+  maxError=Math.max(maxError,Math.hypot(b.position[0]+r[0]-.75,b.position[1]+r[1]-4,b.position[2]+r[2]));
+ }
+ expect(maxError).toBeLessThan(.1);expect(Math.abs(s.get(specs[0].id)!.position[0])).toBeGreaterThan(.01);expect(initial.get(specs[0].id)!.position).toEqual([0,4,0]);
+});
