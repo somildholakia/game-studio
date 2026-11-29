@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {createServer} from 'vite';
+import {preview} from 'vite';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -8,7 +8,7 @@ import {once} from 'node:events';
 import {createBackupServer} from '../server/backup-api.mjs';
 import {createBackupStore} from '../server/backup-store.mjs';
 import {createJwtBackupAuthenticator} from '../server/backup-jwt.mjs';
-test('editor saves, verifies, restores and isolates private backup history over real HTTP',async({page,browser})=>{
+test('editor saves, verifies, restores and isolates private backup history over real HTTP',async({browser})=>{
  test.setTimeout(120000);
  const root=await mkdtemp(join(tmpdir(),'studio-cloud-e2e-'));
  const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048}),jwk={...publicKey.export({format:'jwk'}),kid:'current',alg:'RS256',use:'sig'};
@@ -20,9 +20,12 @@ test('editor saves, verifies, restores and isolates private backup history over 
  const api=createBackupServer({store,authenticate});api.listen(0,'127.0.0.1');await once(api,'listening');
  const address=api.address();if(!address||typeof address==='string')throw Error('Missing backup service address');
  const origin='http://127.0.0.1:'+address.port;
- const vite=await createServer({logLevel:'silent',server:{host:'127.0.0.1',port:0,strictPort:true,proxy:{'/v1/projects':origin}}});
- await vite.listen(0);const va=vite.httpServer!.address();if(!va||typeof va==='string')throw Error('Missing editor server address');const editor='http://127.0.0.1:'+va.port;
+ // Use the production build rather than compiling a second dev editor during the browser suite.
+ const vite=await preview({configFile:false,logLevel:'silent',preview:{host:'127.0.0.1',port:0,strictPort:false,proxy:{'/v1/projects':origin}}});
+ const va=vite.httpServer.address();if(!va||typeof va==='string')throw Error('Missing editor server address');const editor='http://127.0.0.1:'+va.port;
+ const hostContext=await browser.newContext();const page=await hostContext.newPage();
  const guestContext=await browser.newContext();const guest=await guestContext.newPage();
+ for(const p of [page,guest]){p.setDefaultTimeout(15000);p.setDefaultNavigationTimeout(30000);}
  const dialogs=(p:typeof page)=>p.on('dialog',d=>void d.accept());dialogs(page);dialogs(guest);
  try{
   await page.goto(editor);await page.getByRole('button',{name:'Load Treasure Run'}).click();
@@ -47,5 +50,10 @@ test('editor saves, verifies, restores and isolates private backup history over 
   await other.getByRole('button',{name:'Save current backup'}).click();await expect(other.getByRole('alert')).toContainText('Backup write permission denied');
   await panel.getByRole('button',{name:'Clear backup credentials'}).click();await expect(panel.getByLabel('Backup access token')).toHaveValue('');
   const local=await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}));expect(local).not.toContain(a);expect(local).not.toContain(b);
- }finally{await guestContext.close();await page.goto('about:blank');await vite.close();api.closeAllConnections();await new Promise<void>(resolve=>api.close(()=>resolve()));await rm(root,{recursive:true,force:true});}
+ }finally{
+  // A timed-out or closed browser must not prevent closing either HTTP server or removing the fixture.
+  try{await Promise.allSettled([guestContext.close(),hostContext.close()]);}finally{
+   try{await vite.close();}finally{api.closeAllConnections();await new Promise<void>((resolve,reject)=>api.close(error=>error?reject(error):resolve()));await rm(root,{recursive:true,force:true});}
+  }
+ }
 });
