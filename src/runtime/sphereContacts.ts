@@ -1,5 +1,5 @@
 import type {Vec3} from '../core/project';
-import type {Axis,Bounds,BoundsSource} from './collision';
+import type {Axis,BoundsSource} from './collision';
 const EPS=1e-6;
 export function spherePenetration(a:Vec3,b:Vec3,radius:number):{normal:Vec3;depth:number}|null{
  const d=a.map((v,i)=>v-b[i]) as Vec3,length=Math.hypot(...d),depth=radius-length;
