@@ -49,3 +49,8 @@ For a real provider acceptance drill, create three separately provisioned test b
 ### Storage deadline candidate
 
 Each GCS request now shares one bounded deadline across workload-identity token acquisition and the HTTP response stream; a stalled token supplier fails closed without dispatching a storage request. Token file reads accept the same abort signal. Interrupted response streams are reported as storage unavailability rather than malformed metadata; actual oversized or malformed metadata remains an integrity failure. Real loopback stalled-stream and stalled-supplier regression coverage is included. This is an adapter-level deadline, not a complete transaction-wide timeout or real-cloud acceptance.
+
+
+### Recovery manifest verification candidate
+
+A replication/recovery operation now refuses missing or empty source tenant history instead of reporting a successful empty copy. After conditional destination-index publication, it reads the index back and compares the exact canonical manifest bytes. The report includes the SHA-256 index digest for operator evidence. A missing, changed or unverified destination index is an error; a concurrent or ambiguous write may have completed and must be inspected before retrying. Regression tests use independent synthetic stores and an acknowledged-but-missing write. This does not provision separate buckets or establish production RPO/RTO, and is not live provider evidence.
