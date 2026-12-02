@@ -21,3 +21,8 @@ The editor now maintains a bounded recent-frame sample window (180), measured fr
 ## Rigid-body bounds reuse candidate
 
 Within each sequential physics substep the runtime now computes an initial AABB per dynamic body once and reuses it for overlap and sweep checks. Cached centers are synchronized after overlap recovery; accepted rotations and respawns immediately refresh the cached geometry before subsequent bodies move. Zero-motion peer sweeps are skipped. This removes repeated quaternion-to-AABB computation in the bounded 64-body pair loops without changing pair ordering or collision shapes. Regression coverage includes a peer rotating before a same-step collision and deterministic finite results at the 64-body quota. Actual CPU and device performance remains subject to measured acceptance; full CI required.
+
+
+## Shared downloadable physical-device workload candidate
+
+The Graphics and performance panel offers Download device benchmark scene. It downloads the same 126-entity active-play fixture used by the software-browser regression, with stable object IDs, without changing the open project. Export any current work, then import the downloaded JSON and start play. Use full-resolution desktop and half-resolution compact profiles as documented, collect a continuous five-minute timing report, and record the actual hardware, operating conditions and operator observations. The automated test verifies the downloaded fixture, imports it and profiles both software profiles. This makes the manual device protocol reproducible but is not actual physical-device evidence.

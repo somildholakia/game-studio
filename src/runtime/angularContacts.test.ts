@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {eulerQuaternion,integrateAngular,inverseInertia,rotate,rotatedHalf,solveAngularContact,type InertialBody} from './angularContacts';
+import {eulerQuaternion,hingeAngle,multiplyQuaternion,integrateAngular,inverseInertia,rotate,rotatedHalf,solveAngularContact,type InertialBody} from './angularContacts';
 describe('angular contact primitives',()=>{
  it('integrates normalized quaternion orientation in world coordinates',()=>{
   let state={orientation:eulerQuaternion([0,0,0]),angularVelocity:[0,0,Math.PI] as [number,number,number]};
@@ -46,4 +46,12 @@ describe('torque-free anisotropic rotation',()=>{
   let s=initial;for(let i=0;i<240;i++)s=integrateAngular(s,1/240,0,[.5,.5,.5]);
   expect(Math.hypot(...s.angularVelocity.map((v,i)=>v-initial.angularVelocity[i]))).toBeLessThan(1e-9);
  });
+});
+
+it('measures signed twist relative to the authored orientation without quaternion sign jumps',()=>{
+ const start=eulerQuaternion([.4,-.7,.2]),local:[number,number,number]=[0,1,0],axis=rotate(start,local);
+ const pose=multiplyQuaternion(start,eulerQuaternion([0,-1.25,0]));
+ expect(hingeAngle(start,pose,axis)).toBeCloseTo(-1.25,12);
+ expect(hingeAngle(start,[-pose[0],-pose[1],-pose[2],-pose[3]],axis)).toBeCloseTo(-1.25,12);
+ expect(hingeAngle([0,0,0,1],[1,0,0,0],[0,1,0])).toBeNull();
 });

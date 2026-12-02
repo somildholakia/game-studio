@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {runCloudRecoveryDrill} from './cloud-recovery-drill.mjs';
 import assert from 'node:assert/strict';
 import {createCloudBackupStore,replicateCloudTenant} from '../server/cloud-backup-store.mjs';
 import {createBackupServer,createBackupAuthenticator} from '../server/backup-api.mjs';
@@ -59,4 +60,22 @@ test('reports a verified manifest digest and rejects an acknowledged but missing
  const key='studio/tenant/index.json';assert.equal(report.indexSha,createHash('sha256').update(destination.data.get(key).bytes).digest('hex'));
  const broken=objects(),put=broken.put;broken.put=async(key,bytes,expected)=>key.endsWith('/index.json')?true:put(key,bytes,expected);
  await assert.rejects(replicateCloudTenant(primary,broken,'tenant'),status(409));assert.equal(broken.data.has(key),false);
+});
+
+test('recovery evidence reopens all three revisions and does not depend on primary after failover',async()=>{
+ const primary=objects(),secondary=objects(),replacement=objects(),get=primary.get;let reachedReplacement=false;
+ primary.get=async(...args)=>{assert.equal(reachedReplacement,false,'Primary must be offline during replacement recovery');return get(...args);};
+ const write=replacement.put;
+ replacement.put=async(...args)=>{reachedReplacement=true;return write(...args);};
+ const report=await runCloudRecoveryDrill({primary,secondary,replacement,tenant:'safe-drill'});
+ assert.equal(report.verifiedRevisions,3);assert.equal(report.copy.indexSha,report.restored.indexSha);
+});
+test('recovery evidence rejects a restored head acknowledged but never persisted',async()=>{
+ const replacement=objects(),put=replacement.put;let dropped=false;
+ replacement.put=async(key,bytes,expected)=>{
+  if(key.endsWith('/index.json')&&JSON.parse(bytes.toString()).projects[0].revisions.length===3){dropped=true;return true;}
+  return put(key,bytes,expected);
+ };
+ await assert.rejects(runCloudRecoveryDrill({primary:objects(),secondary:objects(),replacement,tenant:'lost-head'}),/history must include the restored head/);
+ assert.equal(dropped,true);
 });
