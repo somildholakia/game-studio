@@ -1,7 +1,6 @@
 import {expect,it,vi} from 'vitest';
 import {treasureTemplate} from '../core/templates';
 import {createBackupClient,type BackupRevision} from './backupClient';
-import {createHash} from 'node:crypto';
 
 it('captures the exact serialized save digest before dispatching a backup write',async()=>{
  const published:BackupRevision[]=[];
@@ -9,7 +8,7 @@ it('captures the exact serialized save digest before dispatching a backup write'
  const fetcher:typeof fetch=async(url,init)=>{
   expect(url).toBe('/v1/projects/game/revisions');
   expect(init?.method).toBe('PUT');
-  const sha=createHash('sha256').update(new Uint8Array(init?.body as ArrayBuffer)).digest('hex');
+  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',init?.body as ArrayBuffer)),n=>n.toString(16).padStart(2,'0')).join('');
   expect(published).toEqual([{revision:3,sha}]);
   return Response.json({revision:3,sha},{status:201});
  };
