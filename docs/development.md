@@ -158,3 +158,7 @@ Standalone playable HTML and hosted games retry temporary WebGL startup failures
 ### Keyboard navigation for large scenes
 
 Tab from **Find scene objects** into one scene-object stop, rather than through every row. Up/Down moves focus without changing selection; Home/End jumps to the first or last visible object and Enter or Space selects the focused row. Escape returns to search, and Tab leaves the list. The count updates as filtering changes. Coming back to the scene list starts at the selected visible object, or the first result. Keyboard behavior is verified with the real editor, including the shared 126-object benchmark fixture; this is not screen-reader or physical-device certification.
+
+### Frame objects without dragging the camera
+
+Select a scene object and activate **Frame selection** in the viewport toolbar by mouse, touch, or keyboard. The camera centers the object's current bounds and fits them to the visible viewport without changing the project. The toolbar announces the new center. **Reset view** returns to the default editor view. Framing is unavailable while playtesting or when no object is selected; actual physical-device and assistive-technology signoff still requires manual evidence.
