@@ -1,12 +1,13 @@
 import {defaultGraphics,type GraphicsSettings,type RenderMetrics} from '../core/graphics';
 import {deviceProfileFixture} from '../core/performanceFixtures';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {makeDeviceProfileReport,type DeviceProfileCapture} from '../core/deviceProfileReport';
 function downloadJson(value:unknown,filename:string){
  const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 export function GraphicsPanel({value,onChange,disabled,metrics,onCapture}:{value?:GraphicsSettings;onChange:(g:GraphicsSettings)=>void;disabled:boolean;metrics:RenderMetrics|null;onCapture:()=>DeviceProfileCapture|null}){
  const [busy,setBusy]=useState(false),[reportMessage,setReportMessage]=useState('');
+ useEffect(()=>setReportMessage(''),[disabled]);
  async function exportProfile(){
   if(busy)return;
   const capture=onCapture();
