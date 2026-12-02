@@ -66,9 +66,17 @@ test('authenticated editor clients join a shared course with verified identity a
    expect(recoveryTicket).toBe(lost?.ticket);
    expect(following.slice(0,2).every(x=>x.ticket===lost?.ticket&&x.sequence>(lost?.sequence??Infinity)&&x.input.x===0&&x.input.z===0&&!x.input.jump)).toBe(true);
   }finally{await a.keyboard.up('d');}
-  await expect.poll(()=>following.length).toBeGreaterThanOrEqual(3);
+  const releaseObservedAfter=following.length;
+  // Send a distinct neutral sample after release; three packets might already
+  // have been sent while the key was held on a slower browser runner.
+  await expect.poll(()=>following.length).toBeGreaterThan(releaseObservedAfter);
+  expect(following[releaseObservedAfter].input).toEqual({x:0,z:0,jump:false});
+  await pa.getByRole('button',{name:'Focus race viewport'}).click();
   await a.keyboard.down('d');
-  try{await expect(pa.getByRole('status')).toHaveText('Race finished: You won',{timeout:15000});}finally{await a.keyboard.up('d');}
+  try{
+   await expect.poll(()=>following.slice(releaseObservedAfter+1).some(body=>body.input.x>0)).toBe(true);
+   await expect(pa.getByRole('status')).toHaveText('Race finished: You won',{timeout:15000});
+  }finally{await a.keyboard.up('d');}
   await expect(pb.getByRole('status')).toHaveText('Race finished: Alice',{timeout:15000});
   await pb.getByRole('button',{name:'Leave authenticated race'}).click();await expect(b.locator('.game-hud')).toContainText('Collectibles 0 / 2');
   await pb.getByRole('button',{name:'Clear matchmaking credentials'}).click();await expect(pb.getByLabel('Matchmaking access token')).toHaveValue('');
