@@ -4,13 +4,13 @@ on:
     paths:
       - '.github/workflows/firefox-startup-diagnostic.yml'
 concurrency:
-  group: firefox-startup-diagnostic-${{ github.event.pull_request.number || github.ref }
+  group: firefox-startup-diagnostic-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   cold-start:
-    name: Firefox cold start (lane ${{ matrix.lane })
+    name: Firefox cold start (lane ${{ matrix.lane }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -20,7 +20,7 @@ jobs:
     env:
       GAME_STUDIO_BROWSER: firefox
       LIBGL_ALWAYS_SOFTWARE: '1'
-      LANE: ${{ matrix.lane }
+      LANE: ${{ matrix.lane }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -87,7 +87,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: firefox-cold-start-lane-${{ matrix.lane }
+          name: firefox-cold-start-lane-${{ matrix.lane }}
           path: |
             firefox-diagnostic/revisions.txt
             firefox-diagnostic/results.tsv
