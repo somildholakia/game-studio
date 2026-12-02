@@ -39,25 +39,34 @@ export function createBackupAdmission({clock=()=>performance.now(),windowMs=6000
  };
 }
 /** Standalone reference HTTP API. Bind privately; TLS, external identity, distributed quotas and storage are deployment concerns. */
-export function createBackupServer({store,authenticate,maxBytes=10_000_000,maxConcurrent=8,admit=createBackupAdmission()}){
- if(!Number.isSafeInteger(maxBytes)||maxBytes<=0||!Number.isSafeInteger(maxConcurrent)||maxConcurrent<=0||typeof admit!=='function')throw Error('Invalid API quotas');
+export function createBackupServer({store,authenticate,maxBytes=10_000_000,maxConcurrent=8,storageTimeoutMs=20000,admit=createBackupAdmission()}){
+ if(!Number.isSafeInteger(maxBytes)||maxBytes<=0||!Number.isSafeInteger(maxConcurrent)||maxConcurrent<=0||!Number.isSafeInteger(storageTimeoutMs)||storageTimeoutMs<1||storageTimeoutMs>25000||typeof admit!=='function')throw Error('Invalid API quotas');
  let active=0;
  const server=createServer({requestTimeout:15000,headersTimeout:10000,maxHeaderSize:8192},(req,res)=>{
   if(active>=maxConcurrent){send(res,429,{error:'Backup service busy'},{Connection:'close'});return;}active++;
   let release;
+  const disconnected=new AbortController(),onClose=()=>disconnected.abort();
+  res.once('close',onClose);
+  async function useStore(operation){
+   // The same signal spans the entire storage transaction, even if multiple
+   // independently timed provider requests are required.
+   const signal=AbortSignal.any([disconnected.signal,AbortSignal.timeout(storageTimeoutMs)]);
+   const active=()=>{if(signal.aborted)fail(503,'Backup storage transaction expired or was interrupted');};
+   active();const result=await operation(signal);active();return result;
+  }
   void (async()=>{
    const p=await authenticate(req.headers.authorization);if(!p)fail(401,'Authentication required');
    release=admit(p.tenant);if(!release)fail(429,'Tenant backup request limit reached');
    const match=/^\/v1\/projects\/([a-zA-Z0-9][a-zA-Z0-9_-]{0,63})\/revisions(?:\/([1-9][0-9]{0,3})(\/restore)?)?$/.exec(req.url||'');
    if(!match)fail(404,'Backup endpoint not found');const [,project,number,restore]=match,revision=number?Number(number):null;
-   if(req.method==='GET'&&!restore){if(revision===null){send(res,200,{revisions:await store.list(p.tenant,project)});return;}const record=await store.read(p.tenant,project,revision);res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="project.json"','Content-Length':record.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','ETag':'"'+record.sha+'"'});res.end(record.bytes);return;}
+   if(req.method==='GET'&&!restore){if(revision===null){send(res,200,{revisions:await useStore(signal=>store.list(p.tenant,project,signal))});return;}const record=await useStore(signal=>store.read(p.tenant,project,revision,signal));res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="project.json"','Content-Length':record.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','ETag':'"'+record.sha+'"'});res.end(record.bytes);return;}
    if((req.method==='PUT'&&revision===null)||(req.method==='POST'&&restore)){
     if(!p.write)fail(403,'Write permission required');const head=expected(req);
-    if(restore){if(req.headers['transfer-encoding']||Number(req.headers['content-length']||0)!==0)fail(400,'Restore must not include a body');send(res,201,await store.restore(p.tenant,project,revision,head));return;}
+    if(restore){if(req.headers['transfer-encoding']||Number(req.headers['content-length']||0)!==0)fail(400,'Restore must not include a body');send(res,201,await useStore(signal=>store.restore(p.tenant,project,revision,head,signal)));return;}
     if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')fail(415,'JSON required');
-    const bytes=await readBody(req,maxBytes);send(res,201,await store.append(p.tenant,project,head,bytes));return;
+    const bytes=await readBody(req,maxBytes);send(res,201,await useStore(signal=>store.append(p.tenant,project,head,bytes,signal)));return;
    }fail(405,'Method not allowed');
-  })().catch(e=>{if(!res.headersSent&&!res.destroyed)send(res,e instanceof BackupError?e.status:500,{error:e instanceof BackupError?e.message:'Backup operation failed'},{Connection:'close'});else if(!res.destroyed)res.end();}).finally(()=>{release?.();active--;});
+  })().catch(e=>{if(!res.headersSent&&!res.destroyed)send(res,e instanceof BackupError?e.status:500,{error:e instanceof BackupError?e.message:'Backup operation failed'},{Connection:'close'});else if(!res.destroyed)res.end();}).finally(()=>{res.removeListener('close',onClose);release?.();active--;});
  });
  server.maxConnections=64;return server;
 }
