@@ -154,3 +154,7 @@ For the real device gate, load the documented active gameplay fixture, use the t
 ### Graphics startup in exported games
 
 Standalone playable HTML and hosted games retry temporary WebGL startup failures on fresh canvases with the same limited backoff as the editor. If startup still fails, the player explains the problem and offers **Retry graphics** without reloading the game or downloading the current level again. Gameplay is not started until a real viewport exists. Leaving the page cancels pending startup work. This is startup recovery, not a guarantee that hardware without WebGL can run 3D games.
+
+### Keyboard navigation for large scenes
+
+Tab from **Find scene objects** into one scene-object stop, rather than through every row. Up/Down moves focus without changing selection; Home/End jumps to the first or last visible object and Enter or Space selects the focused row. Escape returns to search, and Tab leaves the list. The count updates as filtering changes. Coming back to the scene list starts at the selected visible object, or the first result. Keyboard behavior is verified with the real editor, including the shared 126-object benchmark fixture; this is not screen-reader or physical-device certification.
