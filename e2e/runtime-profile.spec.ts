@@ -6,8 +6,17 @@ test('profile actual gameplay in desktop and compact software-device configurati
  const fixture=deviceProfileFixture();
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  await page.setViewportSize({width:1280,height:800});await page.goto('/');
+ await page.getByRole('button',{name:'Load Sky Steps',exact:true}).click();
+ const authoredBytes=async()=>{
+  const pending=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Export project',exact:true}).click();
+  return readFile((await (await pending).path())!,'utf8');
+ };
+ const beforeDownload=await authoredBytes();
  const [fixtureDownload]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download device benchmark scene'}).click()]);
  const fixtureBytes=await readFile(await fixtureDownload.path());expect(fixtureDownload.suggestedFilename()).toBe('game-studio-device-fixture.json');expect(JSON.parse(fixtureBytes.toString())).toEqual(fixture);expect(fixture.entities).toHaveLength(126);
+ await expect(page.locator('header')).toContainText('Sky Steps');
+ expect(await authoredBytes()).toBe(beforeDownload);
  await page.locator('header input[type=file]').setInputFiles({name:'runtime.json',mimeType:'application/json',buffer:fixtureBytes});await expect(page.locator('header')).toContainText('Runtime benchmark');
  const play=page.getByRole('button',{name:'▶ Play',exact:true}),stop=page.getByRole('button',{name:'■ Stop',exact:true});
  async function measure(exportReport=false){
