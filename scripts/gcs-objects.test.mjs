@@ -53,3 +53,18 @@ test('credential supplier and stalled response body share bounded storage deadli
  const adapter=createGcsObjectStore({bucket:'test-bucket',timeoutMs:100,accessToken:async()=>'synthetic',fetcher:(url,options)=>fetch(origin+new URL(url).pathname,options)});
  await assert.rejects(adapter.get('studio/tenant/index.json',32768),e=>e.status===503);
 });
+
+test('an outer transaction signal interrupts a provider body before its independent deadline',async t=>{
+ const started=Promise.withResolvers();
+ const server=createServer((_req,res)=>{res.writeHead(200,{'Content-Type':'application/json'});res.flushHeaders();started.resolve();});
+ server.listen(0,'127.0.0.1');await once(server,'listening');
+ t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
+ const origin='http://127.0.0.1:'+server.address().port;
+ const controller=new AbortController();let requests=0;
+ const adapter=createGcsObjectStore({bucket:'test-bucket',timeoutMs:15000,accessToken:async()=>'synthetic',fetcher:(url,init)=>{requests++;return fetch(origin+new URL(url).pathname,init);}});
+ const canceled=adapter.get('studio/tenant/index.json',32768,controller.signal);
+ await started.promise;controller.abort();
+ await assert.rejects(canceled,e=>e.status===503);
+ await assert.rejects(adapter.get('studio/tenant/index.json',32768,controller.signal),e=>e.status===503);
+ assert.equal(requests,1);
+});

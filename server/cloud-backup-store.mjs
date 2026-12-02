@@ -22,56 +22,61 @@ function parseIndex(bytes,limits){
  }catch{fail(500,'Cloud backup index is invalid');}
 }
 const encode=projects=>Buffer.from(JSON.stringify({version:1,projects:[...projects].map(([id,revisions])=>({id,revisions}))}));
-async function index(objects,tenant,limits){const record=await objects.get(indexKey(tenant),MAX_INDEX);return record?{projects:parseIndex(record.bytes,limits),version:record.version}:{projects:new Map(),version:null};}
-async function readBlob(objects,tenant,project,record,limits){
- const result=await objects.get(blobKey(tenant,project,record.sha),limits.maxBytes);
+function requireActive(signal){if(signal?.aborted)fail(503,'Backup storage transaction expired or was interrupted');}
+async function index(objects,tenant,limits,signal){requireActive(signal);const record=await objects.get(indexKey(tenant),MAX_INDEX,signal);requireActive(signal);return record?{projects:parseIndex(record.bytes,limits),version:record.version}:{projects:new Map(),version:null};}
+async function readBlob(objects,tenant,project,record,limits,signal){
+ requireActive(signal);
+ const result=await objects.get(blobKey(tenant,project,record.sha),limits.maxBytes,signal);
+ requireActive(signal);
  if(!result||result.bytes.length!==record.size||sha(result.bytes)!==record.sha)fail(500,'Cloud backup integrity check failed');
  return result.bytes;
 }
-async function ensureBlob(objects,tenant,project,record,bytes,limits){
- await objects.put(blobKey(tenant,project,record.sha),bytes,null);await readBlob(objects,tenant,project,record,limits);
+async function ensureBlob(objects,tenant,project,record,bytes,limits,signal){
+ requireActive(signal);
+ await objects.put(blobKey(tenant,project,record.sha),bytes,null,signal);await readBlob(objects,tenant,project,record,limits,signal);
 }
 /** Async, generation-CAS object storage adapter; one tenant index atomically governs project/version quotas.
  * Unreferenced content from failed concurrent writes is possible; the operator owns retention and garbage collection. */
 export function createCloudBackupStore(objects,config={}){
  const limits=options(config);
- async function append(tenant,project,expected,bytes){
+ async function append(tenant,project,expected,bytes,signal){
   id(tenant);id(project);
   if(!Number.isSafeInteger(expected)||expected<0)fail(400,'Invalid expected revision');
   if(!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>limits.maxBytes)fail(413,'Invalid backup size');
   bytes=Buffer.from(bytes);const record={revision:expected+1,sha:sha(bytes),size:bytes.length};
   for(let attempt=0;attempt<4;attempt++){
-   const {projects,version}=await index(objects,tenant,limits),history=projects.get(project)??[];
+   const {projects,version}=await index(objects,tenant,limits,signal),history=projects.get(project)??[];
    if(history.length!==expected)fail(409,'Backup revision conflict');
    if(history.length>=limits.maxVersions||(!history.length&&projects.size>=limits.maxProjects))fail(429,'Cloud backup quota reached');
-   await ensureBlob(objects,tenant,project,record,bytes,limits);
+   await ensureBlob(objects,tenant,project,record,bytes,limits,signal);
+   requireActive(signal);
    projects.set(project,[...history,record]);
    let acknowledged;
-   try{acknowledged=await objects.put(indexKey(tenant),encode(projects),version);}
+   try{acknowledged=await objects.put(indexKey(tenant),encode(projects),version,signal);}
    catch(error){
     // A connection failure may arrive after the conditional write committed.
     // Reconcile once by reading, never by repeating an ambiguous mutation.
     if(!(error instanceof BackupError)||error.status!==503)throw error;
-    return verifyCommittedRevision(tenant,project,record);
+    return verifyCommittedRevision(tenant,project,record,signal);
    }
-   if(acknowledged)return verifyCommittedRevision(tenant,project,record);
+   if(acknowledged)return verifyCommittedRevision(tenant,project,record,signal);
   }fail(409,'Concurrent backup update; retry after refreshing');
  }
- async function verifyCommittedRevision(tenant,project,record){
+ async function verifyCommittedRevision(tenant,project,record,signal){
   try{
-   const observed=await read(tenant,project,record.revision);
+   const observed=await read(tenant,project,record.revision,signal);
    // Check the target ordinal rather than matching the entire manifest: a
    // concurrent legitimate append can advance the head without undoing ours.
    if(observed.sha===record.sha&&observed.bytes.length===record.size)return {revision:record.revision,sha:record.sha};
   }catch{}
   fail(503,'Backup write could not be verified. Refresh history before retrying.');
  }
- async function read(tenant,project,revision){
+ async function read(tenant,project,revision,signal){
   id(project);validRevision(revision);
-  const {projects}=await index(objects,tenant,limits),record=projects.get(project)?.[revision-1];if(!record)fail(404,'Backup revision not found');
-  return {revision,sha:record.sha,bytes:await readBlob(objects,tenant,project,record,limits)};
+  const {projects}=await index(objects,tenant,limits,signal),record=projects.get(project)?.[revision-1];if(!record)fail(404,'Backup revision not found');
+  return {revision,sha:record.sha,bytes:await readBlob(objects,tenant,project,record,limits,signal)};
  }
- return {append,read,async list(tenant,project){id(project);const {projects}=await index(objects,tenant,limits);return (projects.get(project)??[]).map(({revision,sha})=>({revision,sha}));},async restore(tenant,project,revision,expected){const source=await read(tenant,project,revision);return append(tenant,project,expected,source.bytes);}};
+ return {append,read,async list(tenant,project,signal){id(project);const {projects}=await index(objects,tenant,limits,signal);return (projects.get(project)??[]).map(({revision,sha})=>({revision,sha}));},async restore(tenant,project,revision,expected,signal){const source=await read(tenant,project,revision,signal);return append(tenant,project,expected,source.bytes,signal);}};
 }
 /** Operator-only separate-storage copy of one consistent source tenant index.
  * Never overwrites divergent history; destination is published only after every referenced blob verifies. */

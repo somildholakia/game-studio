@@ -23,7 +23,7 @@ export function buildCloudService(cfg,{fetcher=fetch,accessToken=tokenFileSuppli
  const identity=createRefreshingJwtAuthenticator({issuer:cfg.issuer,audience:cfg.audience,jwksUrl:cfg.jwksUrl,subjects:cfg.subjects,fetcher});
  const objects=createGcsObjectStore({bucket:cfg.bucket,accessToken,fetcher});
  const store=createCloudBackupStore(objects);
- const server=createBackupServer({store,authenticate:identity.authenticate}),metrics=attachPrivateObservability(server,'backup');
+ const server=createBackupServer({store,authenticate:identity.authenticate,storageTimeoutMs:cfg.storageTimeoutMs}),metrics=attachPrivateObservability(server,'backup');
  return {server,identity,store,metrics};
 }
 async function main(){
