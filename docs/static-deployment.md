@@ -22,12 +22,14 @@ Validate uploads the exact dist directory after successful Chromium E2E, as stat
 
 ## Deploy or upgrade
 1. Download and extract the successful artifact. Run the verifier from the corresponding source revision against the extracted directory. Do not regenerate its manifest to make verification pass.
-2. Publish the entire directory to a new staging release at the root of an HTTPS origin (the current build assumes root-relative assets). Serve .js as JavaScript, .css as CSS and .html as HTML. Do not publish source files, node_modules, environment files or development server endpoints.
+2. Publish the entire directory to a new staging release at the root of an HTTPS origin (the current build assumes root-relative assets). Serve .js as JavaScript, .css as CSS, .html as HTML and the player-source .txt asset as text/plain. Do not publish source files, node_modules, environment files or development server endpoints.
 3. Use no-cache/revalidation for index.html and immutable caching for hashed assets. Keep the previous release assets available during rollout. Switch the origin atomically to the complete staged version after testing; do not overwrite individual files in place.
 4. Test loading, adding and editing a mesh, local save/reload, project export, playable HTML export, and offline game launch in the target browsers. Before upgrading an existing workspace, export its project JSON. Local data is browser/origin scoped; changing hostname does not migrate IndexedDB. Keep a backup before changing versions.
 5. If staging or production smoke checks fail, atomically point the origin back to the previous verified complete release. Recheck the smoke tests and restore an exported project if required. Do not assume an older editor can read projects created by newer schema versions.
 
 ## Publishing a game
+
+The compiled game-player asset is fetched only when you first export playable HTML or a hosted website ZIP. The first export needs that asset available from the editor's cache or static host; after it loads, either export reuses it for the rest of the editor session. If the asset is temporarily unavailable, project JSON export and editing still work. Retry the game export when the host is reachable. Keep the complete hashed release assets available as described above.
 Export playable HTML in the editor and test the downloaded file offline. A game can be hosted as index.html on its own static HTTPS origin; its embedded runtime and assets require no editor server. Test the uploaded game in that origin and ensure the host allows its self-contained script and asset policy. The separate hosted publishing UI produces a multi-file static website ZIP. Public service deployment, tenant isolation, live AI provider credentials and real-device acceptance remain open. No external host was provisioned by the build workflow.
 
 

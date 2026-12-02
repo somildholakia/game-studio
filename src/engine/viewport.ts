@@ -1,6 +1,7 @@
 import {Engine,Scene,ArcRotateCamera,Vector3,Quaternion,Mesh,MeshBuilder,StandardMaterial,Color3,type AssetContainer} from '@babylonjs/core';
 import {createShadows} from './shadows';
 import {frameEditorBounds} from './editorFraming';
+import type {DeviceProfileCapture} from '../core/deviceProfileReport';
 import {defaultGraphics,type GraphicsSettings,type RenderMetrics} from '../core/graphics';
 import {createRuntimeProfiler,createSustainedRuntimeProfiler} from '../core/runtimeProfile';
 import {defaultPresentation} from '../core/presentation';
@@ -93,10 +94,16 @@ export function mountViewport(canvas:HTMLCanvasElement,onSelect:(id:string)=>voi
  if(!run||snapshot.mode!=='shared'||!snapshot.racers.some(r=>r.id===id))throw Error('Invalid race viewport state');
  race={snapshot,id};setPeers(snapshot.racers.filter(r=>r.id!==id).map(r=>({id:r.id,name:r.name,position:r.position})));
  }
+ function canProfile(){return !!onMetrics&&!!run&&!race&&!paused&&!contextLost&&!disposed&&!run.state.won&&!run.state.logic.lost&&!document.hidden;}
+ function captureDeviceProfile():DeviceProfileCapture|null{
+  if(!canProfile()||!run)return null;
+  const timing=sustained.snapshot();if(!timing.frame.samples)return null;
+  return {project:run.project,graphics:{...graphics},render:{width:engine.getRenderWidth(),height:engine.getRenderHeight(),meshes:scene.meshes.length,vertices:scene.getTotalVertices()},timing};
+ }
  const render=()=>{
  if(contextLost||disposed)return;
  const delta=skipDelta?0:engine.getDeltaTime()/1000;skipDelta=false;
- const profile=!!onMetrics&&!!run&&!race&&!paused&&!run.state.won&&!run.state.logic.lost&&!document.hidden&&delta>0;let simulationMs=0;
+ const profile=canProfile()&&delta>0;let simulationMs=0;
  if(run&&!paused){
  const input=getInput();
  const dt=delta;const before=run.state;const simStart=profile?performance.now():0;if(race){const {snapshot,id}=race,me=snapshot.racers.find(r=>r.id===id)!;run.state={...before,position:[...me.position],collected:new Set(snapshot.collectedIds),elapsed:me.elapsed,respawns:me.respawns,won:me.won,logic:{score:me.score,message:snapshot.phase==='finished'?(me.won?'Race won':'Race finished'):snapshot.phase==='lobby'?'Waiting for host':'',won:me.won,lost:snapshot.phase==='finished'&&!me.won}};}else run.state=advance(run.world,run.state,input,dt);if(profile)simulationMs=performance.now()-simStart;const sound=run.project.audio??defaultAudio;
@@ -116,7 +123,7 @@ export function mountViewport(canvas:HTMLCanvasElement,onSelect:(id:string)=>voi
  const restoreObserver=engine.onContextRestoredObservable.add(()=>{if(disposed)return;contextLost=false;skipDelta=true;clear();try{engine.resize();if(pendingSync&&authored)sync(authored);if(!run&&authored&&previewTime!==null)applyAnimation(authored,previewTime);refreshShadows();refreshGizmo();onContextStatus?.(false);}catch(error){contextLost=true;onError('Graphics restoration failed: '+String(error));}});
  engine.runRenderLoop(render);
  const observer=new ResizeObserver(()=>{if(!contextLost){sustained.reset();skipDelta=true;engine.resize();}});observer.observe(canvas);
- return {sync,getInput,setRaceSnapshot,frameSelection,resetEditorView,getPosition():Vec3|null{return run?[...run.state.position]:null;},setPeers,setVertexMode(enabled:boolean,index:number){vertexMode=enabled;vertexIndex=index;refreshGizmo();},setPaused(value:boolean){if(race||contextLost||!run||run.state.won||run.state.logic.lost)return false;paused=value;sustained.reset();skipDelta=true;clear();if(paused)audio.stop();else canvas.focus({preventScroll:true});return true;},setControl(c:Control,active:boolean){if(!run||paused||contextLost)return;if(active){touch.add(c);if(run.project.audio?.enabled)unlock();}else touch.delete(c);},unlockAudio:unlock,preview(project:Project,time:number|null){if(run)return;previewTime=time;previewing=time!==null;sync(project);if(!contextLost&&time!==null)applyAnimation(project,time);refreshGizmo();},setTool(id:string,next:Tool,snapping:boolean){selected=id;tool=next;snap=snapping;refreshGizmo();},start(project:Project,notify:(s:PlayStatus)=>void){
+ return {sync,getInput,setRaceSnapshot,frameSelection,resetEditorView,captureDeviceProfile,getPosition():Vec3|null{return run?[...run.state.position]:null;},setPeers,setVertexMode(enabled:boolean,index:number){vertexMode=enabled;vertexIndex=index;refreshGizmo();},setPaused(value:boolean){if(race||contextLost||!run||run.state.won||run.state.logic.lost)return false;paused=value;sustained.reset();skipDelta=true;clear();if(paused)audio.stop();else canvas.focus({preventScroll:true});return true;},setControl(c:Control,active:boolean){if(!run||paused||contextLost)return;if(active){touch.add(c);if(run.project.audio?.enabled)unlock();}else touch.delete(c);},unlockAudio:unlock,preview(project:Project,time:number|null){if(run)return;previewTime=time;previewing=time!==null;sync(project);if(!contextLost&&time!==null)applyAnimation(project,time);refreshGizmo();},setTool(id:string,next:Tool,snapping:boolean){selected=id;tool=next;snap=snapping;refreshGizmo();},start(project:Project,notify:(s:PlayStatus)=>void){
  if(contextLost)throw Error('Graphics context is recovering. Try again after restoration.');
  profiler.reset();sustained.reset();skipDelta=true;const state=begin(project);const player=project.entities.find(e=>e.role==='player')!;
  clearGhosts();race=null;paused=false;previewing=false;previewTime=null;sync(project);clear();camera.maxZ=editorFar;audio.stop();if(project.audio?.enabled){void audio.unlock().then(()=>{if(run?.project===project&&!paused&&!contextLost)audio.play(project.audio!,'start');}).catch(()=>{});}camera.detachControl();camera.alpha=-Math.PI/2;camera.beta=(project.presentation??defaultPresentation).camera==='overhead' ? .08 : .65;camera.radius=(project.presentation??defaultPresentation).distance;run={project,state,world:compileWorld(project),player:player.id,notify,last:'',total:project.entities.filter(e=>e.role==='collectible').length};for(const e of project.entities)if(e.role==='trigger')meshes.get(e.id)?.mesh.setEnabled(false);canvas.focus({preventScroll:true});refreshGizmo();

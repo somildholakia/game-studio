@@ -1,0 +1,96 @@
+name: Firefox cold-start diagnostic (experimental)
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/firefox-startup-diagnostic.yml'
+concurrency:
+  group: firefox-startup-diagnostic-${{ github.event.pull_request.number || github.ref }
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  cold-start:
+    name: Firefox cold start (lane ${{ matrix.lane })
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [1, 2]
+    env:
+      GAME_STUDIO_BROWSER: firefox
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      LANE: ${{ matrix.lane }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Install the same Firefox and native dependencies as the full matrix
+        timeout-minutes: 26
+        run: npx playwright install --with-deps firefox
+      - name: Compare paired cold starts on the same build and runner
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p firefox-diagnostic
+          {
+            printf 'checkout=%s\n' "$(git rev-parse HEAD)"
+            printf 'app_tree=%s\n' "$(git rev-parse HEAD:src)"
+            printf 'e2e_tree=%s\n' "$(git rev-parse HEAD:e2e)"
+            printf 'lockfile=%s\n' "$(git rev-parse HEAD:package-lock.json)"
+            printf 'playwright_config=%s\n' "$(git rev-parse HEAD:playwright.config.ts)"
+            printf 'runner=%s %s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
+            node -p "JSON.stringify(require('./node_modules/playwright-core/browsers.json').browsers.find(b=>b.name==='firefox'))"
+          } | tee firefox-diagnostic/revisions.txt
+          printf 'lane\ttrial\tmode\texit_status\n' > firefox-diagnostic/results.tsv
+          failures=0
+          for trial in 1 2 3; do
+            # Both modes use a fresh Playwright process and Xvfb display. Alternate who goes first.
+            if (( (LANE + trial) % 2 == 0 )); then
+              modes=(headless headed)
+            else
+              modes=(headed headless)
+            fi
+            for mode in "${modes[@]}"; do
+              label="trial-$trial-$mode"
+              args=(e2e/ai-game-generation.spec.ts --grep 'mocked BYOK response generates' --retries=0 --reporter=line --output "firefox-diagnostic/$label")
+              if [[ "$mode" == headed ]]; then args+=(--headed); fi
+              echo "::group::$label"
+              if xvfb-run -a npm run test:e2e -- "${args[@]}"; then
+                status=0
+              else
+                status=$?
+                failures=$((failures + 1))
+              fi
+              echo "::endgroup::"
+              printf '%s\t%s\t%s\t%s\n' "$LANE" "$trial" "$mode" "$status" | tee -a firefox-diagnostic/results.tsv
+            done
+          done
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+            {
+              echo '### Paired Firefox cold-start trials'
+              printf '\nSame app tree: `%s`\n\n' "$(git rev-parse HEAD:src)"
+              echo '| Lane | Trial | Browser mode | Exit status |'
+              echo '| --- | --- | --- | --- |'
+              tail -n +2 firefox-diagnostic/results.tsv | while IFS=$'\t' read -r lane trial mode status; do
+                printf '| %s | %s | %s | %s |\n' "$lane" "$trial" "$mode" "$status"
+              done
+              echo
+              echo 'A nonzero status is a failed trial. This is a small software-rendered CI sample, not a replacement for the full browser matrix or physical-device evidence.'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          (( failures == 0 ))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firefox-cold-start-lane-${{ matrix.lane }
+          path: |
+            firefox-diagnostic/revisions.txt
+            firefox-diagnostic/results.tsv
+            firefox-diagnostic/**/trace.zip
+            firefox-diagnostic/**/error-context.md
+          if-no-files-found: ignore
