@@ -34,3 +34,5 @@ textarea{display:block;width:100%;min-width:0;resize:vertical;background:#101620
  .workspace aside fieldset{padding:7px}
 }
 @media(pointer:coarse){.workspace aside button,.workspace aside .button{min-height:44px}.studio-tabs button{min-height:44px}}
+
+.scene-object-toolbar .entity{scroll-margin-block:64px 12px}.scene-object-toolbar .entity:focus-visible{outline-offset:-2px}
