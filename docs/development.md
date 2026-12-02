@@ -166,3 +166,7 @@ Select a scene object and activate **Frame selection** in the viewport toolbar b
 ### Accessible on-screen game controls
 
 In both editor playtests and published games, Tab to **Game movement controls** and hold Space or Enter on one of the five named buttons to move or jump. Releasing the key or leaving the button releases that input; a direct button activation (for example, by assistive technology) sends a brief input pulse. Touch and pointer holds, viewport shortcuts, and gamepad input remain available. Browser automation verifies keyboard input and a virtual button activation, not compatibility with particular screen readers or physical devices.
+
+### Keyboard shortcuts for panel filters
+
+Workspace and Inspector each have a single keyboard stop for their named section filters. Use Left/Right to move among filters or Home/End to reach either end, then Enter or Space to change the view. Moving focus does not hide the current panels. Tab continues to the first available field or button in the current view; going back into the toolbar returns to the selected filter. This follows the [WAI-ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) and has real-editor keyboard coverage, not a physical device or screen-reader signoff.
