@@ -162,3 +162,7 @@ Tab from **Find scene objects** into one scene-object stop, rather than through 
 ### Frame objects without dragging the camera
 
 Select a scene object and activate **Frame selection** in the viewport toolbar by mouse, touch, or keyboard. The camera centers the object's current bounds and fits them to the visible viewport without changing the project. The toolbar announces the new center. **Reset view** returns to the default editor view. Framing is unavailable while playtesting or when no object is selected; actual physical-device and assistive-technology signoff still requires manual evidence.
+
+### Accessible on-screen game controls
+
+In both editor playtests and published games, Tab to **Game movement controls** and hold Space or Enter on one of the five named buttons to move or jump. Releasing the key or leaving the button releases that input; a direct button activation (for example, by assistive technology) sends a brief input pulse. Touch and pointer holds, viewport shortcuts, and gamepad input remain available. Browser automation verifies keyboard input and a virtual button activation, not compatibility with particular screen readers or physical devices.

@@ -33,18 +33,20 @@ async function main(){
  if(hosted)hud.textContent='Loading level: '+levels[0].sceneName;
  let current=await getLevel(0);if(life.signal.aborted)return;
  let index=0,paused=false,unlocked=0,generation=0,loading=false,finished=false;
- const retryGraphics=document.querySelector<HTMLButtonElement>('#retry-renderer')!;
- const viewport=await startPlayerRenderer(canvas,hud,retryGraphics,life.signal,(target,antialias)=>mountViewport(target,()=>{},message=>{const error=document.createElement('p');error.setAttribute('role','alert');error.textContent=message;hud.after(error);},undefined,undefined,undefined,lost=>{graphicsNotice.hidden=!lost;restart.disabled=lost||loading;load.disabled=lost||loading;},antialias));
+ const retryGraphics=document.querySelector<HTMLButtonElement>('#retry-renderer')!;let refreshControls=()=>{};
+ const viewport=await startPlayerRenderer(canvas,hud,retryGraphics,life.signal,(target,antialias)=>mountViewport(target,()=>{},message=>{const error=document.createElement('p');error.setAttribute('role','alert');error.textContent=message;hud.after(error);},undefined,undefined,undefined,lost=>{graphicsNotice.hidden=!lost;restart.disabled=lost||loading;load.disabled=lost||loading;refreshControls();},antialias));
  if(life.signal.aborted){viewport.dispose();return;}
- dispose=()=>viewport.dispose();
+ const gameControls=controls?bindTouchControls(controls,(c,a)=>viewport.setControl(c,a)):undefined;
+ dispose=()=>{gameControls?.dispose();viewport.dispose();};
  const settings=current.presentation??defaultPresentation;hud.style.color=settings.hudColor;
  const timer=document.querySelector<HTMLElement>('#timer')!;timer.hidden=!settings.showTimer;timer.style.color=settings.hudColor;
- const updatePause=()=>{pause.textContent=paused?'Resume':'Pause';pauseNotice.hidden=!paused;if(controls)controls.hidden=paused||loading;};
+ refreshControls=()=>{if(controls){const hidden=paused||loading||!graphicsNotice.hidden;if(hidden)gameControls?.reset();controls.hidden=hidden;}};
+ const updatePause=()=>{pause.textContent=paused?'Resume':'Pause';pauseNotice.hidden=!paused;refreshControls();};
  pause.addEventListener('click',()=>{if(!loading&&viewport.setPaused(!paused)){paused=!paused;updatePause();}});
- const play=()=>{if(!graphicsNotice.hidden||loading)return;generation++;paused=false;finished=false;pause.disabled=false;restart.disabled=save.disabled=load.disabled=false;updatePause();next.hidden=true;next.disabled=false;timer.textContent=timerText();viewport.start(current,s=>{const final=index===levels.length-1;if(s.won&&!final)unlocked=Math.max(unlocked,index+1);const lines=hudLines(settings,s);if(s.won&&final&&levels.length>1)lines.push('Game complete!');const message=(levels.length>1?levels[index].sceneName+' · ':'')+lines.join(' · ');if(!loading&&hud.textContent!==message)hud.textContent=message;if(settings.showTimer)timer.textContent=timerText(s.elapsedSeconds);finished=!!(s.won||s.lost);next.hidden=!s.won||final;pause.disabled=finished||loading;});};
+ const play=()=>{if(!graphicsNotice.hidden||loading)return;gameControls?.reset();generation++;paused=false;finished=false;pause.disabled=false;restart.disabled=save.disabled=load.disabled=false;updatePause();next.hidden=true;next.disabled=false;timer.textContent=timerText();viewport.start(current,s=>{const final=index===levels.length-1;if(s.won&&!final)unlocked=Math.max(unlocked,index+1);const lines=hudLines(settings,s);if(s.won&&final&&levels.length>1)lines.push('Game complete!');const message=(levels.length>1?levels[index].sceneName+' · ':'')+lines.join(' · ');if(!loading&&hud.textContent!==message)hud.textContent=message;if(settings.showTimer)timer.textContent=timerText(s.elapsedSeconds);finished=!!(s.won||s.lost);next.hidden=!s.won||final;pause.disabled=finished||loading;});};
  async function go(target:number,fromSave=false){
   if(loading||!graphicsNotice.hidden||life.signal.aborted)return;
-  const wasPaused=paused,oldHud=hud.textContent;loading=true;generation++;viewport.setPaused(true);restart.disabled=pause.disabled=next.disabled=save.disabled=load.disabled=true;if(controls)controls.hidden=true;
+  const wasPaused=paused,oldHud=hud.textContent;loading=true;generation++;viewport.setPaused(true);restart.disabled=pause.disabled=next.disabled=save.disabled=load.disabled=true;refreshControls();
   if(hosted)hud.textContent='Loading level: '+levels[target].sceneName;
   try{const candidate=target===index?current:await getLevel(target);if(life.signal.aborted)return;if(!graphicsNotice.hidden)throw Error('Graphics unavailable; retry after recovery');current=candidate;index=target;if(fromSave)unlocked=target;loading=false;play();if(fromSave)progressNotice.textContent='Loaded level: '+levels[index].sceneName;}
   catch(error){if(life.signal.aborted)return;loading=false;hud.textContent=oldHud;progressNotice.textContent=String(error);if(!wasPaused)viewport.setPaused(false);paused=wasPaused;updatePause();restart.disabled=load.disabled=!graphicsNotice.hidden;save.disabled=next.disabled=false;pause.disabled=finished;}
@@ -53,8 +55,6 @@ async function main(){
  load.addEventListener('change',async()=>{const file=load.files?.[0];load.value='';if(!file)return;const before=generation;try{if(file.size>4096)throw Error('Save file exceeds size limit');const saved=readProgress(await file.text(),project,fingerprint);if(generation!==before||!graphicsNotice.hidden||loading)throw Error('Game changed during load; try again');await go(saved,true);}catch(error){progressNotice.textContent=String(error);}});
  document.querySelector<HTMLElement>('#progress-controls')!.hidden=levels.length<2;
  next.addEventListener('click',()=>{if(!graphicsNotice.hidden||next.hidden||index>=levels.length-1)return;void go(index+1);});
- const unbind=controls?bindTouchControls(controls,(c,a)=>viewport.setControl(c,a)):()=>{};
- dispose=()=>{unbind();viewport.dispose();};
  window.addEventListener('pointerdown',viewport.unlockAudio,{once:true});restart.addEventListener('click',play);play();
  }catch(error){if(life.signal.aborted)return;dispose();hud.textContent=String(error);restart.disabled=pause.disabled=save.disabled=load.disabled=true;}
 }
