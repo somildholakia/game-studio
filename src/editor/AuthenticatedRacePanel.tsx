@@ -1,14 +1,32 @@
 import {useEffect,useRef,useState} from 'react';
 import type {RaceProps} from './RacePanel';
-import {matchmakingRequest,readMatchResponse,validMatchmakingTarget,type MatchConnection} from '../runtime/matchmakingClient';
+import {matchmakingRequest,readMatchResponse,readCourseCatalog,validMatchmakingToken,validMatchmakingTarget,type MatchConnection} from '../runtime/matchmakingClient';
 import type {RaceSnapshot} from '../runtime/raceMatch';
 export function AuthenticatedRacePanel(props:RaceProps){
  const [course,setCourse]=useState('course'),[token,setToken]=useState(''),[active,setActive]=useState(false),[snapshot,setSnapshot]=useState<RaceSnapshot|null>(null),[self,setSelf]=useState(''),[status,setStatus]=useState(''),[error,setError]=useState('');
+ const [courses,setCourses]=useState<string[]|null>(null),[loadingCourses,setLoadingCourses]=useState(false);
+ const courseRequest=useRef<AbortController|null>(null);
  const callbacks=useRef(props);callbacks.current=props;
+ function discardCourses(){courseRequest.current?.abort();courseRequest.current=null;setLoadingCourses(false);setCourses(null);}
+ function clearCredentials(){
+  discardCourses();setCourse('course');setActive(false);setToken('');setSnapshot(null);setSelf('');setStatus('');setError('');
+ }
+ async function findCourses(){
+  if(courseRequest.current||!validMatchmakingToken(token))return;
+  const request=new AbortController();courseRequest.current=request;setLoadingCourses(true);setError('');
+  try{
+   const choices=readCourseCatalog(await matchmakingRequest(token,{action:'courses'},request.signal));
+   if(courseRequest.current!==request)return;
+   setCourses(choices);setCourse(previous=>choices.includes(previous)?previous:choices[0]??'');
+  }catch(error){
+   if(courseRequest.current===request){setCourses(null);setError(String(error));}
+  }finally{
+   if(courseRequest.current===request){courseRequest.current=null;setLoadingCourses(false);}
+  }
+ }
  useEffect(()=>{
-  const clear=()=>{setActive(false);setToken('');setSnapshot(null);setSelf('');setStatus('');setError('');};
-  window.addEventListener('pagehide',clear);
-  return()=>window.removeEventListener('pagehide',clear);
+  window.addEventListener('pagehide',clearCredentials);
+  return()=>{window.removeEventListener('pagehide',clearCredentials);courseRequest.current?.abort();courseRequest.current=null;};
  },[]);
  useEffect(()=>{
   if(!active)return;
@@ -39,10 +57,11 @@ export function AuthenticatedRacePanel(props:RaceProps){
   return()=>{window.removeEventListener('pagehide',unload);stop();};
  },[active,course,token]);
  return <fieldset><legend>Authenticated matchmaking</legend><p className="hint">Join an operator-approved static course using a short-lived race access token. The private same-origin service pairs users in the same tenant. Your authored project is unchanged.</p>
- <label>Matchmaking course ID<input value={course} maxLength={64} disabled={active} onChange={e=>setCourse(e.target.value)}/></label>
- <label>Matchmaking access token<input type="password" autoComplete="off" maxLength={8000} value={token} disabled={active} onChange={e=>setToken(e.target.value)}/></label>
- {!active?<button disabled={!validMatchmakingTarget(course,token)} onClick={()=>{setError('');setSnapshot(null);setSelf('');setActive(true);}}>Join authenticated race</button>:<button onClick={()=>{setActive(false);setSnapshot(null);setSelf('');setStatus('');}}>Leave authenticated race</button>}
- <button onClick={()=>{setActive(false);setToken('');setSnapshot(null);setSelf('');setStatus('');setError('');}}>Clear matchmaking credentials</button>
+ <label>Matchmaking access token<input type="password" autoComplete="off" maxLength={8000} value={token} disabled={active} onChange={e=>{discardCourses();setError('');setToken(e.target.value);if(courses!==null)setCourse('course');}}/></label>
+ <button disabled={active||loadingCourses||!validMatchmakingToken(token)} onClick={()=>void findCourses()}>{loadingCourses?'Finding race courses…':'Find race courses'}</button>
+ {courses===null?<label>Matchmaking course ID<input value={course} maxLength={64} disabled={active||loadingCourses} onChange={e=>setCourse(e.target.value)}/></label>:courses.length>0?<label>Available race courses<select value={course} disabled={active||loadingCourses} onChange={e=>setCourse(e.target.value)}>{courses.map(id=><option key={id} value={id}>{id}</option>)}</select></label>:<p role="status">No race courses are available for this account.</p>}
+ {!active?<button disabled={loadingCourses||!validMatchmakingTarget(course,token)} onClick={()=>{setError('');setSnapshot(null);setSelf('');setActive(true);}}>Join authenticated race</button>:<button onClick={()=>{setActive(false);setSnapshot(null);setSelf('');setStatus('');}}>Leave authenticated race</button>}
+ <button onClick={clearCredentials}>Clear matchmaking credentials</button>
  {status&&<p role="status">{status}</p>}{active&&snapshot&&<><ul>{snapshot.racers.map(r=><li key={r.id}>{r.name}{r.id===self?' (you)':''} · gems claimed: {r.claimed}</li>)}</ul><button onClick={()=>callbacks.current.focus()}>Focus race viewport</button></>}
  {error&&<p role="alert">{error}</p>}</fieldset>;
 }

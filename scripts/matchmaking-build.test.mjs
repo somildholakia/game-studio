@@ -8,12 +8,22 @@ test('built matchmaking service loads pinned keys and pairs signed users over HT
  const issuer='https://identity.example.test/',audience='studio-race',jwksUrl=issuer+'keys';
  const object=(id,role,position)=>({id,name:id,kind:'box',role,position,rotation:[0,0,0],scale:[1,1,1],color:'#6688bb'});
  const project=JSON.stringify({version:1,name:'Course',entities:[object('player','player',[0,.75,0]),object('goal','goal',[8,.75,0])]});
- const {server,identity}=buildMatchmakingService({issuer,audience,jwksUrl,subjects:[{sub:'a',tenant:'one',name:'A'},{sub:'b',tenant:'one',name:'B'}],courses:[{id:'course',project}]},{autoTick:false,fetcher:async(url,opts)=>{assert.equal(url,jwksUrl);assert.equal(opts.redirect,'error');return new Response(JSON.stringify({keys:[jwk]}));}});
+ const {server,identity}=buildMatchmakingService({issuer,audience,jwksUrl,subjects:[{sub:'a',tenant:'one',name:'A'},{sub:'b',tenant:'one',name:'B'},{sub:'c',tenant:'two',name:'C'}],courses:[{id:'course',project},{id:'training',project,tenants:['one']}]},{autoTick:false,fetcher:async(url,opts)=>{assert.equal(url,jwksUrl);assert.equal(opts.redirect,'error');return new Response(JSON.stringify({keys:[jwk]}));}});
  assert.equal(await identity.refresh(),true);server.listen(0,'127.0.0.1');await once(server,'listening');t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
  const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
  function token(sub){const now=Math.floor(Date.now()/1000),raw=encode({alg:'RS256',typ:'at+jwt',kid:'current'})+'.'+encode({iss:issuer,aud:audience,sub,iat:now,exp:now+300,scope:'race:play'});return 'Bearer '+raw+'.'+sign('RSA-SHA256',Buffer.from(raw),privateKey).toString('base64url');}
- const request=async sub=>{const response=await fetch('http://127.0.0.1:'+server.address().port+'/v1/matchmaking',{method:'POST',headers:{Authorization:token(sub),'Content-Type':'application/json'},body:'{"action":"join","course":"course"}'});assert.equal(response.status,200);return response.json();};
- assert.equal((await request('a')).phase,'queued');const b=await request('b');assert.equal(b.phase,'matched');assert.equal(b.snapshot.phase,'running');assert.equal(b.snapshot.racers.length,2);assert.equal((await request('a')).snapshot.racers.length,2);
+ const request=async (sub,body,expected=200)=>{const response=await fetch('http://127.0.0.1:'+server.address().port+'/v1/matchmaking',{method:'POST',headers:{...(sub?{Authorization:token(sub)}:{}),'Content-Type':'application/json'},body:JSON.stringify(body)});assert.equal(response.status,expected);assert.equal(response.headers.get('cache-control'),'no-store');return response.json();};
+ assert.deepEqual(await request('a',{action:'courses'}),{courses:['course','training']});
+ assert.deepEqual(await request('c',{action:'courses'}),{courses:['course']});
+ await request(null,{action:'courses'},401);
+ await request('c',{action:'courses',tenant:'one'},400);
+ const unavailable=await request('c',{action:'join',course:'training'},404);
+ assert.deepEqual(unavailable,await request('c',{action:'join',course:'missing'},404));
+ assert.deepEqual(unavailable,{error:'Course not found'});
+ const join={action:'join',course:'training'};
+ assert.equal((await request('a',join)).phase,'queued');const b=await request('b',join);
+ assert.equal(b.phase,'matched');assert.equal(b.snapshot.phase,'running');assert.equal(b.snapshot.racers.length,2);assert.equal((await request('a',join)).snapshot.racers.length,2);
+ assert.equal((await request('c',{action:'join',course:'course'})).phase,'queued');
 });
 
 test('compiled authenticated service isolates 32 clients across 16 concurrent authoritative matches',async t=>{

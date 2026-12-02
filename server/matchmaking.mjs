@@ -3,7 +3,7 @@ import {createServer} from 'node:http';
 const safeId=/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const validName=s=>typeof s==='string'&&s.trim().length>0&&s.length<=32&&!/[\u0000-\u001f\u007f]/.test(s);
 const TTL=30000,MAX_TICK=8,TICK_MS=1000/60,MAX_MATCH_MS=300000;
-const fields={join:['action','course'],poll:['action','ticket','knownProjectSha'],input:['action','ticket','sequence','input','knownProjectSha'],leave:['action','ticket']};
+const fields={courses:['action'],join:['action','course'],poll:['action','ticket','knownProjectSha'],input:['action','ticket','sequence','input','knownProjectSha'],leave:['action','ticket']};
 const fail=(status,error)=>({status,body:{error}}),ok=body=>({status:200,body});
 const random=n=>randomBytes(n).toString('hex');
 /** One private matchmaking process; only operator-approved shared courses.
@@ -11,7 +11,13 @@ const random=n=>randomBytes(n).toString('hex');
 export function createMatchmaker({createMatch,courses,now=()=>performance.now(),maxTickets=64,maxMatches=16,maxPerTenant=16}){
  if(typeof createMatch!=='function'||!Array.isArray(courses)||courses.length<1||courses.length>16||![maxTickets,maxMatches,maxPerTenant].every(n=>Number.isSafeInteger(n)&&n>0&&n<=256))throw Error('Invalid matchmaking config');
  const catalog=new Map();
- for(const c of courses){if(!c||typeof c.id!=='string'||!safeId.test(c.id)||catalog.has(c.id)||typeof c.project!=='string')throw Error('Invalid course');const match=createMatch(c.project,'shared');catalog.set(c.id,{json:match.projectJson,sha:createHash('sha256').update(match.projectJson).digest('hex')});}
+ for(const c of courses){
+  if(!c||typeof c.id!=='string'||!safeId.test(c.id)||catalog.has(c.id)||typeof c.project!=='string')throw Error('Invalid course');
+  const tenants=c.tenants;
+  if(tenants!==undefined&&(!Array.isArray(tenants)||tenants.length<1||tenants.length>128||Array.from(tenants).some(t=>typeof t!=='string'||!safeId.test(t))||new Set(tenants).size!==tenants.length))throw Error('Invalid course tenants');
+  const match=createMatch(c.project,'shared');catalog.set(c.id,{json:match.projectJson,sha:createHash('sha256').update(match.projectJson).digest('hex'),tenants:tenants===undefined?null:new Set(tenants)});
+ }
+ const allowed=(course,tenant)=>!!course&&(course.tenants===null||course.tenants.has(tenant));
  const members=new Map(),matches=new Map(),queues=new Map();
  const principalKey=p=>JSON.stringify([p.tenant,p.subject]);
  const queueKey=m=>JSON.stringify([m.tenant,m.course]);
@@ -47,9 +53,10 @@ export function createMatchmaker({createMatch,courses,now=()=>performance.now(),
   if(!p||typeof p.tenant!=='string'||!safeId.test(p.tenant)||typeof p.subject!=='string'||!p.subject.length||p.subject.length>255||!validName(p.name))return fail(401,'Authentication required');
   if(!body||typeof body!=='object'||Array.isArray(body)||typeof body.action!=='string'||!Object.hasOwn(fields,body.action)||Object.keys(body).some(k=>!fields[body.action].includes(k)))return fail(400,'Invalid matchmaking request');
   if(body.knownProjectSha!==undefined&&(typeof body.knownProjectSha!=='string'||!/^[a-f0-9]{64}$/.test(body.knownProjectSha)))return fail(400,'Invalid project digest');
+  if(body.action==='courses')return ok({courses:[...catalog].filter(([,course])=>allowed(course,p.tenant)).map(([id])=>id)});
   pump();const key=principalKey(p),existing=members.get(key),time=now();
   if(body.action==='join'){
-   if(typeof body.course!=='string'||!catalog.has(body.course))return fail(404,'Course not found');
+   if(typeof body.course!=='string'||!allowed(catalog.get(body.course),p.tenant))return fail(404,'Course not found');
    if(existing){if(existing.course!==body.course)return fail(409,'Leave current queue or match first');existing.seen=time;return view(existing);}
    if(members.size>=maxTickets||[...members.values()].filter(m=>m.tenant===p.tenant).length>=maxPerTenant)return fail(429,'Matchmaking capacity reached');
    const m={key,tenant:p.tenant,name:p.name,course:body.course,ticket:random(24),seen:time,match:null,racer:null};
