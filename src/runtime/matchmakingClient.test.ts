@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest';
 import {entity} from '../core/project';
-import {readMatchResponse,readCourseCatalog,matchmakingRequest} from './matchmakingClient';
+import {readMatchResponse,readCourseCatalog,matchmakingRequest,MatchmakingRequestError} from './matchmakingClient';
 const course='course',ticket='a'.repeat(48),id='b'.repeat(16);
 const project=JSON.stringify({version:1,name:'Test course',entities:[{...entity('box'),role:'player',position:[0,.75,0]},{...entity('box'),role:'goal',position:[4,.75,0]}]});
 const projectSha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(project).buffer)),v=>v.toString(16).padStart(2,'0')).join('');
@@ -32,4 +32,14 @@ it('reads a bounded catalog of unique valid course IDs, including no accessible 
  for(const courses of [null,{},['x','x'],['../track'],[null],Array(1),Array.from({length:17},(_,i)=>String(i))]){
   expect(()=>readCourseCatalog({courses})).toThrow('Invalid matchmaking course list');
  }
+});
+
+it('distinguishes retryable transport errors from rejected identity and invalid responses',async()=>{
+ const signal=new AbortController(),method={action:'poll',ticket},request=(fetcher:typeof fetch,timeoutMs=10000)=>matchmakingRequest('example-token',method,signal.signal,fetcher,timeoutMs);
+ await expect(request(async()=>new Response('{}',{status:503}))).rejects.toMatchObject({retryable:true,authRejected:false});
+ await expect(request(async()=>new Response('{}',{status:401}))).rejects.toMatchObject({retryable:false,authRejected:true});
+ await expect(request(async()=>new Response('{}',{status:410}))).rejects.toMatchObject({retryable:false,authRejected:false});
+ await expect(request(async()=>{throw new TypeError('NetworkError');})).rejects.toMatchObject({retryable:true});
+ await expect(request(async(_url,init)=>new Promise((_resolve,reject)=>init?.signal?.addEventListener('abort',()=>reject(init.signal?.reason),{once:true})),15)).rejects.toMatchObject({message:'Matchmaking request timed out',retryable:true});
+ await expect(request(async()=>new Response('not JSON',{headers:{'Content-Type':'application/json'}}))).rejects.not.toBeInstanceOf(MatchmakingRequestError);
 });

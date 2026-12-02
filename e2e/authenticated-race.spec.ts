@@ -42,7 +42,32 @@ test('authenticated editor clients join a shared course with verified identity a
    if(sub==='a')await expect(pa.getByRole('status')).toHaveText('Waiting for an authenticated opponent');
   }
   await expect(pa.getByRole('status')).toHaveText('Authenticated race running');await expect(pb.getByRole('status')).toHaveText('Authenticated race running');
-  await a.bringToFront();await pa.getByRole('button',{name:'Focus race viewport'}).click();await a.keyboard.down('d');
+  // Lose a response only after the real service accepted the movement request.
+  // Recovery must use the existing ticket and never resend that movement.
+  let lost:{ticket:string;sequence:number}|undefined;
+  let recoveryTicket:string|undefined;
+  const following:{ticket:string;sequence:number;input:{x:number;z:number;jump:boolean}}[]=[];
+  await a.route('**/v1/matchmaking',async route=>{
+   const body=route.request().postDataJSON();
+   if(body.action==='input'&&!lost&&body.input.x>0){
+    lost={ticket:body.ticket,sequence:body.sequence};
+    const accepted=await route.fetch();expect(accepted.status()).toBe(200);
+    await route.abort('failed');return;
+   }
+   if(body.action==='poll'&&lost)recoveryTicket=body.ticket;
+   if(body.action==='input'&&lost)following.push(body);
+   await route.continue();
+  });
+  await a.bringToFront();await pa.getByRole('button',{name:'Focus race viewport'}).click();
+  await a.keyboard.down('d');
+  try{
+   await expect(pa.getByRole('status')).toContainText('Reconnecting');
+   await expect.poll(()=>following.length).toBeGreaterThanOrEqual(2);
+   expect(recoveryTicket).toBe(lost?.ticket);
+   expect(following.slice(0,2).every(x=>x.ticket===lost?.ticket&&x.sequence>(lost?.sequence??Infinity)&&x.input.x===0&&x.input.z===0&&!x.input.jump)).toBe(true);
+  }finally{await a.keyboard.up('d');}
+  await expect.poll(()=>following.length).toBeGreaterThanOrEqual(3);
+  await a.keyboard.down('d');
   try{await expect(pa.getByRole('status')).toHaveText('Race finished: You won',{timeout:15000});}finally{await a.keyboard.up('d');}
   await expect(pb.getByRole('status')).toHaveText('Race finished: Alice',{timeout:15000});
   await pb.getByRole('button',{name:'Leave authenticated race'}).click();await expect(b.locator('.game-hud')).toContainText('Collectibles 0 / 2');
@@ -56,4 +81,35 @@ test('authenticated editor clients join a shared course with verified identity a
   await expect(pa.getByLabel('Available race courses')).toHaveCount(0);
   await expect(a.locator('.game-hud')).toContainText('Collectibles 0 / 2');
  }finally{try{await Promise.allSettled([ca.close(),cb.close()]);}finally{try{await vite.close();}finally{api.closeAllConnections();await new Promise<void>(resolve=>api.close(()=>resolve()));}}}
+});
+
+test('persistent relay failure expires recovery, Leave cancels it, and auth rejection clears credentials',async({page})=>{
+ const ticket='a'.repeat(48),calls:string[]=[];
+ let failedStatus=503,startFailure=false;
+ await page.route('**/v1/matchmaking',async route=>{
+  const body=route.request().postDataJSON();calls.push(body.action);
+  if(body.action==='join'){await route.fulfill({json:{phase:'queued',course:'course',ticket}});return;}
+  if(body.action==='leave'){await route.fulfill({json:{phase:'left'}});return;}
+  expect(body.ticket).toBe(ticket);
+  await route.fulfill(startFailure?{status:failedStatus,json:{error:'Fixture service response'}}:{json:{phase:'queued',course:'course',ticket}});
+ });
+ await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'▶ Play',exact:true}).click();
+ await page.getByRole('button',{name:'Use shared race tools'}).click();await page.getByRole('button',{name:'Use authenticated matchmaking'}).click();
+ const panel=page.getByRole('group',{name:'Authenticated matchmaking'}),token=panel.getByLabel('Matchmaking access token');
+ await token.fill('fixture-token');const join=panel.getByRole('button',{name:'Join authenticated race'});
+ await join.click();await expect(panel.getByRole('status')).toContainText('Waiting');
+ startFailure=true;
+ await expect(panel.getByRole('status')).toContainText('Reconnecting');
+ await panel.getByRole('button',{name:'Leave authenticated race'}).click();
+ await expect.poll(()=>calls.filter(x=>x==='leave').length).toBe(1);
+ await expect(panel.getByRole('status')).toHaveCount(0);
+ await join.click();
+ await expect(panel.getByRole('alert')).toContainText('Could not reconnect',{timeout:16000});
+ await expect.poll(()=>calls.filter(x=>x==='leave').length).toBe(2);
+ expect(calls.filter(x=>x==='join')).toHaveLength(2);
+ failedStatus=401;
+ await join.click();
+ await expect(panel.getByRole('alert')).toContainText('authentication failed');
+ await expect(token).toHaveValue('');await expect(join).toBeDisabled();
+ await expect(panel.getByRole('status')).toHaveCount(0);
 });

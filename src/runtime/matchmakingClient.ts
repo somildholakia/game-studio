@@ -29,17 +29,29 @@ export async function readMatchResponse(data:Record<string,unknown>,course:strin
  if(snapshot.phase==='lobby'||(cached&&snapshot.tick<cached.snapshot.tick))throw Error('Invalid matchmaking snapshot progression');
  return {phase:'matched',ticket,course,id:data.id,projectSha:data.projectSha,project,snapshot};
 }
-export async function matchmakingRequest(token:string,body:object,signal:AbortSignal,fetcher:typeof fetch=fetch):Promise<Record<string,unknown>>{
+export async function matchmakingRequest(token:string,body:object,signal:AbortSignal,fetcher:typeof fetch=fetch,timeoutMs=10000):Promise<Record<string,unknown>>{
  if(!validMatchmakingToken(token))throw Error('Invalid matchmaking access token');
  const controller=new AbortController(),abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();
- const timer=setTimeout(abort,10000);
+ const timer=setTimeout(abort,Math.max(1,Math.min(10000,timeoutMs)));
  try{
-  const response=await fetcher('/v1/matchmaking',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',keepalive:'action' in body&&body.action==='leave',body:JSON.stringify(body),signal:controller.signal});
-  if(!response.ok){await response.body?.cancel();throw Error(response.status===401?'Matchmaking authentication failed':response.status===429?'Matchmaking request limit reached':response.status===404?'Course or match ticket not found':'Matchmaking request failed ('+response.status+')');}
+  let response:Response;
+  try{response=await fetcher('/v1/matchmaking',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',keepalive:'action' in body&&body.action==='leave',body:JSON.stringify(body),signal:controller.signal});}
+  catch(error){throw classifyTransportFailure(error,signal,controller.signal);}
+  if(!response.ok){await response.body?.cancel();throw new MatchmakingRequestError(response.status===401||response.status===403?'Matchmaking authentication failed':response.status===429?'Matchmaking request limit reached':response.status===404||response.status===410?'Course or match ticket not found':'Matchmaking request failed ('+response.status+')',[502,503,504].includes(response.status),response.status===401||response.status===403);}
   if(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json'||!response.body){await response.body?.cancel();throw Error('Matchmaking requires a configured same-origin private service');}
   const reader=response.body.getReader();const parts:Uint8Array[]=[];let size=0;
-  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>2_000_000){await reader.cancel();throw Error('Matchmaking response exceeds limit');}parts.push(value);}}finally{reader.releaseLock();}
+  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>2_000_000){await reader.cancel();throw Error('Matchmaking response exceeds limit');}parts.push(value);}}catch(error){throw classifyTransportFailure(error,signal,controller.signal);}finally{reader.releaseLock();}
   const bytes=new Uint8Array(size);let offset=0;for(const p of parts){bytes.set(p,offset);offset+=p.length;}
   const data:unknown=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Invalid matchmaking response');return data as Record<string,unknown>;
  }finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
+}
+
+export class MatchmakingRequestError extends Error{
+ constructor(message:string,readonly retryable=false,readonly authRejected=false){super(message);}
+}
+function classifyTransportFailure(error:unknown,outer:AbortSignal,request:AbortSignal):unknown{
+ if(outer.aborted)return error;
+ if(request.aborted)return new MatchmakingRequestError('Matchmaking request timed out',true);
+ if(error instanceof TypeError)return new MatchmakingRequestError('Matchmaking connection interrupted',true);
+ return error;
 }
