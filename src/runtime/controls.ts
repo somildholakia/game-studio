@@ -14,14 +14,62 @@ export function gamepadInput(pads:readonly (Pick<Gamepad,'connected'|'mapping'|'
 export function pollGamepad(read:()=>Parameters<typeof gamepadInput>[0]):PadInput{
  try{return gamepadInput(read());}catch{return {x:0,z:0,jump:false};}
 }
+const controls:readonly Control[]=['up','down','left','right','jump'];
+const ACTIVATION_PULSE_MS=160;
+
+/** Pointer holds, focused keyboard holds, and virtual button clicks share input without cancelling each other. */
 export function bindTouchControls(root:HTMLElement,onChange:(control:Control,active:boolean)=>void){
- const pointers=new Map<number,Control>();const valid=['up','down','left','right','jump'];
- function release(id:number){const c=pointers.get(id);if(!c)return;pointers.delete(id);if(![...pointers.values()].includes(c))onChange(c,false);}
- function clear(){for(const id of [...pointers.keys()])release(id);}
- function down(e:PointerEvent){const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-control]');if(!button||!root.contains(button)||!valid.includes(button.dataset.control??''))return;e.preventDefault();const c=button.dataset.control as Control;pointers.set(e.pointerId,c);try{button.setPointerCapture(e.pointerId);}catch{}onChange(c,true);}
- const up=(e:PointerEvent)=>release(e.pointerId);
+ const pointers=new Map<number,Control>(),keys=new Map<string,HTMLButtonElement>(),pulses=new Map<Control,ReturnType<typeof setTimeout>>();
+ const active=new Set<Control>();
+ function buttonAt(target:EventTarget|null){
+  const button=target instanceof Element?target.closest<HTMLButtonElement>('button[data-control]'):null;
+  return button&&root.contains(button)&&!button.disabled&&controls.includes(button.dataset.control as Control)?button:null;
+ }
+ const controlOf=(button:HTMLButtonElement)=>button.dataset.control as Control;
+ function sync(){
+  for(const control of controls){
+   const next=pulses.has(control)||[...pointers.values()].includes(control)||[...keys.values()].some(button=>controlOf(button)===control);
+   if(next===active.has(control))continue;
+   if(next)active.add(control);else active.delete(control);
+   root.querySelector(`button[data-control="${control}"]`)?.toggleAttribute('data-control-active',next);
+   onChange(control,next);
+  }
+ }
+ function clear(){
+  for(const timer of pulses.values())clearTimeout(timer);
+  pulses.clear();pointers.clear();keys.clear();sync();
+ }
+ function down(e:PointerEvent){
+  const button=buttonAt(e.target);if(!button||e.button!==0)return;
+  e.preventDefault();pointers.set(e.pointerId,controlOf(button));
+  try{button.setPointerCapture(e.pointerId);}catch{}sync();
+ }
+ function up(e:PointerEvent){if(pointers.delete(e.pointerId))sync();}
+ const activationKey=(key:string)=>key===' '||key==='Enter';
+ function keyDown(e:KeyboardEvent){
+  const button=buttonAt(e.target);
+  if(!button||!activationKey(e.key)||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+  e.preventDefault();if(e.repeat||keys.has(e.key))return;
+  keys.set(e.key,button);sync();
+ }
+ function keyUp(e:KeyboardEvent){if(keys.delete(e.key)){e.preventDefault();sync();}}
+ function focusOut(e:FocusEvent){
+  for(const [key,button] of keys)if(button===e.target)keys.delete(key);
+  sync();
+ }
+ function click(e:MouseEvent){
+  // Native pointer presses were already handled; assistive technologies may activate the button directly.
+  const button=buttonAt(e.target);if(!button||e.detail!==0)return;
+  const control=controlOf(button);
+  clearTimeout(pulses.get(control));pulses.set(control,setTimeout(()=>{pulses.delete(control);sync();},ACTIVATION_PULSE_MS));sync();
+ }
  const visibility=()=>{if(document.hidden)clear();};
- root.addEventListener('pointerdown',down);root.addEventListener('pointerup',up);root.addEventListener('pointercancel',up);root.addEventListener('lostpointercapture',up);window.addEventListener('blur',clear);document.addEventListener('visibilitychange',visibility);
- return ()=>{clear();root.removeEventListener('pointerdown',down);root.removeEventListener('pointerup',up);root.removeEventListener('pointercancel',up);root.removeEventListener('lostpointercapture',up);window.removeEventListener('blur',clear);document.removeEventListener('visibilitychange',visibility);};
+ const events=new AbortController(),options={signal:events.signal};
+ root.addEventListener('pointerdown',down,options);root.addEventListener('pointerup',up,options);
+ root.addEventListener('pointercancel',up,options);root.addEventListener('lostpointercapture',up,options);
+ root.addEventListener('keydown',keyDown,options);root.addEventListener('keyup',keyUp,options);
+ root.addEventListener('focusout',focusOut,options);root.addEventListener('click',click,options);
+ window.addEventListener('blur',clear,options);document.addEventListener('visibilitychange',visibility,options);
+ return {reset:clear,dispose:()=>{events.abort();clear();}};
 }
 export const touchMarkup='<button type="button" data-control="up" aria-label="Move forward">↑</button><button type="button" data-control="left" aria-label="Move left">←</button><button type="button" data-control="down" aria-label="Move backward">↓</button><button type="button" data-control="right" aria-label="Move right">→</button><button type="button" data-control="jump" aria-label="Jump">Jump</button>';
