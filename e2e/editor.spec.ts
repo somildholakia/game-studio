@@ -676,3 +676,13 @@ test('keyboard stop returns focus to play and allows a second play session witho
  const stop=page.getByRole('button',{name:'■ Stop',exact:true});await expect(stop).toBeVisible();await stop.focus();await page.keyboard.press('Space');
  await expect(play).toBeFocused();await page.keyboard.press('Enter');await expect(stop).toBeVisible();await stop.focus();await page.keyboard.press('Enter');await expect(play).toBeFocused();
 });
+
+test('stopping a campaign restores focus to its own launcher rather than single-scene Play',async({page})=>{
+ await page.goto('/');await page.getByRole('button',{name:'Load Adventure Campaign',exact:true}).click();
+ const campaign=page.getByRole('button',{name:'Play campaign',exact:true});
+ const stop=page.getByRole('button',{name:'■ Stop',exact:true});
+ await expect(campaign).toBeEnabled();await campaign.focus();await page.keyboard.press('Enter');
+ await expect(stop).toBeEnabled();await stop.focus();await page.keyboard.press('Enter');
+ await expect(campaign).toBeFocused();
+ await page.keyboard.press('Enter');await expect(stop).toBeEnabled();
+});
