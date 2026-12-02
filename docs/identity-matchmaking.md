@@ -37,3 +37,20 @@ In authenticated matchmaking, enter a short-lived race token and click **Find ra
 ## Resume an authenticated race after a brief connection drop
 
 Once the server issues a ticket, a transient network or gateway interruption (502/503/504) gives the editor eight seconds after detection to poll the same ticket for a fresh authoritative snapshot. Recovery never retries old input or creates a fresh match, and ignores held movement until all controls are released. Expired tickets stop the session; rejected credentials are cleared rather than retried. Leave, editor Stop and page exit cancel recovery. The server already neutralizes stale input and eventually expires unattended tickets. Tests exercise the real signed loopback match and a dropped response after accepted movement. This is bounded single-service recovery, not failover across instances or WAN production evidence.
+
+## Opt-in staging acceptance
+
+Use this only against a staging origin you operate and have authorized for a three-user smoke check. Provision three fresh, short-lived `race:play` test identities: the first two in a dedicated fixture tenant, the last in a separate fixture tenant. Create an idle shared fixture course and a separate fixture course restricted to the first tenant. Do not use live player identities, user content, or a populated queue. The runner contacts only `/v1/matchmaking` on the confirmed HTTPS origin and never follows redirects.
+
+Create a private JSON file outside source control and provide three absolute token file paths. On Unix, make all four files owner-only (mode 0600):
+
+```json
+{
+  "origin": "https://matchmaking.staging.example.test",
+  "sharedCourse": "canary-shared",
+  "privateCourse": "canary-private",
+  "tokenFiles": ["/private/test-a.jwt", "/private/test-b.jwt", "/private/test-c.jwt"]
+}
+```
+
+Run `GAME_STUDIO_STAGING_MATCHMAKING=1 GAME_STUDIO_STAGING_MATCHMAKING_ORIGIN=https://matchmaking.staging.example.test node scripts/staging-matchmaking-acceptance.mjs /private/staging-race.json`. This checks catalog isolation, pairs two same-tenant users without matching the third across tenants, compares canonical course digests, verifies that a peer sees an acknowledged neutral input, and leaves all known tickets even when a check fails. If the network drops before a join returns its ticket, existing server expiry is the fallback. Reports emit categorical checks only. The automated regression uses signed synthetic identities against the built private service over loopback; a CI pass is not successful real HTTPS/IdP staging, distributed failover, capacity or production evidence.
