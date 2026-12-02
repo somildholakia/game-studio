@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import {once} from 'node:events';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {buildMatchmakingService} from '../server/matchmaking-service.mjs';
 import {acceptanceFailureCode,runMatchmakingAcceptance,stagingMatchmakingTransport} from './staging-matchmaking-acceptance-lib.mjs';
 
@@ -40,4 +42,10 @@ test('staging transport rejects incompatible origins before sending credentials'
  for(const value of ['http://localhost','https://user:pass@example.test','https://example.test/path','https://example.test/?x=1','https://example.test/#fixture']){
   assert.throws(()=>stagingMatchmakingTransport(value),e=>acceptanceFailureCode(e)==='invalid-staging-origin');
  }
+});
+
+test('the staging command fails closed before loading credentials unless explicitly opted in',()=>{
+ const path=fileURLToPath(new URL('./staging-matchmaking-acceptance.mjs',import.meta.url));
+ const run=spawnSync(process.execPath,[path,'/private/nonexistent-fixture.json'],{env:{...process.env,GAME_STUDIO_STAGING_MATCHMAKING:'0'},encoding:'utf8',timeout:3000});
+ assert.equal(run.status,2);assert.equal(run.stdout,'');assert.match(run.stderr,/Explicit staging opt-in/);
 });
