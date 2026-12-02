@@ -5,6 +5,7 @@ import {start,commit,undo,redo} from './core/history';
 import {createWorkspaceSession,WorkspaceConflictError} from './core/persistence';
 import {treasureTemplate,platformTemplate,terrainTemplate,adventureCampaign,physicsTemplate,skyTransitTemplate} from './core/templates';
 import {mountViewport,type PlayStatus} from './engine/viewport';
+import {rendererRetryDelays,useStartupAntialias} from './engine/rendererStartup';
 import {meshToGlb} from './core/glbExport';
 import {projections,type Projection} from './core/uv';
 import {DiagnosticsPanel} from './editor/DiagnosticsPanel';
@@ -58,8 +59,6 @@ import {downloadGame} from './core/exportGame';
 import './style.css';
 const workspace=createWorkspaceSession();
 type Boot={project:Project;error:string};
-// Keep the normal rendering path first. Recover from transient context pressure without polling forever.
-const rendererRetryDelays = [400, 1000, 2500, 5000] as const;
 function App(){
  const [boot,setBoot]=useState<Boot|null>(null);
  useEffect(()=>{let live=true;void workspace.restore().then(p=>{if(live)setBoot({project:p??initialProject(),error:''});}).catch(()=>{if(live)setBoot({project:initialProject(),error:'Saved project could not be restored. Automatic saving is disabled to preserve existing data.'});});return()=>{live=false;};},[]);
@@ -83,7 +82,7 @@ function Editor({boot}:{boot:Boot}){
  useEffect(()=>{if(!playing&&returnPlayFocus.current){returnPlayFocus.current=false;const target=launchedFrom.current==='campaign'?campaignButton.current:playButton.current;if(target&&!target.disabled)target.focus();else workspaceHeading.current?.focus();}},[playing]);
  const workspaceHeading=useRef<HTMLHeadingElement>(null),inspectorHeading=useRef<HTMLHeadingElement>(null),projectFile=useRef<HTMLInputElement>(null);
  const canvas=useRef<HTMLCanvasElement>(null);const view=useRef<ReturnType<typeof mountViewport>|null>(null);
- useEffect(()=>{let timer:ReturnType<typeof setTimeout>|undefined;setViewReady(false);setRendererError('');try{view.current=mountViewport(canvas.current!,setSelected,setError,(id,transform)=>{if(playingRef.current)return;const original=current.current.entities.find(e=>e.id===id);if(original?.kind==='terrain'&&!validTerrainTransform(transform)){setError('Terrain rotation is locked; scale must be positive.');view.current?.sync(current.current);return;}if(![...transform.position,...transform.rotation,...transform.scale].every(n=>Number.isFinite(n)&&Math.abs(n)<=100000)){setError('Invalid transform');view.current?.sync(current.current);return;}setH(old=>{const e=old.present.entities.find(x=>x.id===id);return e?commit(old,replaceEntity(old.present,{...e,...transform})):old;});},setMetrics,setVertexIndex,setGraphicsLost,retryBudget.current<2);setViewReady(true);retryBudget.current=0;}catch(e){
+ useEffect(()=>{let timer:ReturnType<typeof setTimeout>|undefined;setViewReady(false);setRendererError('');try{view.current=mountViewport(canvas.current!,setSelected,setError,(id,transform)=>{if(playingRef.current)return;const original=current.current.entities.find(e=>e.id===id);if(original?.kind==='terrain'&&!validTerrainTransform(transform)){setError('Terrain rotation is locked; scale must be positive.');view.current?.sync(current.current);return;}if(![...transform.position,...transform.rotation,...transform.scale].every(n=>Number.isFinite(n)&&Math.abs(n)<=100000)){setError('Invalid transform');view.current?.sync(current.current);return;}setH(old=>{const e=old.present.entities.find(x=>x.id===id);return e?commit(old,replaceEntity(old.present,{...e,...transform})):old;});},setMetrics,setVertexIndex,setGraphicsLost,useStartupAntialias(retryBudget.current));setViewReady(true);retryBudget.current=0;}catch(e){
   view.current?.dispose();view.current=null;
   const delay=rendererRetryDelays[retryBudget.current];
   if(delay!==undefined){retryBudget.current++;setRendererError('retrying');timer=setTimeout(()=>setRendererAttempt(a=>a+1),delay);}
