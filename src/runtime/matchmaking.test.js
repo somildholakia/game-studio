@@ -101,3 +101,17 @@ it('applies aggregate tenant quota over signed HTTP before queue allocation',asy
   expect(matchmaker.counts()).toEqual({tickets:2,matches:0,queues:2});
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });
+
+it('validates tenant-scoped course configuration and supports a tenant with no entitled courses',()=>{
+ for(const tenants of [[],null,'red',['red','red'],['../red'],[undefined],Array(1),Array.from({length:129},(_,i)=>'t'+i)]){
+  expect(()=>createMatchmaker({createMatch:createRaceMatch,courses:[{id:'private-track',project,tenants}]})).toThrow('Invalid course tenants');
+ }
+ const config={id:'private-track',project,tenants:['red']};
+ const match=createMatchmaker({createMatch:createRaceMatch,courses:[config]});
+ config.tenants.push('blue');
+ const red={tenant:'red',subject:'alice',name:'Alice'},blue={tenant:'blue',subject:'eve',name:'Eve'};
+ expect(match.handle(red,{action:'courses'}).body).toEqual({courses:['private-track']});
+ expect(match.handle(blue,{action:'courses'}).body).toEqual({courses:[]});
+ expect(match.handle(blue,{action:'join',course:'private-track'}).status).toBe(404);
+ expect(match.counts()).toEqual({tickets:0,matches:0,queues:0});
+});

@@ -13,7 +13,7 @@ test('authenticated editor clients join a shared course with verified identity a
  const token=(sub:string)=>{const now=Math.floor(Date.now()/1000),raw=encode({alg:'RS256',typ:'at+jwt',kid:'race'})+'.'+encode({iss:issuer,aud:audience,sub,iat:now,exp:now+600,scope:'race:play'});return raw+'.'+sign('RSA-SHA256',Buffer.from(raw),privateKey).toString('base64url');};
  const object=(id:string,role:string,position:number[])=>({id,name:id,kind:'box',role,position,rotation:[0,0,0],scale:[1,1,1],color:'#55aacc'});
  const project=JSON.stringify({version:1,name:'Authenticated course',entities:[object('spawn','player',[0,.75,0]),object('gem','collectible',[2,.75,0]),object('exit','goal',[4,.75,0])]});
- const matchmaker=createMatchmaker({createMatch:createRaceMatch,courses:[{id:'course',project}]});
+ const matchmaker=createMatchmaker({createMatch:createRaceMatch,courses:[{id:'public-track',project},{id:'training',project,tenants:['red']},{id:'other-tenant',project,tenants:['blue']}]});
  const authenticate=createJwtBackupAuthenticator({issuer,audience,jwks:{keys:[key]},subjects:[{sub:'a',tenant:'red',name:'Alice'},{sub:'b',tenant:'red',name:'Bob'}],purpose:'race'});
  const api=createMatchmakingServer({matchmaker,authenticate});api.listen(0,'127.0.0.1');await once(api,'listening');
  const address=api.address();if(!address||typeof address==='string')throw Error('Missing matchmaking address');
@@ -30,8 +30,17 @@ test('authenticated editor clients join a shared course with verified identity a
   await pa.getByLabel('Matchmaking access token').fill(token('a'));
   await a.evaluate(()=>{window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));});
   await expect(pa.getByLabel('Matchmaking access token')).toHaveValue('');
-  await pa.getByLabel('Matchmaking access token').fill(token('a'));await pa.getByRole('button',{name:'Join authenticated race'}).click();await expect(pa.getByRole('status')).toHaveText('Waiting for an authenticated opponent');
-  await pb.getByLabel('Matchmaking access token').fill(token('b'));await pb.getByRole('button',{name:'Join authenticated race'}).click();
+  for(const [panel,sub] of [[pa,'a'],[pb,'b']] as const){
+   await panel.getByLabel('Matchmaking access token').fill(token(sub));
+   await panel.getByRole('button',{name:'Find race courses'}).click();
+   const catalog=panel.getByLabel('Available race courses');
+   await expect(catalog.getByRole('option',{name:'public-track'})).toHaveCount(1);
+   await expect(catalog.getByRole('option',{name:'training'})).toHaveCount(1);
+   await expect(catalog.getByRole('option',{name:'other-tenant'})).toHaveCount(0);
+   await catalog.selectOption('training');
+   await panel.getByRole('button',{name:'Join authenticated race'}).click();
+   if(sub==='a')await expect(pa.getByRole('status')).toHaveText('Waiting for an authenticated opponent');
+  }
   await expect(pa.getByRole('status')).toHaveText('Authenticated race running');await expect(pb.getByRole('status')).toHaveText('Authenticated race running');
   await a.bringToFront();await pa.getByRole('button',{name:'Focus race viewport'}).click();await a.keyboard.down('d');
   try{await expect(pa.getByRole('status')).toHaveText('Race finished: You won',{timeout:15000});}finally{await a.keyboard.up('d');}
@@ -44,6 +53,7 @@ test('authenticated editor clients join a shared course with verified identity a
   await a.evaluate(()=>{window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));});
   await expect(pa.getByLabel('Matchmaking access token')).toHaveValue('');
   await expect(pa.getByRole('button',{name:'Join authenticated race'})).toBeDisabled();
+  await expect(pa.getByLabel('Available race courses')).toHaveCount(0);
   await expect(a.locator('.game-hud')).toContainText('Collectibles 0 / 2');
  }finally{try{await Promise.allSettled([ca.close(),cb.close()]);}finally{try{await vite.close();}finally{api.closeAllConnections();await new Promise<void>(resolve=>api.close(()=>resolve()));}}}
 });

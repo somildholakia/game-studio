@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest';
 import {entity} from '../core/project';
-import {readMatchResponse,matchmakingRequest} from './matchmakingClient';
+import {readMatchResponse,readCourseCatalog,matchmakingRequest} from './matchmakingClient';
 const course='course',ticket='a'.repeat(48),id='b'.repeat(16);
 const project=JSON.stringify({version:1,name:'Test course',entities:[{...entity('box'),role:'player',position:[0,.75,0]},{...entity('box'),role:'goal',position:[4,.75,0]}]});
 const projectSha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(project).buffer)),v=>v.toString(16).padStart(2,'0')).join('');
@@ -24,4 +24,12 @@ it('uses same-origin bearer request with no redirects or cookie credentials',asy
 it('allows only a small leave request to survive page navigation',async()=>{
  const mock:typeof fetch=async(_url,init)=>{expect(init?.keepalive).toBe(JSON.parse(String(init?.body)).action==='leave');return new Response(JSON.stringify({phase:'left'}),{headers:{'content-type':'application/json'}});};
  for(const body of [{action:'leave',ticket},{action:'poll',ticket}])await matchmakingRequest('token',body,new AbortController().signal,mock);
+});
+
+it('reads a bounded catalog of unique valid course IDs, including no accessible courses',()=>{
+ expect(readCourseCatalog({courses:['beginner','Training_1']})).toEqual(['beginner','Training_1']);
+ expect(readCourseCatalog({courses:[]})).toEqual([]);
+ for(const courses of [null,{},['x','x'],['../track'],[null],Array(1),Array.from({length:17},(_,i)=>String(i))]){
+  expect(()=>readCourseCatalog({courses})).toThrow('Invalid matchmaking course list');
+ }
 });

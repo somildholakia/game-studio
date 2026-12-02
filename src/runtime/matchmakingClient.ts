@@ -1,7 +1,14 @@
 import type {Project} from '../core/project';
 import type {RaceSnapshot} from './raceMatch';
 import {readRaceSnapshot,readSharedRaceProject} from './raceClient';
-export const validMatchmakingTarget=(course:string,token:string)=>/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(course)&&token.length>0&&token.length<=8000&&/^[A-Za-z0-9._~-]+$/.test(token);
+const courseId=/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
+export const validMatchmakingToken=(token:string)=>token.length>0&&token.length<=8000&&/^[A-Za-z0-9._~-]+$/.test(token);
+export const validMatchmakingTarget=(course:string,token:string)=>courseId.test(course)&&validMatchmakingToken(token);
+export function readCourseCatalog(data:Record<string,unknown>):string[]{
+ const courses=data.courses;
+ if(!Array.isArray(courses)||courses.length>16||Array.from(courses).some(id=>typeof id!=='string'||!courseId.test(id))||new Set(courses).size!==courses.length)throw Error('Invalid matchmaking course list');
+ return [...courses];
+}
 const ticketPattern=/^[a-f0-9]{48}$/,hashPattern=/^[a-f0-9]{64}$/,idPattern=/^[a-f0-9]{16}$/;
 export type MatchConnection={ticket:string;course:string;id:string;projectSha:string;project:Project;snapshot:RaceSnapshot};
 export type MatchResponse={phase:'queued';ticket:string;course:string}|({phase:'matched'}&MatchConnection);
@@ -23,7 +30,7 @@ export async function readMatchResponse(data:Record<string,unknown>,course:strin
  return {phase:'matched',ticket,course,id:data.id,projectSha:data.projectSha,project,snapshot};
 }
 export async function matchmakingRequest(token:string,body:object,signal:AbortSignal,fetcher:typeof fetch=fetch):Promise<Record<string,unknown>>{
- if(!validMatchmakingTarget('course',token))throw Error('Invalid matchmaking access token');
+ if(!validMatchmakingToken(token))throw Error('Invalid matchmaking access token');
  const controller=new AbortController(),abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();
  const timer=setTimeout(abort,10000);
  try{
