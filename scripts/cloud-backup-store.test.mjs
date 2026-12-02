@@ -1,6 +1,7 @@
 import test from 'node:test';
 import {runCloudRecoveryDrill} from './cloud-recovery-drill.mjs';
 import assert from 'node:assert/strict';
+import {BackupError} from '../server/backup-store.mjs';
 import {createCloudBackupStore,replicateCloudTenant} from '../server/cloud-backup-store.mjs';
 import {createBackupServer,createBackupAuthenticator} from '../server/backup-api.mjs';
 import {randomBytes,createHash} from 'node:crypto';
@@ -76,6 +77,45 @@ test('recovery evidence rejects a restored head acknowledged but never persisted
   if(key.endsWith('/index.json')&&JSON.parse(bytes.toString()).projects[0].revisions.length===3){dropped=true;return true;}
   return put(key,bytes,expected);
  };
- await assert.rejects(runCloudRecoveryDrill({primary:objects(),secondary:objects(),replacement,tenant:'lost-head'}),/history must include the restored head/);
+ await assert.rejects(runCloudRecoveryDrill({primary:objects(),secondary:objects(),replacement,tenant:'lost-head'}),/Backup write could not be verified/);
  assert.equal(dropped,true);
+});
+
+test('reconciles a lost cloud index acknowledgement without repeating a mutation',async()=>{
+ const obj=objects(),store=createCloudBackupStore(obj),put=obj.put;let indexWrites=0;
+ obj.put=async(key,bytes,expected)=>{
+  const result=await put(key,bytes,expected);
+  if(key.endsWith('/index.json')){indexWrites++;throw new BackupError(503,'Object storage unavailable');}
+  return result;
+ };
+ const first=await store.append('tenant','game',0,b({name:'Committed'}));
+ assert.equal(indexWrites,1);assert.equal(first.revision,1);
+ assert.deepEqual((await store.read('tenant','game',1)).bytes,b({name:'Committed'}));
+});
+test('cannot acknowledge an unobserved revision, an uncertain absent write or missing content',async()=>{
+ for(const mode of ['lost-ack-no-write','false-success','lost-content']){
+  const obj=objects(),store=createCloudBackupStore(obj),put=obj.put;let indexWrites=0;
+  obj.put=async(key,bytes,version)=>{
+   if(!key.endsWith('/index.json'))return put(key,bytes,version);
+   indexWrites++;
+   if(mode==='lost-ack-no-write')throw new BackupError(503,'Object storage unavailable');
+   if(mode==='lost-content'){
+    assert.equal(await put(key,bytes,version),true);
+    for(const k of obj.data.keys())if(k.includes('/blobs/'))obj.data.delete(k);
+   }
+   return true;
+  };
+  await assert.rejects(store.append('tenant','game',0,b({name:'Unverified'})),e=>e.status===503&&e.message.includes('Refresh history'));
+  assert.equal(indexWrites,1);
+ }
+});
+test('accepts a verified committed ordinal if a second writer already advanced the head',async()=>{
+ const obj=objects(),a=createCloudBackupStore(obj),bStore=createCloudBackupStore(obj),put=obj.put;
+ obj.put=async(key,bytes,version)=>{
+  const committed=await put(key,bytes,version);
+  if(key.endsWith('/index.json')&&version===null){assert.equal(committed,true);await bStore.append('tenant','game',1,b({name:'Concurrent successor'}));}
+  return committed;
+ };
+ const first=await a.append('tenant','game',0,b({name:'First commit'}));
+ assert.equal(first.revision,1);assert.equal((await a.list('tenant','game')).length,2);
 });
