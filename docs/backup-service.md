@@ -54,3 +54,7 @@ Each GCS request now shares one bounded deadline across workload-identity token 
 ### Recovery manifest verification candidate
 
 A replication/recovery operation now refuses missing or empty source tenant history instead of reporting a successful empty copy. After conditional destination-index publication, it reads the index back and compares the exact canonical manifest bytes. The report includes the SHA-256 index digest for operator evidence. A missing, changed or unverified destination index is an error; a concurrent or ambiguous write may have completed and must be inspected before retrying. Regression tests use independent synthetic stores and an acknowledged-but-missing write. This does not provision separate buckets or establish production RPO/RTO, and is not live provider evidence.
+
+### Read-after-restore acceptance
+
+The opt-in three-bucket drill verifies that replicated manifests match, reopens the replacement store through a fresh reader, lists the expected three revisions and checks every revision’s digest and exact synthetic bytes. An acknowledged but missing restored head fails the drill. The same evidence path runs against independent in-memory adapters in CI; it is not live-cloud evidence. Existing opt-in, isolated bucket and cleanup requirements still apply.
