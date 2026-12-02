@@ -21,8 +21,8 @@ import type {RaceSnapshot} from '../runtime/raceMatch';
 import type {Project,Vec3} from '../core/project';
 import {begin,advance,compileWorld,type GameState} from '../runtime/simulation';
 export type PlayStatus={collected:number;total:number;won:boolean;lost?:boolean;livesRemaining?:number;score:number;message:string;counters?:Record<string,number>;elapsedSeconds?:number};
-export function mountViewport(canvas:HTMLCanvasElement,onSelect:(id:string)=>void,onError:(message:string)=>void=()=>{},onTransform?:(id:string,transform:Transform)=>void,onMetrics?:(m:RenderMetrics)=>void,onVertexPick?:(index:number)=>void,onContextStatus?:(lost:boolean)=>void) {
- const engine=new Engine(canvas,true);const scene=new Scene(engine);
+export function mountViewport(canvas:HTMLCanvasElement,onSelect:(id:string)=>void,onError:(message:string)=>void=()=>{},onTransform?:(id:string,transform:Transform)=>void,onMetrics?:(m:RenderMetrics)=>void,onVertexPick?:(index:number)=>void,onContextStatus?:(lost:boolean)=>void,antialias=true) {
+ const engine=new Engine(canvas,antialias);const scene=new Scene(engine);
  const camera=new ArcRotateCamera('camera',-Math.PI/2,Math.PI/3,12,new Vector3(0,1,0),scene);camera.attachControl(canvas,true);
  const environment=createEnvironment(scene);const shadows=createShadows(environment.sun);let graphics:GraphicsSettings=defaultGraphics;let lastMetrics=0;const profiler=createRuntimeProfiler(),sustained=createSustainedRuntimeProfiler();
  const refreshShadows=()=>{if(!contextLost)shadows.sync(graphics,Array.from(meshes.values(),entry=>entry.mesh));};
