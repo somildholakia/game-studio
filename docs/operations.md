@@ -21,3 +21,8 @@ Assign an incident commander, engineering responder and communications owner bef
 
 ## Recovery and capacity evidence
 Store versioned artifacts and independent encrypted backups. Target RPO 15 minutes and RTO 60 minutes for future cloud project storage; run isolated restore drills and compare content hashes. In load reports record revision, infrastructure, dataset, concurrency, throughput, latency percentiles, errors, resources and cost; do not extrapolate the loopback presence benchmark to internet scale. Rehearse alert delivery, credential rotation, rollback and restore before public beta. Assign owners and validate all targets with measured evidence; this plan alone does not satisfy production scale, cloud durability or security gates.
+
+
+## Private service process telemetry candidate
+
+The runnable private backup, AI and matchmaking service builders expose a bounded internal metrics snapshot for their fixed service label. Optional private configuration metricsIntervalMs (0/default disabled, otherwise 10,000–3,600,000 ms) emits aggregate JSON to operator stdout. No new HTTP endpoint is exposed, and no URL, identity, project, token, prompt, body or peer address is retained. Counts cover active requests, status classes, rate limits and disconnects; p95 is a rolling 256-response process-local observation. Real loopback tests verify status accounting and redaction. This is not deployed monitoring, a distributed aggregation service, alert delivery or production SLO verification.

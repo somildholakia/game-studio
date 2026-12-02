@@ -1,3 +1,4 @@
+import {attachPrivateObservability,startPrivateMetrics,validateMetricsInterval} from './observability.mjs';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {once} from 'node:events';
@@ -22,14 +23,16 @@ export function buildCloudService(cfg,{fetcher=fetch,accessToken=tokenFileSuppli
  const identity=createRefreshingJwtAuthenticator({issuer:cfg.issuer,audience:cfg.audience,jwksUrl:cfg.jwksUrl,subjects:cfg.subjects,fetcher});
  const objects=createGcsObjectStore({bucket:cfg.bucket,accessToken,fetcher});
  const store=createCloudBackupStore(objects);
- return {server:createBackupServer({store,authenticate:identity.authenticate}),identity,store};
+ const server=createBackupServer({store,authenticate:identity.authenticate}),metrics=attachPrivateObservability(server,'backup');
+ return {server,identity,store,metrics};
 }
 async function main(){
  const cfg=await loadCloudConfig(process.argv[2]);
  if(!Number.isSafeInteger(cfg.port)||cfg.port<1024||cfg.port>65535)throw Error('Invalid private service port');
- const {server,identity}=buildCloudService(cfg);
+ const {server,identity,metrics}=buildCloudService(cfg);
+ const metricsInterval=validateMetricsInterval(cfg.metricsIntervalMs);
  if(!await identity.refresh())throw Error('Trusted identity keys could not be loaded');
- server.listen(cfg.port,'127.0.0.1');await once(server,'listening');
+ server.listen(cfg.port,'127.0.0.1');await once(server,'listening');startPrivateMetrics(server,metrics,metricsInterval);
  console.log('Game Studio backup service listening on private loopback');
  const stop=()=>{server.close(()=>process.exit(0));setTimeout(()=>process.exit(1),10000).unref();};
  process.once('SIGTERM',stop);process.once('SIGINT',stop);
