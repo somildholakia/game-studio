@@ -5,6 +5,7 @@ import {bindTouchControls} from '../runtime/controls';
 import {parseProject,type Project} from '../core/project';
 import {readHostedManifest,hostedProgressProject,loadHostedLevel} from '../core/hostedCampaign';
 import {mountViewport} from '../engine/viewport';
+import {startPlayerRenderer} from './rendererRecovery';
 const canvas=document.querySelector<HTMLCanvasElement>('#game')!;
 const hud=document.querySelector<HTMLElement>('#hud')!;
 const restart=document.querySelector<HTMLButtonElement>('#restart')!;
@@ -32,7 +33,9 @@ async function main(){
  if(hosted)hud.textContent='Loading level: '+levels[0].sceneName;
  let current=await getLevel(0);if(life.signal.aborted)return;
  let index=0,paused=false,unlocked=0,generation=0,loading=false,finished=false;
- const viewport=mountViewport(canvas,()=>{},message=>{const error=document.createElement('p');error.setAttribute('role','alert');error.textContent=message;hud.after(error);},undefined,undefined,undefined,lost=>{graphicsNotice.hidden=!lost;restart.disabled=lost||loading;load.disabled=lost||loading;});
+ const retryGraphics=document.querySelector<HTMLButtonElement>('#retry-renderer')!;
+ const viewport=await startPlayerRenderer(canvas,hud,retryGraphics,life.signal,(target,antialias)=>mountViewport(target,()=>{},message=>{const error=document.createElement('p');error.setAttribute('role','alert');error.textContent=message;hud.after(error);},undefined,undefined,undefined,lost=>{graphicsNotice.hidden=!lost;restart.disabled=lost||loading;load.disabled=lost||loading;},antialias));
+ if(life.signal.aborted){viewport.dispose();return;}
  dispose=()=>viewport.dispose();
  const settings=current.presentation??defaultPresentation;hud.style.color=settings.hudColor;
  const timer=document.querySelector<HTMLElement>('#timer')!;timer.hidden=!settings.showTimer;timer.style.color=settings.hudColor;
