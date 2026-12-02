@@ -107,3 +107,13 @@ export function solveWorldHinge(body:InertialBody,local:Vec3,axis:Vec3,dt:number
   if(Number.isFinite(impulse))body.angular.angularVelocity=add(body.angular.angularVelocity,scale(inverse,impulse));
  }
 }
+
+/** Velocity motor, applying one bounded axial torque impulse per simulation step.
+ * The existing coupled pin/hinge solver handles the reaction at the attachment. */
+export function driveWorldHinge(body:InertialBody,axis:Vec3,speed:number,maxTorque:number,dt:number){
+ if(!body.angular||!body.inverseInertia||!Number.isFinite(dt)||dt<=0||!Number.isFinite(speed)||!Number.isFinite(maxTorque)||maxTorque<=0)return;
+ const inverse=worldInverse(body,axis),denom=dot(axis,inverse);if(!Number.isFinite(denom)||denom<1e-9)return;
+ const maxImpulse=maxTorque*dt,desired=(speed-dot(body.angular.angularVelocity,axis))/denom;
+ const impulse=Math.max(-maxImpulse,Math.min(maxImpulse,desired));
+ if(Number.isFinite(impulse))body.angular.angularVelocity=add(body.angular.angularVelocity,scale(inverse,impulse));
+}
