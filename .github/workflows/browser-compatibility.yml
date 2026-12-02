@@ -19,7 +19,8 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Leave independent time for a slow runner package mirror and real browser tests.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -34,8 +35,12 @@ jobs:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: xvfb-run -a npm run test:e2e
+      - name: Install browser and native dependencies
+        timeout-minutes: 26
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Run full browser suite
+        timeout-minutes: 15
+        run: xvfb-run -a npm run test:e2e
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
