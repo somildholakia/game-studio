@@ -15,8 +15,9 @@ describe('streamable hosted game packages',()=>{
   expect(manifest.fingerprint).toBe(projectFingerprint(p));
   const first=await loadHostedLevel(manifest,0,'https://example.test/game/index.html',undefined,fetcher);
   expect(first.sceneId).toBe('a');expect(first.levels).toEqual([]);expect(calls).toEqual(['/game/levels/00.gstudio']);
-  const progress=JSON.stringify(makeProgress(p,1,manifest.fingerprint));
-  expect(readProgress(progress,hostedProgressProject(manifest),manifest.fingerprint)).toBe(1);
+  const completed={levelIndex:1,completed:true};
+  const progress=JSON.stringify(makeProgress(p,completed,manifest.fingerprint));
+  expect(readProgress(progress,hostedProgressProject(manifest),manifest.fingerprint)).toEqual(completed);
   expect((await loadHostedLevel(manifest,1,'https://example.test/game/',undefined,fetcher)).sceneId).toBe('b');
   expect(calls).toEqual(['/game/levels/00.gstudio','/game/levels/01.gstudio']);
  });
