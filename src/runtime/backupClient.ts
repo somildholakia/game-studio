@@ -1,5 +1,6 @@
 import {parseProject,type Project} from '../core/project';
 export type BackupRevision={revision:number;sha:string};
+type PrepareBackupWrite=(record:BackupRevision)=>void;
 const ident=/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/,hash=/^[a-f0-9]{64}$/;
 const MAX_BYTES=10_000_000,MAX_VERSIONS=16;
 export function validBackupTarget(id:string,token:string){return ident.test(id)&&token.length>0&&token.length<=8000&&/^[A-Za-z0-9._~-]+$/.test(token);}
@@ -29,13 +30,16 @@ export function createBackupClient(id:string,token:string,fetcher:typeof fetch=f
    const response=await request('/'+record.revision,'GET',signal);if(response.headers.get('etag')!=='"'+record.sha+'"'){await response.body?.cancel();throw Error('Backup revision integrity metadata mismatch');}
    const bytes=await bounded(response,MAX_BYTES);if(await digest(bytes)!==record.sha)throw Error('Backup integrity verification failed');return parseProject(decode(bytes));
   },
-  async save(project:Project,head:number,signal:AbortSignal){
+  async save(project:Project,head:number,signal:AbortSignal,onPrepared?:PrepareBackupWrite){
    if(!Number.isInteger(head)||head<0||head>=MAX_VERSIONS)throw Error('Invalid backup revision precondition');
    const raw=JSON.stringify(project);parseProject(raw);const bytes=new TextEncoder().encode(raw);if(bytes.length>MAX_BYTES)throw Error('Project exceeds backup size limit');
-   const record=readRecord(await json(await request('','PUT',signal,bytes,head)),head+1);if(record.sha!==await digest(bytes))throw Error('Backup save integrity metadata mismatch');return record;
+   const expected={revision:head+1,sha:await digest(bytes)};
+   signal.throwIfAborted();onPrepared?.(expected);
+   const record=readRecord(await json(await request('','PUT',signal,bytes,head)),expected.revision);if(record.sha!==expected.sha)throw Error('Backup save integrity metadata mismatch');return record;
   },
-  async restore(record:BackupRevision,head:number,signal:AbortSignal){
+  async restore(record:BackupRevision,head:number,signal:AbortSignal,onPrepared?:PrepareBackupWrite){
    if(!Number.isInteger(head)||head<1||head>=MAX_VERSIONS||!Number.isInteger(record.revision)||record.revision<1||record.revision>head)throw Error('Invalid restore precondition');
+   readRecord(record,record.revision);signal.throwIfAborted();onPrepared?.({revision:head+1,sha:record.sha});
    const restored=readRecord(await json(await request('/'+record.revision+'/restore','POST',signal,undefined,head)),head+1);if(restored.sha!==record.sha)throw Error('Backup restore integrity metadata mismatch');return restored;
   }
  };
