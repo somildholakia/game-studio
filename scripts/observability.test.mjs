@@ -25,3 +25,33 @@ test('loopback metrics endpoint rejects cross-origin access and reports aggregat
  assert.equal((await post('/api/local/metrics','https://bad.example')).status,403);
  const response=await post('/api/local/metrics');assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');const s=await response.json();assert.equal(s.routes['/api/rooms'].rateLimited,1);assert.equal(s.routes['/api/rooms'].active,0);assert.ok(!JSON.stringify(s).includes('private-secret'));
 });
+
+import {attachPrivateObservability,startPrivateMetrics,validateMetricsInterval} from '../server/observability.mjs';
+test('private service aggregate observes real HTTP without exposing paths or credentials',async t=>{
+ const server=createServer((req,res)=>{res.writeHead(req.method==='GET'?429:201);res.end('{}');});
+ const metrics=attachPrivateObservability(server,'backup');server.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+ t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();}));
+ const url='http://127.0.0.1:'+server.address().port+'/v1/projects/private-project/revisions?secret=private-secret';
+ for(const method of ['GET','PUT']){const response=await fetch(url,{method,headers:{Authorization:'Bearer private-token'},...(method==='PUT'?{body:'private-body'}:{})});await response.text();}
+ const row=metrics.snapshot();assert.equal(row.service,'backup');assert.equal(row.requests,2);assert.equal(row.active,0);assert.equal(row.ok,1);assert.equal(row.rateLimited,1);assert.equal(row.samples,2);assert.ok(row.p95Ms>=0);for(const secret of ['private-project','private-secret','private-token','private-body'])assert.ok(!JSON.stringify(row).includes(secret));
+ assert.equal(validateMetricsInterval(),0);assert.equal(validateMetricsInterval(10000),10000);assert.throws(()=>validateMetricsInterval(1));assert.throws(()=>validateMetricsInterval(3600001));assert.equal(startPrivateMetrics(server,metrics,0),undefined);
+});
+
+test('private telemetry releases an interrupted HTTP stream exactly once and continues serving requests',async t=>{
+ let closed;const streamClosed=new Promise(resolve=>{closed=resolve;});
+ const server=createServer((req,res)=>{
+  if(req.url==='/stream'){res.once('close',closed);res.writeHead(200);res.write('partial');return;}
+  res.writeHead(204);res.end();
+ });
+ const metrics=attachPrivateObservability(server,'ai');
+ server.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+ t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();}));
+ const base='http://127.0.0.1:'+server.address().port;
+ const cancel=new AbortController();
+ const response=await fetch(base+'/stream',{signal:cancel.signal});
+ const reader=response.body.getReader();await reader.read();assert.equal(metrics.snapshot().active,1);
+ cancel.abort();await streamClosed;await reader.cancel().catch(()=>{});
+ const after=metrics.snapshot();assert.equal(after.active,0);assert.equal(after.aborted,1);assert.equal(after.ok,0);assert.equal(after.samples,1);
+ await (await fetch(base+'/healthy')).arrayBuffer();
+ assert.equal(metrics.snapshot().ok,1);assert.equal(metrics.snapshot().aborted,1);assert.equal(metrics.snapshot().requests,2);
+});
