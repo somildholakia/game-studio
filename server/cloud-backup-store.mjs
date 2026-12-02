@@ -46,8 +46,25 @@ export function createCloudBackupStore(objects,config={}){
    if(history.length>=limits.maxVersions||(!history.length&&projects.size>=limits.maxProjects))fail(429,'Cloud backup quota reached');
    await ensureBlob(objects,tenant,project,record,bytes,limits);
    projects.set(project,[...history,record]);
-   if(await objects.put(indexKey(tenant),encode(projects),version))return {revision:record.revision,sha:record.sha};
+   let acknowledged;
+   try{acknowledged=await objects.put(indexKey(tenant),encode(projects),version);}
+   catch(error){
+    // A connection failure may arrive after the conditional write committed.
+    // Reconcile once by reading, never by repeating an ambiguous mutation.
+    if(!(error instanceof BackupError)||error.status!==503)throw error;
+    return verifyCommittedRevision(tenant,project,record);
+   }
+   if(acknowledged)return verifyCommittedRevision(tenant,project,record);
   }fail(409,'Concurrent backup update; retry after refreshing');
+ }
+ async function verifyCommittedRevision(tenant,project,record){
+  try{
+   const observed=await read(tenant,project,record.revision);
+   // Check the target ordinal rather than matching the entire manifest: a
+   // concurrent legitimate append can advance the head without undoing ours.
+   if(observed.sha===record.sha&&observed.bytes.length===record.size)return {revision:record.revision,sha:record.sha};
+  }catch{}
+  fail(503,'Backup write could not be verified. Refresh history before retrying.');
  }
  async function read(tenant,project,revision){
   id(project);validRevision(revision);

@@ -1,19 +1,33 @@
 import {test,expect} from '@playwright/test';
 import {preview} from 'vite';
 import {generateKeyPairSync,sign} from 'node:crypto';
-import {mkdtemp,rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
 import {once} from 'node:events';
 import {createBackupServer} from '../server/backup-api.mjs';
-import {createBackupStore} from '../server/backup-store.mjs';
+import {BackupError} from '../server/backup-store.mjs';
+import {createCloudBackupStore} from '../server/cloud-backup-store.mjs';
 import {createJwtBackupAuthenticator} from '../server/backup-jwt.mjs';
 test('editor saves, verifies, restores and isolates private backup history over real HTTP',async({browser})=>{
  test.setTimeout(120000);
- const root=await mkdtemp(join(tmpdir(),'studio-cloud-e2e-'));
  const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048}),jwk={...publicKey.export({format:'jwk'}),kid:'current',alg:'RS256',use:'sig'};
  const issuer='https://identity.example.test/',audience='studio-backup';
- const store=createBackupStore(root),authenticate=createJwtBackupAuthenticator({issuer,audience,jwks:{keys:[jwk]},subjects:[{sub:'a',tenant:'a',write:true},{sub:'b',tenant:'b',write:true},{sub:'reader',tenant:'a',write:false}]});
+ let fault:'pretend-success'|'lose-receipt'|null=null,writeAttempts=0,generation=0;
+ const data=new Map<string,{bytes:Buffer;version:string}>();
+ const store=createCloudBackupStore({
+  async get(key:string,max:number){
+   const value=data.get(key);if(!value)return null;
+   if(value.bytes.length>max)throw Error('Fixture read exceeds limit');
+   return {bytes:Buffer.from(value.bytes),version:value.version};
+  },
+  async put(key:string,bytes:Buffer,expected:string|null){
+   if((data.get(key)?.version??null)!==expected)return false;
+   const mode=key.endsWith('/index.json')?fault:null;
+   if(key.endsWith('/index.json')){fault=null;writeAttempts++;}
+   if(mode==='pretend-success')return true;
+   data.set(key,{bytes:Buffer.from(bytes),version:String(++generation)});
+   if(mode==='lose-receipt')throw new BackupError(503,'Fixture lost a cloud write acknowledgement');
+   return true;
+  }
+ }),authenticate=createJwtBackupAuthenticator({issuer,audience,jwks:{keys:[jwk]},subjects:[{sub:'a',tenant:'a',write:true},{sub:'b',tenant:'b',write:true},{sub:'reader',tenant:'a',write:false}]});
  const encode=(x:object)=>Buffer.from(JSON.stringify(x)).toString('base64url');
  function token(sub:string){const now=Math.floor(Date.now()/1000),raw=encode({alg:'RS256',typ:'at+jwt',kid:'current'})+'.'+encode({iss:issuer,aud:audience,sub,iat:now,exp:now+600,scope:'backup:read backup:write'});return raw+'.'+sign('RSA-SHA256',Buffer.from(raw),privateKey).toString('base64url');}
  const a=token('a'),b=token('b'),reader=token('reader');
@@ -37,12 +51,23 @@ test('editor saves, verifies, restores and isolates private backup history over 
   await panel.getByRole('button',{name:'Save current backup'}).click();await expect(panel.getByRole('status')).toHaveText('Saved backup revision 2.');
   await expect(panel.getByRole('combobox',{name:'Backup revision',exact:true})).toHaveValue('2');await panel.getByLabel('Backup revision',{exact:true}).selectOption('1');await panel.getByRole('button',{name:'Inspect backup revision'}).click();
   await expect(panel.getByRole('status')).toHaveText('Verified revision 1: Treasure Run');
-  await panel.getByRole('button',{name:'Restore as new backup'}).click();await expect(panel.getByRole('status')).toHaveText('Restored as backup revision 3.');
-  expect(store.read('a','game',3).sha).toBe(store.read('a','game',1).sha);await expect(page.locator('header')).toContainText('Sky Steps');
+  fault='pretend-success';const initialWrites=writeAttempts;
+  await panel.getByRole('button',{name:'Restore as new backup'}).click();
+  await expect(panel.getByRole('alert')).toContainText('Backup write could not be verified. Refresh history before retrying.');
+  await expect(panel.getByRole('button',{name:'Save current backup'})).toHaveCount(0);
+  expect(writeAttempts).toBe(initialWrites+1);expect(await store.list('a','game')).toHaveLength(2);
+  await panel.getByRole('button',{name:'Refresh backup history'}).click();
+  await expect(panel.getByRole('status')).toHaveText('Loaded 2 backup revisions.');
+  await panel.getByLabel('Backup revision',{exact:true}).selectOption('1');await panel.getByRole('button',{name:'Inspect backup revision'}).click();
+  await expect(panel.getByRole('status')).toHaveText('Verified revision 1: Treasure Run');
+  fault='lose-receipt';await panel.getByRole('button',{name:'Restore as new backup'}).click();
+  await expect(panel.getByRole('status')).toHaveText('Restored as backup revision 3.');
+  expect(writeAttempts).toBe(initialWrites+2);
+  expect((await store.read('a','game',3)).sha).toBe((await store.read('a','game',1)).sha);await expect(page.locator('header')).toContainText('Sky Steps');
   await panel.getByRole('button',{name:'Inspect backup revision'}).click();await expect(panel.getByRole('status')).toHaveText('Verified revision 3: Treasure Run');
   await panel.getByRole('button',{name:'Open verified backup'}).click();await expect(page.locator('header')).toContainText('Treasure Run');
   // Concurrent write bypasses this browser's cached head; the UI must reject it and require refresh.
-  store.restore('a','game',1,3);await panel.getByRole('button',{name:'Save current backup'}).click();await expect(panel.getByRole('alert')).toContainText('Remote history changed');
+  await store.restore('a','game',1,3);await panel.getByRole('button',{name:'Save current backup'}).click();await expect(panel.getByRole('alert')).toContainText('Remote history changed');
   await expect(panel.getByRole('button',{name:'Save current backup'})).toHaveCount(0);
   await guest.goto(editor);const other=guest.getByRole('group',{name:'Cloud backups',exact:true});await other.getByText('Connect private backup service').click();
   await other.getByLabel('Backup access token').fill(b);await other.getByRole('button',{name:'Refresh backup history'}).click();await expect(other.getByRole('status')).toHaveText('No backup revisions yet.');
@@ -51,9 +76,9 @@ test('editor saves, verifies, restores and isolates private backup history over 
   await panel.getByRole('button',{name:'Clear backup credentials'}).click();await expect(panel.getByLabel('Backup access token')).toHaveValue('');
   const local=await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}));expect(local).not.toContain(a);expect(local).not.toContain(b);
  }finally{
-  // A timed-out or closed browser must not prevent closing either HTTP server or removing the fixture.
+  // A timed-out or closed browser must not prevent closing either HTTP server.
   try{await Promise.allSettled([guestContext.close(),hostContext.close()]);}finally{
-   try{await vite.close();}finally{api.closeAllConnections();await new Promise<void>((resolve,reject)=>api.close(error=>error?reject(error):resolve()));await rm(root,{recursive:true,force:true});}
+   try{await vite.close();}finally{api.closeAllConnections();await new Promise<void>((resolve,reject)=>api.close(error=>error?reject(error):resolve()));}
   }
  }
 });

@@ -3,7 +3,7 @@ export type BackupRevision={revision:number;sha:string};
 const ident=/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/,hash=/^[a-f0-9]{64}$/;
 const MAX_BYTES=10_000_000,MAX_VERSIONS=16;
 export function validBackupTarget(id:string,token:string){return ident.test(id)&&token.length>0&&token.length<=8000&&/^[A-Za-z0-9._~-]+$/.test(token);}
-export class BackupRequestError extends Error{constructor(public status:number){super(status===401?'Backup authentication failed':status===403?'Backup write permission denied':status===409?'Remote history changed. Refresh history before retrying.':status===404?'Backup service or revision not found':status===429?'Backup quota or service limit reached':'Backup request failed ('+status+')');}}
+export class BackupRequestError extends Error{constructor(public status:number,write=false){super(status===503?(write?'Backup write could not be verified. Refresh history before retrying.':'Backup service unavailable. Try loading history again.'):status===401?'Backup authentication failed':status===403?'Backup write permission denied':status===409?'Remote history changed. Refresh history before retrying.':status===404?'Backup service or revision not found':status===429?'Backup quota or service limit reached':'Backup request failed ('+status+')');}}
 async function bounded(response:Response,limit:number){
  const length=response.headers.get('content-length');if(length!==null&&(!/^\d+$/.test(length)||Number(length)>limit)){await response.body?.cancel();throw Error('Backup response exceeds limit');}
  if(!response.body)throw Error('Backup response is empty');
@@ -19,7 +19,7 @@ export function createBackupClient(id:string,token:string,fetcher:typeof fetch=f
  const base='/v1/projects/'+encodeURIComponent(id)+'/revisions';
  async function request(path:string,method:string,signal:AbortSignal,body?:Uint8Array,head?:number){
   const response=await fetcher(base+path,{method,signal,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{}),...(head!==undefined?{'If-Match':'"'+head+'"'}:{})},...(body?{body:new Uint8Array(body).buffer}:{})});
-  if(!response.ok){try{await response.body?.cancel();}catch{}throw new BackupRequestError(response.status);}return response;
+  if(!response.ok){try{await response.body?.cancel();}catch{}throw new BackupRequestError(response.status,method!=='GET');}return response;
  }
  async function json(response:Response){if(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json'){await response.body?.cancel();throw Error('Cloud backup requires the configured same-origin backup service.');}return JSON.parse(decode(await bounded(response,32768)));}
  return {

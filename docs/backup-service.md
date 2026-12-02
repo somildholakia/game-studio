@@ -58,3 +58,7 @@ A replication/recovery operation now refuses missing or empty source tenant hist
 ### Read-after-restore acceptance
 
 The opt-in three-bucket drill verifies that replicated manifests match, reopens the replacement store through a fresh reader, lists the expected three revisions and checks every revision’s digest and exact synthetic bytes. An acknowledged but missing restored head fails the drill. The same evidence path runs against independent in-memory adapters in CI; it is not live-cloud evidence. Existing opt-in, isolated bucket and cleanup requirements still apply.
+
+### Verified private writes and uncertainty recovery
+
+A cloud save or restore now confirms the new revision exists in the current index and can be read with its expected digest and byte length before returning HTTP 201. A later concurrent revision does not invalidate the verified earlier revision. If a cloud index write loses its acknowledgement, the service reads back the intended revision once instead of retrying that mutation. An explicit conditional-write conflict keeps the existing compare-and-swap behavior. If the expected result cannot be verified, the editor clears cached history and asks the creator to refresh before trying again. A write may already have committed. This makes the success receipt stronger but adds an index and content read; it does not establish a live-cloud durability guarantee, RPO, or RTO.
