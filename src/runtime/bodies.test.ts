@@ -125,3 +125,17 @@ it('allows off-center world hinges to swing around one fixed authored axis',()=>
  for(let i=0;i<240;i++){s=advanceBodies(specs,s,[],[],[],20,-30,1/120,noContactPlayer,[0,0,0]);const b=s.get(specs[0].id)!,r=rotate(b.angular!.orientation,[.75,0,0]);maxError=Math.max(maxError,Math.hypot(b.position[0]+r[0]-.75,b.position[1]+r[1]-4,b.position[2]+r[2]));expect(b.angular!.angularVelocity[0]).toBeCloseTo(0);expect(b.angular!.angularVelocity[1]).toBeCloseTo(0);}
  expect(maxError).toBeLessThan(.1);expect(Math.abs(s.get(specs[0].id)!.position[0])).toBeGreaterThan(.01);
 });
+
+it('drives a centered hinge toward a persisted target speed under a per-step torque cap',()=>{
+ const p=fixture();p.entities[0].body={...defaultBody,angular:{velocity:[0,0,0],damping:0,pin:[0,0,0],hingeAxis:2,motor:{speed:2,maxTorque:1}}};
+ const parsed=parseProject(JSON.stringify(p));expect(parsed.entities[0].body?.angular?.motor).toEqual({speed:2,maxTorque:1});
+ const specs=compileBodies(parsed);let s=initialBodies(specs);s=advanceBodies(specs,s,[],[],[],0,-30,1/120,noContactPlayer,[0,0,0]);
+ expect(s.get(specs[0].id)!.angular!.angularVelocity[2]).toBeCloseTo(1/(120*.375),8);
+ for(let i=0;i<240;i++)s=advanceBodies(specs,s,[],[],[],0,-30,1/120,noContactPlayer,[0,0,0]);
+ const body=s.get(specs[0].id)!;expect(body.position).toEqual([0,4,0]);expect(body.angular!.angularVelocity[2]).toBeCloseTo(2,8);expect(body.angular!.angularVelocity[0]).toBeCloseTo(0);expect(body.angular!.angularVelocity[1]).toBeCloseTo(0);
+});
+it('validates motor ranges and requires an actual hinge',()=>{
+ const angular={velocity:[0,0,0],damping:0,pin:[0,0,0],hingeAxis:2};
+ for(const motor of [{speed:21,maxTorque:1},{speed:0,maxTorque:0},{speed:0,maxTorque:1001},{speed:Infinity,maxTorque:1},null])expect(()=>readBody({...defaultBody,angular:{...angular,motor}})).toThrow('Invalid hinge motor');
+ expect(()=>readBody({...defaultBody,angular:{...angular,hingeAxis:undefined,motor:{speed:0,maxTorque:1}}})).toThrow('Invalid hinge motor');
+});
