@@ -117,3 +117,29 @@ export function driveWorldHinge(body:InertialBody,axis:Vec3,speed:number,maxTorq
  const impulse=Math.max(-maxImpulse,Math.min(maxImpulse,desired));
  if(Number.isFinite(impulse))body.angular.angularVelocity=add(body.angular.angularVelocity,scale(inverse,impulse));
 }
+
+// Relative twist of the current orientation about the authored unit world axis.
+// atan2(sin(theta),cos(theta)) is invariant under the quaternion sign change q -> -q.
+// A 180-degree swing perpendicular to the hinge has no defined twist.
+export function hingeAngle(initial:Quaternion,current:Quaternion,axis:Vec3):number|null{
+ const q=multiplyQuaternion(current,[-initial[0],-initial[1],-initial[2],initial[3]]);
+ const along=q[0]*axis[0]+q[1]*axis[1]+q[2]*axis[2],w=q[3];
+ if(!Number.isFinite(along)||!Number.isFinite(w)||w*w+along*along<1e-12)return null;
+ return Math.atan2(2*w*along,w*w-along*along);
+}
+export type HingeLimits={minDegrees:number;maxDegrees:number};
+/** A frictionless hard stop. Restrict only the velocity that would cross an endpoint
+ * this substep; motion back into the interval stays free. Correct existing drift
+ * through a bounded bias, never by teleporting past collision geometry. */
+export function limitWorldHinge(body:InertialBody,initial:Quaternion,axis:Vec3,limits:HingeLimits,dt:number){
+ if(!body.angular||!body.inverseInertia||!Number.isFinite(dt)||dt<=0)return;
+ const angle=hingeAngle(initial,body.angular.orientation,axis);if(angle===null)return;
+ const low=(limits.minDegrees*Math.PI/180-angle)/dt,high=(limits.maxDegrees*Math.PI/180-angle)/dt;
+ const omega=dot(body.angular.angularVelocity,axis);
+ const target=Math.max(Math.min(6,low),Math.min(Math.max(-6,high),omega));
+ if(target===omega)return;
+ const inverse=worldInverse(body,axis),denom=dot(axis,inverse);
+ if(!Number.isFinite(denom)||denom<1e-9)return;
+ const impulse=(target-omega)/denom;
+ if(Number.isFinite(impulse))body.angular.angularVelocity=add(body.angular.angularVelocity,scale(inverse,impulse));
+}
