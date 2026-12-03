@@ -93,3 +93,40 @@ test('large scene rows stay bounded without losing keyboard focus, search or sel
  await search.fill('Saved distant marker');
  await expect(rows).toHaveCount(1);await expect(rows.first()).toHaveText('Saved distant marker');
 });
+
+test('keyboard deletion keeps focus in the Inspector and the object can be restored',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
+ const workspace=page.getByRole('complementary',{name:'Workspace'});
+ const scene=workspace.getByRole('toolbar',{name:'Scene objects'});
+ const search=workspace.getByRole('searchbox',{name:'Find scene objects'});
+ const object=scene.getByRole('button',{name:'Gem B collectible',exact:true});
+ await search.fill('Gem B');
+ await page.keyboard.press('ArrowDown');
+ await expect(object).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(object).toHaveAttribute('aria-pressed','true');
+
+ const inspector=page.getByRole('complementary',{name:'Inspector'});
+ const filters=inspector.getByRole('toolbar',{name:'Inspector sections'});
+ const objectFilter=filters.getByRole('button',{name:'Object',exact:true});
+ await objectFilter.click();
+ const remove=inspector.getByRole('button',{name:'Delete entity',exact:true});
+ await remove.focus();
+ await page.keyboard.press('Enter');
+ await expect(object).toHaveCount(0);
+ await expect(workspace.getByText('No matching objects.',{exact:true})).toBeVisible();
+ await expect(inspector.getByRole('heading',{name:'Inspector',exact:true})).toBeFocused();
+ await page.keyboard.press('Tab');
+ await expect(objectFilter).toBeFocused();
+ await expect(inspector.getByText('Select an object to edit its properties.',{exact:true})).toBeVisible();
+
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(object).toBeVisible();
+ await search.focus();
+ await page.keyboard.press('ArrowDown');
+ await expect(object).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(inspector.getByLabel('Name',{exact:true})).toHaveValue('Gem B');
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+});

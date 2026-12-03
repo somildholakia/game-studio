@@ -174,3 +174,7 @@ Workspace and Inspector each have a single keyboard stop for their named section
 ### Shared-race camera motion
 
 Local and authenticated shared races draw the local avatar and follow camera between the latest server-confirmed positions. Ordinary updates blend for 50–150 ms based on the server tick interval. The display stops at the most recent confirmed position if a packet is delayed. Joining, respawning, backgrounding, graphics recovery and large corrections drop the old blend. Reduced-motion browser settings use the confirmed pose without blending. Scores, pickups, wins, input and movement authority are unchanged; this is visual interpolation, not client prediction, transport latency reduction or WAN/physical-device acceptance.
+
+### Keep keyboard position after deleting an object
+
+After activating **Delete entity**, focus returns to the Inspector heading rather than dropping to the page. Tab reaches the current Inspector section filter. Existing scene search and Undo remain available; Undo restores the object without implicitly selecting it. This tests browser keyboard behavior, not physical-device or screen-reader signoff.
