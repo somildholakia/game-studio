@@ -1,4 +1,5 @@
-import {defaultBody,type AngularSettings,type BodySettings,type HingeMotor} from '../runtime/bodies';
+import {defaultBody,type AngularSettings,type BodySettings,type HingeCounterTarget,type HingeMotor} from '../runtime/bodies';
+import {validCounterKey,type CounterCondition} from '../runtime/rules';
 import type {Vec3} from '../core/project';
 export function BodyPanel({value,onChange}:{value?:BodySettings;onChange:(b:BodySettings)=>void}){
  const b=value??defaultBody;const fields:[keyof Pick<BodySettings,'mass'|'restitution'|'friction'>,string,number,number,number][]=[['mass','Mass',.1,100,.1],['restitution','Bounce',0,.9,.05],['friction','Friction',0,20,.1]];
@@ -42,7 +43,27 @@ function HingeMotorSettings({value,limits,onChange}:{value?:HingeMotor;limits?:A
    {number('Motor target angle (degrees)',value.targetDegrees,-170,170,targetDegrees=>onChange({...value,targetDegrees}))}
    {limits&&(value.targetDegrees<limits.minDegrees||value.targetDegrees>limits.maxDegrees)&&
     <p className="hint" role="status">Travel limits set the effective target to {Math.max(limits.minDegrees,Math.min(limits.maxDegrees,value.targetDegrees))}°.</p>}
-   {number('Motor speed limit (rad/s)',value.maxSpeed,.1,20,maxSpeed=>onChange({...value,maxSpeed}))}</>)}
+   {number('Motor speed limit (rad/s)',value.maxSpeed,.1,20,maxSpeed=>onChange({...value,maxSpeed}))}
+   <HingeCounterSettings value={value.counterTarget} limits={limits} onChange={counterTarget=>{
+    const {counterTarget:prior,...motor}=value;
+    onChange({...motor,...(counterTarget?{counterTarget}:{})});
+   }}/></>)}
   {value&&number('Motor maximum torque',value.maxTorque,.01,1000,maxTorque=>onChange({...value,maxTorque}))}
+ </fieldset>;
+}
+
+
+function HingeCounterSettings({value,limits,onChange}:{value?:HingeCounterTarget;limits?:AngularSettings['limits'];onChange:(target?:HingeCounterTarget)=>void}){
+ const clamped=value&&limits?Math.max(limits.minDegrees,Math.min(limits.maxDegrees,value.targetDegrees)):value?.targetDegrees;
+ return <fieldset><legend>Alternate hinge target</legend>
+  <label><input type="checkbox" checked={!!value} onChange={e=>onChange(e.target.checked?{condition:{key:'keys',comparison:'gte',value:1},targetDegrees:90}:undefined)}/> Switch target using a counter</label>
+  {value&&<>
+   <p className="hint">Set the counter in Gameplay Studio. The hinge uses this alternate angle when the condition matches, otherwise it returns to the regular angle.</p>
+   <label>Hinge counter<input value={value.condition.key} maxLength={32} onChange={e=>{const key=e.target.value;if(validCounterKey(key))onChange({...value,condition:{...value.condition,key}});}}/></label>
+   <label>Hinge counter comparison<select value={value.condition.comparison} onChange={e=>onChange({...value,condition:{...value.condition,comparison:e.target.value as CounterCondition['comparison']}})}><option value="gte">At least</option><option value="lte">At most</option><option value="eq">Equals</option></select></label>
+   <label>Hinge counter threshold<input type="number" min="-1000000" max="1000000" step="1" value={value.condition.value} onChange={e=>{const threshold=e.target.valueAsNumber;if(Number.isInteger(threshold)&&Math.abs(threshold)<=1e6)onChange({...value,condition:{...value.condition,value:threshold}});}}/></label>
+   <label>Alternate target angle (degrees)<input type="number" min="-170" max="170" step="any" value={value.targetDegrees} onChange={e=>{const targetDegrees=e.target.valueAsNumber;if(Number.isFinite(targetDegrees)&&Math.abs(targetDegrees)<=170)onChange({...value,targetDegrees});}}/></label>
+   {clamped!==value.targetDegrees&&<p className="hint">Travel limits set the effective alternate target to {clamped}°.</p>}
+  </>}
  </fieldset>;
 }

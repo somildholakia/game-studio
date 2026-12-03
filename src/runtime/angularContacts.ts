@@ -130,10 +130,10 @@ export function hingeAngle(initial:Quaternion,current:Quaternion,axis:Vec3):numb
 export type HingeLimits={minDegrees:number;maxDegrees:number};
 /** An angle motor shares the velocity motor's single torque budget. The reference
  * is the authored pose; with stops the direct interior route is mandatory. */
-export function driveWorldHingeAngle(body:InertialBody,initial:Quaternion,axis:Vec3,motor:{targetDegrees:number;maxSpeed:number;maxTorque:number},limits:HingeLimits|undefined,dt:number){
+export function driveWorldHingeAngle(body:InertialBody,initial:Quaternion,axis:Vec3,motor:{maxSpeed:number;maxTorque:number},targetDegrees:number,limits:HingeLimits|undefined,dt:number){
  if(!body.angular)return;
  const angle=hingeAngle(initial,body.angular.orientation,axis);if(angle===null)return;
- const degrees=limits?Math.max(limits.minDegrees,Math.min(limits.maxDegrees,motor.targetDegrees)):motor.targetDegrees;
+ const degrees=limits?Math.max(limits.minDegrees,Math.min(limits.maxDegrees,targetDegrees)):targetDegrees;
  const delta=degrees*Math.PI/180-angle;
  const error=limits?delta:Math.atan2(Math.sin(delta),Math.cos(delta));
  // Slow proportionally near the target. Actual angular speed can exceed the

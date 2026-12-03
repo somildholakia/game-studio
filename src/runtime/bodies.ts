@@ -2,7 +2,9 @@ import type {Project,Vec3} from '../core/project';
 import {bounds,moveAxis,overlaps,combineBounds,type Bounds,type BoundsSource} from './collision';
 import {spherePenetration,sweepSphereAxis,sphereContactNormal,sweepSphereBounds} from './sphereContacts';
 import {eulerQuaternion,integrateAngular,inverseInertia,rotatedHalf,rotate,solveWorldPointPin,solveWorldHinge,driveWorldHinge,driveWorldHingeAngle,limitWorldHinge,solveAngularContact,type HingeLimits,type AngularState,type InertialBody} from './angularContacts';
-export type HingeMotor={speed:number;maxTorque:number}|{targetDegrees:number;maxSpeed:number;maxTorque:number};
+import {matchesCounter,readCounterCondition,type CounterCondition,type LogicState} from './rules';
+export type HingeCounterTarget={condition:CounterCondition;targetDegrees:number};
+export type HingeMotor={speed:number;maxTorque:number}|{targetDegrees:number;maxSpeed:number;maxTorque:number;counterTarget?:HingeCounterTarget};
 export type AngularSettings={velocity:Vec3;damping:number;pin?:Vec3;hingeAxis?:0|1|2;motor?:HingeMotor;limits?:HingeLimits};
 export type BodySettings={mass:number;restitution:number;friction:number;velocity:Vec3;angular?:AngularSettings};
 export const defaultBody:BodySettings={mass:1,restitution:.2,friction:4,velocity:[0,0,0]};
@@ -22,12 +24,16 @@ export function readBody(raw:unknown):BodySettings{
 function readHingeMotor(raw:unknown,axis:AngularSettings['hingeAxis']):HingeMotor{
  const invalid=()=>Error('Invalid hinge motor');
  if(axis===undefined||!raw||typeof raw!=='object'||Array.isArray(raw))throw invalid();
- const {maxTorque,speed,targetDegrees,maxSpeed}=raw as Record<string,unknown>;
+ const {maxTorque,speed,targetDegrees,maxSpeed,counterTarget}=raw as Record<string,unknown>;
  const inRange=(value:unknown,min:number,max:number):value is number=>typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max;
  if(!inRange(maxTorque,.01,1000))throw invalid();
- if(targetDegrees!==undefined||maxSpeed!==undefined){
+ if(targetDegrees!==undefined||maxSpeed!==undefined||counterTarget!==undefined){
   if(speed!==undefined||!inRange(targetDegrees,-170,170)||!inRange(maxSpeed,.1,20))throw invalid();
-  return {targetDegrees,maxSpeed,maxTorque};
+  if(counterTarget===undefined)return {targetDegrees,maxSpeed,maxTorque};
+  if(!counterTarget||typeof counterTarget!=='object'||Array.isArray(counterTarget))throw invalid();
+  const alternate=counterTarget as Record<string,unknown>;
+  if(!inRange(alternate.targetDegrees,-170,170))throw invalid();
+  return {targetDegrees,maxSpeed,maxTorque,counterTarget:{condition:readCounterCondition(alternate.condition),targetDegrees:alternate.targetDegrees}};
  }
  if(!inRange(speed,-20,20))throw invalid();
  return {speed,maxTorque};
@@ -98,7 +104,7 @@ function separateBodies(specs:readonly BodySpec[],states:Map<string,BodyState>,c
  }
 }
 
-export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,solids:BoundsSource,floors:readonly Bounds[],terrains:readonly Surface[],gravity:number,fallLimit:number,dt:number,player:Bounds,push:Vec3):BodyStates{
+export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,solids:BoundsSource,floors:readonly Bounds[],terrains:readonly Surface[],gravity:number,fallLimit:number,dt:number,player:Bounds,push:Vec3,logic?:LogicState):BodyStates{
  const next=new Map<string,BodyState>();for(const spec of specs){const b=previous.get(spec.id)!;next.set(spec.id,{position:[...b.position],velocity:[...b.velocity],...(b.angular?{angular:structuredClone(b.angular)}:{})});}
  // Positions may change within this sequential solver; angular geometry only
  // changes after accepted integration or respawn. Reuse one bound per body.
@@ -121,7 +127,11 @@ export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,soli
    const {motor,limits}=settings.angular;
    if(motor){
     if('speed' in motor)driveWorldHinge(body,hingeWorld,motor.speed,motor.maxTorque,dt);
-    else driveWorldHingeAngle(body,spec.angularShape.initial.orientation,hingeWorld,motor,limits,dt);
+    else{
+     const alternate=motor.counterTarget;
+     const target=alternate&&logic&&matchesCounter(logic,alternate.condition)?alternate.targetDegrees:motor.targetDegrees;
+     driveWorldHingeAngle(body,spec.angularShape.initial.orientation,hingeWorld,motor,target,limits,dt);
+    }
    }
    // Alternate coupled point and angular constraints. Existing ball pins retain their original solver.
    for(let pass=0;pass<6;pass++){solveWorldPointPin(body,settings.angular.pin,spec.angularShape.pinAnchor,dt);solveWorldHinge(body,hingeLocal,hingeWorld,dt);if(settings.angular.limits)limitWorldHinge(body,spec.angularShape.initial.orientation,hingeWorld,settings.angular.limits,dt);}

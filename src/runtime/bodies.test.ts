@@ -7,7 +7,7 @@ const floor={center:[0,0,0] as [number,number,number],half:[10,0,10] as [number,
 const player={center:[9,1,9] as [number,number,number],half:[.5,.75,.5] as [number,number,number]};
 describe('translational dynamics',()=>{it('falls and settles on a floor without mutating the initial state',()=>{const specs=compileBodies(fixture()),initial=initialBodies(specs);let s=initial;for(let i=0;i<240;i++)s=advanceBodies(specs,s,[],[floor],[],20,-30,1/120,player,[0,0,0]);expect(s.get(specs[0].id)?.position[1]).toBeCloseTo(.75);expect(initial.get(specs[0].id)?.position[1]).toBe(4);});it('blocks against static walls and rejects invalid body settings',()=>{const p=fixture();p.entities[0].position=[0,.75,0];p.entities[0].body={...defaultBody,restitution:0,friction:0,velocity:[10,0,0]};const specs=compileBodies(p);let s=initialBodies(specs);for(let i=0;i<120;i++)s=advanceBodies(specs,s,[{center:[3,1,0],half:[.75,1,.75]}],[floor],[],20,-30,1/120,player,[0,0,0]);expect(s.get(specs[0].id)?.position[0]).toBeCloseTo(1.5);expect(()=>readBody({...defaultBody,mass:0})).toThrow();});});
 
-import {begin,step} from './simulation';
+import {advance,begin,compileWorld,step} from './simulation';
 import {parseProject} from '../core/project';
 import {physicsTemplate} from '../core/templates';
 it('moves a crate under player pushing while preserving authored data',()=>{const p:Project={version:1,name:'Push',entities:[{...entity('box'),role:'player',position:[0,.75,0]},{...entity('box'),id:'crate',role:'dynamic',position:[2,.75,0],body:{...defaultBody,mass:.5,friction:1,restitution:0}}]};const before=JSON.stringify(p);let s=begin(p);for(let i=0;i<60;i++)s=step(p,s,{x:1,z:0},.05);expect(s.bodies.get('crate')!.position[0]).toBeGreaterThan(3);expect(JSON.stringify(p)).toBe(before);});
@@ -215,4 +215,41 @@ it('rejects invalid angle drives, hybrid settings and angle drives on free pins'
   expect(()=>readBody({...defaultBody,angular:{...angular,motor:{...motor,...patch}}})).toThrow('Invalid hinge motor');
  }
  expect(()=>readBody({...defaultBody,angular:{...angular,hingeAxis:undefined,motor}})).toThrow('Invalid hinge motor');
+});
+
+
+it('selects a bounded alternate hinge target from simulated counter events and returns when cleared',()=>{
+ const p=fixture(),lever=p.entities[0];
+ const counterTarget={condition:{key:'keys',comparison:'gte' as const,value:1},targetDegrees:90};
+ const motor={targetDegrees:0,maxSpeed:2,maxTorque:100,counterTarget};
+ lever.body={...defaultBody,angular:{velocity:[0,0,0],damping:0,pin:[0,0,0],hingeAxis:2,motor,limits:{minDegrees:0,maxDegrees:50}}};
+ p.entities.push({...entity('box'),role:'player',position:[8,.75,0]});
+ p.logic={autoWin:false,rules:[
+  {id:'open',event:'second',minScore:0,timing:{start:1,repeat:0},action:{kind:'counter',key:'keys',mode:'set',amount:1}},
+  {id:'close',event:'second',minScore:0,timing:{start:4,repeat:0},action:{kind:'counter',key:'keys',mode:'set',amount:0}},
+ ]};
+ const saved=parseProject(JSON.stringify(p)),authored=JSON.stringify(saved);
+ expect(saved.entities[0].body?.angular?.motor).toEqual(motor);
+ const world=compileWorld(saved),shape=world.bodies[0].angularShape!;
+ let state=begin(saved);
+ const angle=()=>hingeAngle(shape.initial.orientation,state.bodies.get(lever.id)!.angular!.orientation,shape.hingeWorld!)!*180/Math.PI;
+ const play=(frames:number)=>{for(let i=0;i<frames;i++){state=advance(world,state,{x:0,z:0},1/120);expect(angle()).toBeLessThanOrEqual(50.001);}};
+ play(100);expect(angle()).toBeCloseTo(0,4);
+ play(360);expect(state.logic.counters?.keys).toBe(1);expect(angle()).toBeCloseTo(50,2);
+ play(360);expect(state.logic.counters?.keys).toBe(0);expect(angle()).toBeCloseTo(0,2);
+ state=begin(saved);expect(state.logic.counters).toBeUndefined();expect(angle()).toBeCloseTo(0,4);
+ expect(JSON.stringify(saved)).toBe(authored);
+});
+
+it('rejects invalid conditional targets and prevents them on speed motors',()=>{
+ const base={velocity:[0,0,0],damping:0,pin:[0,0,0],hingeAxis:2};
+ const condition={key:'keys',comparison:'gte',value:1};
+ const good={targetDegrees:0,maxSpeed:2,maxTorque:50,counterTarget:{condition,targetDegrees:90}};
+ const read=(motor:unknown)=>readBody({...defaultBody,angular:{...base,motor}});
+ for(const counterTarget of [null,[],{}, {condition,targetDegrees:171}, {condition,targetDegrees:Infinity},{targetDegrees:90},{condition:{...condition,key:'constructor'},targetDegrees:90},{condition:{...condition,comparison:'gt'},targetDegrees:90}]){
+  expect(()=>read({...good,counterTarget})).toThrow(/Invalid (hinge motor|counter condition)/);
+ }
+ expect(()=>read({speed:1,maxTorque:50,counterTarget:good.counterTarget})).toThrow('Invalid hinge motor');
+ const parsed=read(good);expect(parsed.angular?.motor).toEqual(good);
+ expect(parsed.angular?.motor).not.toBe(good);
 });
