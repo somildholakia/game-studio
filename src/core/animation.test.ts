@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';import {capture,sample,readClip,retimeKeyframe} from './animation';import {entity,duplicateEntity} from './project';
+import {describe,it,expect} from 'vitest';import {capture,sample,readClip,retimeKeyframe,scaleClipDuration} from './animation';import {entity,duplicateEntity} from './project';
 describe('transform clips',()=>{it('captures and interpolates ordered poses',()=>{let e=entity('box');e.position=[0,0,0];e.animation=capture(e,0);e.position=[4,2,-2];const clip=capture(e,2);expect(sample(clip,1).position).toEqual([2,1,-1]);expect(sample(clip,3).position).toEqual([2,1,-1]);expect(sample({...clip,loop:false},9).position).toEqual([4,2,-2]);});it('rejects missing zero, duplicates and non-finite values',()=>{const e=entity('box'),clip=capture(e,0);expect(()=>readClip({...clip,keys:[{...clip.keys[0],time:1}]})).toThrow();expect(()=>readClip({...clip,keys:[clip.keys[0],clip.keys[0]]})).toThrow();});});
 
 it('offsets animation positions when duplicating an object',()=>{const e=entity('box');e.animation=capture(e,0);const copy=duplicateEntity(e);expect(copy.animation?.keys[0].position[0]).toBe(e.position[0]+1);expect(e.animation.keys[0].position[0]).toBe(e.position[0]);});
@@ -35,5 +35,22 @@ it('retimes the same authored pose across other keys without mutating the clip',
  expect(()=>retimeKeyframe(clip,1,2)).toThrow('already exists');
  expect(()=>retimeKeyframe(clip,4,5)).toThrow('existing keyframe');
  for(const time of [0,-1,61,NaN,Infinity])expect(()=>retimeKeyframe(clip,1,time)).toThrow('above 0');
+ expect(JSON.stringify(clip)).toBe(before);
+});
+
+it('scales clip time proportionally while preserving poses and ping-pong timing',()=>{
+ const e=entity('box');e.animation={...capture(e,0),loop:true,pingPong:true,interpolation:'smooth'};
+ e.position=[2,1,0];e.animation=capture(e,.75);
+ e.position=[4,1,0];const clip=capture(e,3),before=JSON.stringify(clip);
+ const extended=scaleClipDuration(clip,6);
+ expect(extended.keys.map(key=>key.time)).toEqual([0,1.5,6]);
+ expect(extended.keys.map(({time,...pose})=>pose)).toEqual(clip.keys.map(({time,...pose})=>pose));
+ expect(extended).toMatchObject({loop:true,pingPong:true,interpolation:'smooth'});
+ expect(sample(extended,9)).toEqual(sample(clip,4.5));
+ expect(scaleClipDuration(extended,1.5).keys.map(k=>k.time)).toEqual([0,.375,1.5]);
+ expect(scaleClipDuration(clip,3)).toBe(clip);
+ expect(()=>scaleClipDuration({...clip,keys:[clip.keys[0]]},3)).toThrow('Add another keyframe');
+ for(const duration of [0,-1,61,NaN,Infinity])expect(()=>scaleClipDuration(clip,duration)).toThrow('above 0');
+ expect(()=>scaleClipDuration(clip,Number.MIN_VALUE)).toThrow('distinct keyframe times');
  expect(JSON.stringify(clip)).toBe(before);
 });

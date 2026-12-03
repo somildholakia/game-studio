@@ -1,11 +1,12 @@
 import {useRef,useState} from 'react';
-import {capture,retimeKeyframe,type Clip,type Pose,type Interpolation} from '../core/animation';
+import {capture,retimeKeyframe,scaleClipDuration,type Clip,type Pose,type Interpolation} from '../core/animation';
 import type {Entity} from '../core/project';
 export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entity:Entity;onChange:(clip:Clip|undefined)=>void;onPose:(pose:Pose)=>void;preview:number|null;onPreview:(time:number|null)=>void}){
  const [time,setTime]=useState(1);const clip=entity.animation;
  const duration=clip?.keys.at(-1)?.time??0;
  const [chosen,setChosen]=useState<number|null>(null),[destination,setDestination]=useState(''),[retimeError,setRetimeError]=useState('');
- const timeInput=useRef<HTMLInputElement>(null);
+ const timeInput=useRef<HTMLInputElement>(null),durationInput=useRef<HTMLInputElement>(null);
+ const [durationDraft,setDurationDraft]=useState(''),[durationError,setDurationError]=useState('');
  const movable=clip?.keys.filter(key=>key.time>0)??[];
  const from=movable.find(key=>key.time===chosen)?.time??movable[0]?.time;
  function commitRetime(){
@@ -19,6 +20,20 @@ export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entit
    else if(preview!==null&&preview>next.keys.at(-1)!.time)onPreview(next.keys.at(-1)!.time);
    onChange(next);setChosen(to);setDestination('');setRetimeError('');
   }catch(error){setRetimeError(error instanceof Error?error.message:String(error));}
+ }
+ function commitDuration(){
+  if(!clip||duration<=0)return;
+  const nextDuration=Number(durationDraft);
+  try{
+   const next=scaleClipDuration(clip,nextDuration);
+   if(next===clip)return;
+   durationInput.current?.focus({preventScroll:true});
+   if(preview!==null)onPreview(Math.min(1,Math.max(0,preview/duration))*nextDuration);
+   const index=clip.keys.findIndex(key=>key.time===from);
+   setChosen(index<0?null:next.keys[index].time);
+   setDestination('');setRetimeError('');
+   onChange(next);setDurationDraft('');setDurationError('');
+  }catch(error){setDurationError(error instanceof Error?error.message:String(error));}
  }
  return <fieldset disabled={entity.kind==='ground'||entity.kind==='terrain'||(!!entity.role&&entity.role!=='decoration')}><legend>Animation Studio · Transform timeline</legend><p className="hint">Animate decorative objects. Capture the current transform, then move or rotate the object and capture another pose.</p>
  {!clip?<button onClick={()=>onChange(capture(entity,0))}>Create animation at 0s</button>:<>
@@ -38,6 +53,13 @@ export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entit
   <p className="hint">Move an existing pose without recapturing it. The starting pose stays at 0s.</p>
   {retimeError&&<p role="alert">{retimeError}</p>}
  </fieldset>}
+ {duration>0&&<details><summary>Scale clip duration</summary>
+  <p className="hint">Current duration: {duration}s. Changing it keeps the spacing between poses proportional.</p>
+  <label>New clip duration (seconds)<input ref={durationInput} type="number" min="0" max="60" step="any" value={durationDraft}
+   onChange={event=>{setDurationDraft(event.target.value);setDurationError('');}}/></label>
+  <button type="button" disabled={!durationDraft||Number(durationDraft)===duration} onClick={commitDuration}>Scale clip</button>
+  {durationError&&<p role="alert">{durationError}</p>}
+ </details>}
  <label>Preview · {(preview??0).toFixed(2)}s<input type="range" min="0" max={Math.max(.01,duration)} step=".01" value={Math.min(preview??0,duration)} onChange={e=>onPreview(e.target.valueAsNumber)}/></label>
  <button onClick={()=>onPreview(preview===null?0:null)}>{preview===null?'Preview pose':'Stop preview'}</button>
  <button onClick={()=>{onPreview(null);onChange(undefined);}}>Remove animation</button></>}</fieldset>;
