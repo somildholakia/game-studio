@@ -43,5 +43,19 @@ test('download and host a generated campaign, stream levels lazily, reject a cor
   await expect(page.locator('#progress-notice')).toContainText('integrity mismatch');await expect(page.locator('#hud')).toContainText('First stage');
   corrupt=false;await page.getByRole('button',{name:'Next level'}).click();await expect(page.locator('#hud')).toContainText('Game complete!');
   expect(requests.filter(x=>x.endsWith('.gstudio'))).toEqual(['levels/00.gstudio',assetA,'levels/01.gstudio','levels/01.gstudio',assetB]);
+  const saved=page.waitForEvent('download');await page.getByRole('button',{name:'Save progress',exact:true}).click();
+  const progress=await readFile((await (await saved).path())!);
+  expect(JSON.parse(progress.toString())).toMatchObject({version:2,levelId:'b',completed:true});
+  await page.reload();await expect(page.locator('#hud')).toContainText('First stage');
+  const progressFile={name:'campaign-progress.json',mimeType:'application/json',buffer:progress};
+  corrupt=true;await page.getByLabel('Load progress').setInputFiles(progressFile);
+  await expect(page.locator('#progress-notice')).toContainText('integrity mismatch');
+  await expect(page.locator('#hud')).toContainText('First stage');
+  const afterFailure=page.waitForEvent('download');await page.getByRole('button',{name:'Save progress',exact:true}).click();
+  expect(JSON.parse(await readFile((await (await afterFailure).path())!,'utf8'))).toMatchObject({completed:false});
+  corrupt=false;await page.getByLabel('Load progress').setInputFiles(progressFile);
+  await expect(page.locator('#progress-notice')).toHaveText('Loaded completed campaign. Replay: Second stage');
+  await expect(page.locator('#hud')).toContainText('Second stage');
+
  }finally{await new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});}
 });
