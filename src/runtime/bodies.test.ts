@@ -149,7 +149,7 @@ it('stops a rotated motorized hinge at both authored travel endpoints and lets i
   const step=()=>{state=advanceBodies(specs,state,[],[],[],0,-30,1/120,noContactPlayer,[0,0,0]);return hingeAngle(shape.initial.orientation,state.get(spec.id)!.angular!.orientation,shape.hingeWorld!)!*180/Math.PI;};
   let angle=0;for(let i=0;i<90;i++){angle=step();expect(angle).toBeLessThanOrEqual(65.001);}
   expect(angle).toBeCloseTo(65,3);
-  spec.settings.angular!.motor!.speed=-8;
+  spec.settings.angular!.motor={speed:-8,maxTorque:100};
   for(let i=0;i<90;i++){angle=step();expect(angle).toBeGreaterThanOrEqual(-25.001);}
   expect(angle).toBeCloseTo(-25,3);
  }
@@ -171,4 +171,48 @@ it('keeps an off-center unpowered door within a one-way stop under gravity',()=>
   const r=rotate(body.angular!.orientation,[.6,0,0]);peak=Math.max(peak,Math.hypot(...body.position.map((n,j)=>n+r[j]-shape.pinAnchor![j])));
  }
  expect(angle).toBeCloseTo(55,1);expect(peak).toBeLessThan(.05);
+});
+
+it('settles a rotated hinge at the authored relative angle under speed and torque bounds',()=>{
+ const p=fixture();const e=p.entities[0];e.rotation=[.25,-.57,.31];
+ const motor={targetDegrees:-70,maxSpeed:1,maxTorque:1};
+ e.body={...defaultBody,angular:{velocity:[0,0,0],damping:0,pin:[0,0,0],hingeAxis:2,motor}};
+ const parsed=parseProject(JSON.stringify(p));expect(parsed.entities[0].body?.angular?.motor).toEqual(motor);
+ const specs=compileBodies(parsed),spec=specs[0],shape=spec.angularShape!,axis=shape.hingeWorld!;
+ let state=initialBodies(specs);
+ const dot=(v:number[])=>v.reduce((n,x,i)=>n+x*axis[i],0);
+ const step=()=>{state=advanceBodies(specs,state,[],[],[],0,-30,1/120,noContactPlayer,[0,0,0]);return state.get(spec.id)!.angular!;};
+ const first=step();
+ expect(dot(first.angularVelocity)).toBeCloseTo(-1/(120*.375),8);
+ let pose=first;
+ for(let i=0;i<480;i++){pose=step();expect(Math.abs(dot(pose.angularVelocity))).toBeLessThanOrEqual(1+1e-8);}
+ expect(hingeAngle(shape.initial.orientation,pose.orientation,axis)!*180/Math.PI).toBeCloseTo(-70,2);
+ expect(dot(pose.angularVelocity)).toBeCloseTo(0,3);
+ expect(p.entities[0].rotation).toEqual([.25,-.57,.31]);
+});
+
+it('keeps the authored angle while respecting the one-way stops and can return to zero',()=>{
+ const p=fixture();
+ const motor={targetDegrees:90,maxSpeed:2,maxTorque:100};
+ p.entities[0].body={...defaultBody,angular:{velocity:[0,0,0],damping:0,pin:[0,0,0],hingeAxis:2,motor,limits:{minDegrees:0,maxDegrees:50}}};
+ const specs=compileBodies(p),spec=specs[0],shape=spec.angularShape!;
+ let state=initialBodies(specs);
+ const step=()=>{state=advanceBodies(specs,state,[],[],[],0,-30,1/120,noContactPlayer,[0,0,0]);return hingeAngle(shape.initial.orientation,state.get(spec.id)!.angular!.orientation,shape.hingeWorld!)!*180/Math.PI;};
+ let angle=0;
+ for(let i=0;i<360;i++){angle=step();expect(angle).toBeLessThanOrEqual(50.001);}
+ expect(angle).toBeCloseTo(50,2);
+ expect(spec.settings.angular!.motor).toEqual(motor);
+ spec.settings.angular!.motor={...motor,targetDegrees:0};
+ for(let i=0;i<360;i++){angle=step();expect(angle).toBeGreaterThanOrEqual(-.001);}
+ expect(angle).toBeCloseTo(0,2);
+});
+
+it('rejects invalid angle drives, hybrid settings and angle drives on free pins',()=>{
+ const angular={velocity:[0,0,0],damping:0,pin:[0,0,0],hingeAxis:2};
+ const motor={targetDegrees:170,maxSpeed:.1,maxTorque:1000};
+ expect(readBody({...defaultBody,angular:{...angular,motor}}).angular?.motor).toEqual(motor);
+ for(const patch of [{targetDegrees:171},{targetDegrees:-171},{targetDegrees:NaN},{targetDegrees:'90'},{targetDegrees:undefined},{maxSpeed:0},{maxSpeed:21},{maxSpeed:undefined},{maxTorque:0},{speed:1}]){
+  expect(()=>readBody({...defaultBody,angular:{...angular,motor:{...motor,...patch}}})).toThrow('Invalid hinge motor');
+ }
+ expect(()=>readBody({...defaultBody,angular:{...angular,hingeAxis:undefined,motor}})).toThrow('Invalid hinge motor');
 });
