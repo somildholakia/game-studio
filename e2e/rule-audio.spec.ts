@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url';
 import {defaultAudio} from '../src/runtime/audio';
 import type {Project} from '../src/core/project';
 
-type CapturedAudio=Window&{toneStarts:number[]};
+type CapturedAudio=Window&{toneStarts:number[];audioResume:string[]};
 const ruleAudio=777;
 const heard=(page:Page)=>page.evaluate(frequency=>(window as CapturedAudio).toneStarts.filter(tone=>tone===frequency),ruleAudio);
 
@@ -15,16 +15,35 @@ async function walkZones(page:Page,hud:Locator){
  expect(await heard(page)).toEqual([]);
  await expect(hud).toContainText('Sound room entered');
  await page.keyboard.up('d');
- await expect.poll(()=>heard(page)).toEqual([ruleAudio]);
+ await expect.poll(()=>page.evaluate(expected=>{
+  const state=window as CapturedAudio;
+  return {matching:state.toneStarts.filter(frequency=>frequency===expected),started:state.toneStarts,resume:state.audioResume};
+ },ruleAudio),{message:'the selected cue reaches a real Web Audio oscillator'}).toMatchObject({matching:[ruleAudio]});
 }
 
 test('author a source-scoped sound rule and play the same cue in editor and downloaded play',async({page},testInfo)=>{
  await page.addInitScript(()=>{
-  (window as CapturedAudio).toneStarts=[];
+  const capture=window as CapturedAudio;
+  capture.toneStarts=[];capture.audioResume=[];
+  const resume=AudioContext.prototype.resume;
+  AudioContext.prototype.resume=function(){
+   capture.audioResume.push('requested: '+this.state);
+   return resume.call(this).then(()=>{capture.audioResume.push('resolved: '+this.state);},error=>{
+    capture.audioResume.push('rejected: '+String(error));throw error;
+   });
+  };
+  // Record the acknowledged parameter write. A cross-browser getter can
+  // still reflect the preceding audio render quantum when start() is called.
+  const frequencyWrites=new WeakMap<AudioParam,number>();
+  const param=Object.getOwnPropertyDescriptor(AudioParam.prototype,'value')!;
+  Object.defineProperty(AudioParam.prototype,'value',{...param,set(this:AudioParam,value:number){
+   param.set!.call(this,value);frequencyWrites.set(this,value);
+  }});
   const start=OscillatorNode.prototype.start;
   OscillatorNode.prototype.start=function(when?:number){
+   const frequency=frequencyWrites.get(this.frequency)??this.frequency.value;
    const result=start.call(this,when);
-   (window as CapturedAudio).toneStarts.push(this.frequency.value);
+   capture.toneStarts.push(frequency);
    return result;
   };
  });
