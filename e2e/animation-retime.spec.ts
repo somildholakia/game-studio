@@ -53,3 +53,49 @@ test('retime a transform key in the editor without overwriting poses and keep it
  const p:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
  expect(p.entities[0].animation).toEqual({...original,keys:[original.keys[0],original.keys[2],{...original.keys[1],time:3.5}]});
 });
+
+test('scale a whole transform clip while preserving pose spacing and the relative preview position',async({page})=>{
+ const animated={...entity('box'),name:'Scaled prop'};
+ animated.animation={...capture(animated,0),interpolation:'smooth',pingPong:true};
+ animated.position=[4,1,0];animated.rotation=[1,0,0];animated.animation=capture(animated,.75);
+ animated.position=[6,1,0];animated.animation=capture(animated,3);
+ const original=structuredClone(animated.animation);
+ const fixture:Project={version:1,name:'Scale animation fixture',entities:[animated]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'scale-fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const object=page.getByRole('button',{name:'Scaled prop',exact:true});
+ await object.click();
+ const timeline=page.getByRole('group',{name:'Animation Studio · Transform timeline',exact:true});
+ const slider=timeline.getByRole('slider');
+ await slider.focus();await page.keyboard.press('End');
+ await expect(timeline.getByText('Preview · 3.00s',{exact:true})).toBeVisible();
+ await timeline.getByText('Scale clip duration',{exact:true}).click();
+ const duration=timeline.getByRole('spinbutton',{name:'New clip duration (seconds)',exact:true});
+ const scale=timeline.getByRole('button',{name:'Scale clip',exact:true});
+
+ await duration.fill('61');
+ await scale.focus();await page.keyboard.press('Enter');
+ await expect(timeline.getByRole('alert')).toHaveText('Choose a duration above 0 and up to 60 seconds.');
+ await expect(slider).toHaveAttribute('max','3');
+ await duration.fill('6');
+ await scale.focus();await page.keyboard.press('Enter');
+ await expect(timeline.getByRole('alert')).toHaveCount(0);
+ await expect(duration).toBeFocused();
+ await expect(slider).toHaveAttribute('max','6');
+ await expect(timeline.getByText('Preview · 6.00s',{exact:true})).toBeVisible();
+ await expect(timeline.locator('.keyframe-list').getByText('1.50s',{exact:true})).toBeVisible();
+
+ await timeline.getByRole('button',{name:'Stop preview',exact:true}).click();
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(timeline.locator('.keyframe-list').getByText('0.75s',{exact:true})).toBeVisible();
+ await expect(slider).toHaveAttribute('max','3');
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(slider).toHaveAttribute('max','6');
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();await object.click();
+ await expect(timeline.locator('.keyframe-list').getByText('1.50s',{exact:true})).toBeVisible();
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const p:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ expect(p.entities[0].animation).toEqual({...original,keys:original.keys.map(key=>({...key,time:key.time*2}))});
+});

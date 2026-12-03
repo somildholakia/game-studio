@@ -27,6 +27,19 @@ export function retimeKeyframe(clip:Clip,from:number,to:number):Clip{
  if(clip.keys.some(key=>key.time===to))throw Error('A keyframe already exists at that time.');
  return readClip({...clip,keys:clip.keys.map(key=>key===original?{...key,time:to}:key).sort((a,b)=>a.time-b.time)});
 }
+export function scaleClipDuration(clip:Clip,duration:number):Clip{
+ const previous=clip.keys.at(-1)?.time??0;
+ if(previous<=0)throw Error('Add another keyframe before scaling the clip.');
+ if(!Number.isFinite(duration)||duration<=0||duration>60)throw Error('Choose a duration above 0 and up to 60 seconds.');
+ if(duration===previous)return clip;
+ let last=-1;
+ const keys=clip.keys.map((key,index)=>{
+  const time=index===clip.keys.length-1?duration:key.time/previous*duration;
+  if(time<=last)throw Error('The new duration is too short to keep distinct keyframe times.');
+  last=time;return {...key,time};
+ });
+ return readClip({...clip,keys});
+}
 export function sample(clip:Clip,time:number):Pose{
  const keys=clip.keys;const duration=keys[keys.length-1].time;
  const safeTime=Number.isFinite(time)?time:0;
