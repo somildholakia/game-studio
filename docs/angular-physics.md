@@ -43,4 +43,9 @@ For a door or lever, enable angular dynamics, pin the body to the world, choose 
 
 For a door or lever, enable the hinge motor and choose **Target angle** in **Hinge drive**. The target is relative to the authored starting pose (0°); the drive starts on play or restart and uses the same solver in the editor and exported games. Set a target from −170° through +170°, a maximum commanded speed from 0.1 to 20 radians per second, and a maximum torque. The drive slows as it approaches the target. Travel stops take priority and clamp the effective target without replacing what was authored. The **Target speed** mode still supports existing signed-speed motors. Unchecking **Enable hinge motor** leaves only the joint constraints.
 
-The angle drive is torque-limited rather than a teleport or a guaranteed arrival: collisions, load or insufficient torque can stop it short. Contact impulses can also temporarily exceed its commanded speed limit. This checkpoint does not add gameplay-controlled setpoints, a general multi-body joint graph, or physical-device acceptance.
+The angle drive is torque-limited rather than a teleport or a guaranteed arrival: collisions, load or insufficient torque can stop it short. Contact impulses can also temporarily exceed its commanded speed limit. This checkpoint does not add a general multi-body joint graph or physical-device acceptance.
+
+
+### Switch targets during play
+
+Enable **Switch target using a counter** under **Target angle**. The regular angle is used while the condition is false; otherwise the hinge aims for the alternate angle. For example, in Gameplay Studio create a **collect** rule for the key object, choose **Change named counter**, and add 1 to `keys`. Set the hinge's regular angle to 0°, its alternate angle to 90°, and its condition to **keys, At least, 1**. A later event that resets the counter switches back. Both targets respect the same torque/speed settings and travel stops. This uses the current level's existing counters, including their reset on restart or respawn; the result is not persisted to a saved project.

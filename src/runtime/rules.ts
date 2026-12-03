@@ -8,11 +8,11 @@ export type Rule={id:string;event:EventKind;minScore:number;sourceId?:string;con
 export type Logic={autoWin:boolean;rules:Rule[];maxLives?:number};
 export type LogicState={score:number;message:string;won:boolean;lost?:boolean;counters?:Record<string,number>;firedRules?:ReadonlySet<string>};
 export const defaultLogic:Logic={autoWin:true,rules:[]};
-const validKey=(k:unknown):k is string=>typeof k==='string'&&/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/.test(k)&&!['constructor','prototype','__proto__'].includes(k);
+export const validCounterKey=(k:unknown):k is string=>typeof k==='string'&&/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/.test(k)&&!['constructor','prototype','__proto__'].includes(k);
 const integer=(n:unknown,limit:number):n is number=>typeof n==='number'&&Number.isInteger(n)&&Math.abs(n)<=limit;
 export function readCounterCondition(raw:unknown):CounterCondition{
  const c=raw as CounterCondition;
- if(!c||!validKey(c.key)||!['gte','lte','eq'].includes(c.comparison)||!integer(c.value,1e6))throw Error('Invalid counter condition');
+ if(!c||!validCounterKey(c.key)||!['gte','lte','eq'].includes(c.comparison)||!integer(c.value,1e6))throw Error('Invalid counter condition');
  return {key:c.key,comparison:c.comparison,value:c.value};
 }
 export function readLogic(raw:unknown):Logic{
@@ -31,7 +31,7 @@ export function readLogic(raw:unknown):Logic{
  case 'message':if(typeof a.text!=='string'||a.text.length>200)throw Error('Invalid message action');action={kind:'message',text:a.text};break;
  case 'win':action={kind:'win'};break;
  case 'lose':action={kind:'lose'};break;
- case 'counter':if(!validKey(a.key)||!['add','set'].includes(a.mode)||!integer(a.amount,10000))throw Error('Invalid counter action');action={kind:'counter',key:a.key,mode:a.mode,amount:a.amount};break;
+ case 'counter':if(!validCounterKey(a.key)||!['add','set'].includes(a.mode)||!integer(a.amount,10000))throw Error('Invalid counter action');action={kind:'counter',key:a.key,mode:a.mode,amount:a.amount};break;
  default:throw Error('Unknown action');}
  return {id:r.id,event:r.event,minScore:r.minScore,...(r.sourceId!==undefined?{sourceId:r.sourceId}:{}),...(condition?{condition}:{}),...(timing?{timing}:{}),...(r.once!==undefined?{once:r.once}:{}),action};});
  return {autoWin:p.autoWin,rules,...(p.maxLives!==undefined?{maxLives:p.maxLives}:{})};

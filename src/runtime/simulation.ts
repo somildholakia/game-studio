@@ -41,7 +41,7 @@ function integrate(world:World,state:GameState,input:Input,dt:number,jump:boolea
  const jumped=(jump||queued>0)&&(state.grounded||state.coyoteRemaining>0);
  const length=Math.max(1,Math.hypot(input.x,input.z));const speed=settings.moveSpeed*dt/length;
  const staticSolids=combineBounds(world.solidIndex,world.gates.filter(g=>!state.openGates.has(g.id)).map(g=>g.bounds));
- const bodies=world.bodies.length?advanceBodies(world.bodies,state.bodies,staticSolids,floors,terrains,settings.gravity,settings.fallLimit,dt,{center:p,half},[input.x*speed/dt,0,input.z*speed/dt]):state.bodies;
+ const bodies=world.bodies.length?advanceBodies(world.bodies,state.bodies,staticSolids,floors,terrains,settings.gravity,settings.fallLimit,dt,{center:p,half},[input.x*speed/dt,0,input.z*speed/dt],state.logic):state.bodies;
  const solids=world.bodies.length?combineBounds(staticSolids,world.bodies.map(spec=>bodyBounds(spec,bodies.get(spec.id)!))):staticSolids;
  const platforms=world.platforms.map(spec=>({id:spec.id,old:triggerBounds(spec,state.elapsed),next:triggerBounds(spec,elapsed)}));
  const rider=state.grounded&&!jumped?platforms.find(b=>b.id===state.platformId&&overlaps(p,half,b.old,[0,2])&&Math.abs(p[1]-half[1]-b.old.center[1]-b.old.half[1])<.001):undefined;
