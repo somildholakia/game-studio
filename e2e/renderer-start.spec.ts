@@ -51,6 +51,10 @@ test('permanent allocation failure stops automatic retries; manual recovery keep
  await expect(page.getByRole('button',{name:'▶ Play',exact:true})).toBeDisabled();
  await expect(page.getByRole('button',{name:'Export playable HTML'})).toBeEnabled();
  await page.evaluate(()=>{document.documentElement.dataset.permitRenderer='yes';});
- await retry.click();await page.getByRole('button',{name:'▶ Play',exact:true}).click();
+ await retry.focus();await page.keyboard.press('Enter');
+ const play=page.getByRole('button',{name:'▶ Play',exact:true});
+ await expect(play).toBeEnabled({timeout:20000});
+ await expect(play).toBeFocused();
+ await page.keyboard.press('Enter');
  await expect(page.locator('.game-hud')).toContainText('Collectibles 0 / 2');
 });
