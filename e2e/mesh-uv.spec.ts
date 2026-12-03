@@ -1,0 +1,95 @@
+import {expect,test,type Locator,type Page} from '@playwright/test';
+import {copyFile,readFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {cubeMesh} from '../src/core/mesh';
+
+async function capture(page:Page){
+ return (await page.locator('canvas').screenshot()).toString('base64');
+}
+async function texturePixels(page:Page,after:string,before=after){
+ return page.evaluate(async pair=>{
+  const decode=async (base64:string)=>{
+   const img=new Image();img.src='data:image/png;base64,'+base64;await img.decode();
+   const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+   const ctx=c.getContext('2d')!;ctx.drawImage(img,0,0);return ctx.getImageData(0,0,c.width,c.height).data;
+  };
+  const [a,b]=await Promise.all(pair.map(decode));
+  const stripe=(data:Uint8ClampedArray,i:number)=>data[i]>data[i+1]+32&&data[i]>data[i+2]+28;
+  let beforeCount=0,afterCount=0,changed=0;
+  for(let i=0;i<b.length;i+=4){
+   const x=stripe(a,i),y=stripe(b,i);
+   if(x)beforeCount++;
+   if(y)afterCount++;
+   if(x!==y)changed++;
+  }
+  return {afterCount,changed:a.length===b.length&&beforeCount>100&&afterCount>100?changed:0};
+ },[before,after]);
+}
+async function renderedSample(page:Page){
+ let sample='';
+ await expect.poll(async()=>{sample=await capture(page);return (await texturePixels(page,sample)).afterCount;},{timeout:15000}).toBeGreaterThan(100);
+ return sample;
+}
+async function changedPixels(page:Page,before:string){
+ return (await texturePixels(page,await capture(page),before)).changed;
+}
+async function download(page:Page,button:Locator){
+ const pending=page.waitForEvent('download');await button.click();
+ return (await (await pending).path())!;
+}
+async function glbUv(page:Page){
+ const bytes=await readFile(await download(page,page.getByRole('button',{name:'Export mesh GLB (solid material)',exact:true})));
+ const length=bytes.readUInt32LE(12),doc=JSON.parse(bytes.subarray(20,20+length).toString('utf8'));
+ const accessor=doc.accessors[doc.meshes[0].primitives[0].attributes.TEXCOORD_0];
+ expect(accessor.count).toBe(36);
+ const at=28+length+doc.bufferViews[accessor.bufferView].byteOffset+(accessor.byteOffset??0);
+ return Array.from({length:6},(_,i)=>bytes.readFloatLE(at+i*4));
+}
+
+test('adjust texture placement in the real editor and preserve render and model data in exports',async({page},testInfo)=>{
+ const errors:string[]=[];page.on('pageerror',err=>errors.push(err.message));
+ const fixture={version:1,name:'UV workshop',entities:[
+  {id:'ground',name:'Ground',kind:'ground',position:[0,0,0],rotation:[0,0,0],scale:[1,1,1],color:'#525a66'},
+  {id:'player',name:'Player',kind:'box',role:'player',position:[0,.75,0],rotation:[0,0,0],scale:[1,1,1],color:'#5689bf'},
+  {id:'mesh',name:'UV sample',kind:'mesh',position:[0,2,3],rotation:[0,0,0],scale:[2,2,2],color:'#ffffff',mesh:cubeMesh(),uvProjection:'xy',
+   material:{metallic:0,roughness:1,emissive:'#000000',texture:{pattern:'stripes',color:'#d2183a',repeatU:1,repeatV:1}}},
+ ]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'uv.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const sample=page.getByRole('button',{name:'UV sample',exact:true});
+ await sample.click();await page.getByRole('button',{name:'select',exact:true}).click();
+ await page.getByRole('button',{name:'Frame selection',exact:true}).click();
+ const panel=page.getByRole('group',{name:'Mesh texture placement',exact:true});
+ const rotation=panel.getByLabel('UV rotation'),scale=panel.getByLabel('U scale'),offset=panel.getByLabel('U offset'),apply=panel.getByRole('button',{name:'Apply UV placement',exact:true});
+ const html=page.getByRole('button',{name:'Export playable HTML',exact:true});
+ const beforePath=testInfo.outputPath('unadjusted.html'),afterPath=testInfo.outputPath('adjusted.html');
+ expect(await glbUv(page)).toEqual([0,1,1,1,1,0]);
+ await copyFile(await download(page,html),beforePath);
+ const before=await renderedSample(page);
+ await scale.fill('17');await apply.click();
+ expect(await scale.evaluate((input:HTMLInputElement)=>input.validity.rangeOverflow)).toBe(true);
+ expect(await glbUv(page)).toEqual([0,1,1,1,1,0]);
+ await scale.fill('1.5');await offset.fill('.125');await rotation.selectOption('90');
+ await apply.focus();await page.keyboard.press('Enter');
+ await expect(apply).toBeFocused();
+ expect(await glbUv(page)).toEqual([1.125,1.25,1.125,-.25,.125,-.25]);
+ await expect.poll(()=>changedPixels(page,before),{timeout:15000}).toBeGreaterThan(150);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(scale).toHaveValue('1');await expect(rotation).toHaveValue('0');
+ expect(await glbUv(page)).toEqual([0,1,1,1,1,0]);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(offset).toHaveValue('0.125');
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();await sample.click();await expect(rotation).toHaveValue('90');
+ await copyFile(await download(page,html),afterPath);
+ await panel.getByRole('button',{name:'Reset UV placement',exact:true}).click();
+ expect(await glbUv(page)).toEqual([0,1,1,1,1,0]);
+ const offline=await page.context().newPage();
+ await page.context().setOffline(true);
+ await offline.goto(pathToFileURL(beforePath).href);
+ await expect(offline.locator('#hud')).toContainText('Collectibles 0 / 0');
+ const offlineBefore=await renderedSample(offline);
+ await offline.goto(pathToFileURL(afterPath).href);
+ await expect(offline.locator('#hud')).toContainText('Collectibles 0 / 0');
+ await expect.poll(()=>changedPixels(offline,offlineBefore),{timeout:15000}).toBeGreaterThan(100);
+ expect(errors).toEqual([]);
+});
