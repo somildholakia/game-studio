@@ -1,4 +1,4 @@
-import {it,expect} from 'vitest';
+import {it,expect,vi} from 'vitest';
 import {entity} from '../core/project';
 import {readMatchResponse,readCourseCatalog,matchmakingRequest,MatchmakingRequestError} from './matchmakingClient';
 const course='course',ticket='a'.repeat(48),id='b'.repeat(16);
@@ -42,4 +42,29 @@ it('distinguishes retryable transport errors from rejected identity and invalid 
  await expect(request(async()=>{throw new TypeError('NetworkError');})).rejects.toMatchObject({retryable:true});
  await expect(request(async(_url,init)=>new Promise((_resolve,reject)=>init?.signal?.addEventListener('abort',()=>reject(init.signal?.reason),{once:true})),15)).rejects.toMatchObject({message:'Matchmaking request timed out',retryable:true});
  await expect(request(async()=>new Response('not JSON',{headers:{'Content-Type':'application/json'}}))).rejects.not.toBeInstanceOf(MatchmakingRequestError);
+});
+
+
+it('retains HTTP status when the deadline aborts failed-response body cleanup',async()=>{
+ vi.useFakeTimers();
+ try{
+  for(const [status,message,retryable,authRejected] of [
+   [503,'Matchmaking request failed (503)',true,false],
+   [401,'Matchmaking authentication failed',false,true],
+  ] as const){
+   const cancel=vi.fn((signal:AbortSignal)=>new Promise<void>((_resolve,reject)=>{
+    if(signal.aborted)reject(signal.reason);
+    else signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+   }));
+   const request=matchmakingRequest('example-token',{action:'poll',ticket},new AbortController().signal,async(_url,options)=>
+    new Response(new ReadableStream({cancel:()=>cancel(options!.signal!)}),{status}),20);
+   // Attach a handler before the simulated deadline fires.
+   const result=request.catch(error=>error);
+   await vi.advanceTimersByTimeAsync(0);
+   expect(cancel).toHaveBeenCalledOnce();
+   await vi.advanceTimersByTimeAsync(20);
+   expect(await result).toBeInstanceOf(MatchmakingRequestError);
+   expect(await result).toMatchObject({message,retryable,authRejected});
+  }
+ }finally{vi.useRealTimers();}
 });

@@ -37,7 +37,12 @@ export async function matchmakingRequest(token:string,body:object,signal:AbortSi
   let response:Response;
   try{response=await fetcher('/v1/matchmaking',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',keepalive:'action' in body&&body.action==='leave',body:JSON.stringify(body),signal:controller.signal});}
   catch(error){throw classifyTransportFailure(error,signal,controller.signal);}
-  if(!response.ok){await response.body?.cancel();throw new MatchmakingRequestError(response.status===401||response.status===403?'Matchmaking authentication failed':response.status===429?'Matchmaking request limit reached':response.status===404||response.status===410?'Course or match ticket not found':'Matchmaking request failed ('+response.status+')',[502,503,504].includes(response.status),response.status===401||response.status===403);}
+  if(!response.ok){
+   // The headers already determine whether this response is retryable or a
+   // rejected identity. A deadline can abort the unread body during cleanup.
+   try{await response.body?.cancel();}catch{/* Keep the authoritative HTTP outcome. */}
+   throw new MatchmakingRequestError(response.status===401||response.status===403?'Matchmaking authentication failed':response.status===429?'Matchmaking request limit reached':response.status===404||response.status===410?'Course or match ticket not found':'Matchmaking request failed ('+response.status+')',[502,503,504].includes(response.status),response.status===401||response.status===403);
+  }
   if(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json'||!response.body){await response.body?.cancel();throw Error('Matchmaking requires a configured same-origin private service');}
   const reader=response.body.getReader();const parts:Uint8Array[]=[];let size=0;
   try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>2_000_000){await reader.cancel();throw Error('Matchmaking response exceeds limit');}parts.push(value);}}catch(error){throw classifyTransportFailure(error,signal,controller.signal);}finally{reader.releaseLock();}
