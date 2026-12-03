@@ -298,3 +298,18 @@ it('takes a discrete local jump once without adding a held input',()=>{
  expect(state.grounded).toBe(true);
  expect(state.jumps).toBe(1);
 });
+
+it('emits sound rule effects on start and a scheduled tick but does not store them in game state',()=>{
+ const project=world();
+ project.logic={autoWin:false,rules:[
+  {id:'entry',event:'start',minScore:0,action:{kind:'sound',cue:'checkpoint'}},
+  {id:'timer',event:'second',minScore:0,timing:{start:1,repeat:0},action:{kind:'sound',cue:'jump'}},
+ ]};
+ const sounds=new Set<import('./audio').Cue>(),compiled=compileWorld(project),initial=begin(project,sounds);
+ expect([...sounds]).toEqual(['checkpoint']);
+ sounds.clear();
+ let state=initial;for(let i=0;i<120;i++)state=advance(compiled,state,{x:0,z:0},1/60,false,sounds);
+ expect([...sounds]).toEqual(['jump']);
+ expect(state.logic).not.toHaveProperty('sounds');
+ const effectsDisabled=begin(project);expect(effectsDisabled).toEqual(initial);
+});

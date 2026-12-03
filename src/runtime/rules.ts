@@ -1,8 +1,10 @@
+import {cues,type Cue} from './audio';
+
 export const events=['start','collect','goal','respawn','checkpoint','jump','second','zone-enter','zone-exit'] as const;
 export type EventKind=typeof events[number];
 export const eventSourceRole=(event:EventKind):'collectible'|'checkpoint'|'goal'|'trigger'|undefined=>event==='collect'?'collectible':event==='checkpoint'?'checkpoint':event==='goal'?'goal':event==='zone-enter'||event==='zone-exit'?'trigger':undefined;
 export type CounterCondition={key:string;comparison:'gte'|'lte'|'eq';value:number};
-export type Action={kind:'score';amount:number}|{kind:'message';text:string}|{kind:'win'}|{kind:'lose'}|{kind:'counter';key:string;mode:'add'|'set';amount:number};
+export type Action={kind:'score';amount:number}|{kind:'message';text:string}|{kind:'win'}|{kind:'lose'}|{kind:'sound';cue:Cue}|{kind:'counter';key:string;mode:'add'|'set';amount:number};
 export type RuleTiming={start:number;repeat:number};
 export type Rule={id:string;event:EventKind;minScore:number;sourceId?:string;condition?:CounterCondition;timing?:RuleTiming;once?:boolean;action:Action};
 export type Logic={autoWin:boolean;rules:Rule[];maxLives?:number;preserveCheckpointProgress?:boolean};
@@ -32,6 +34,7 @@ export function readLogic(raw:unknown):Logic{
  case 'message':if(typeof a.text!=='string'||a.text.length>200)throw Error('Invalid message action');action={kind:'message',text:a.text};break;
  case 'win':action={kind:'win'};break;
  case 'lose':action={kind:'lose'};break;
+ case 'sound':if(!cues.includes(a.cue))throw Error('Invalid rule sound cue');action={kind:'sound',cue:a.cue};break;
  case 'counter':if(!validCounterKey(a.key)||!['add','set'].includes(a.mode)||!integer(a.amount,10000))throw Error('Invalid counter action');action={kind:'counter',key:a.key,mode:a.mode,amount:a.amount};break;
  default:throw Error('Unknown action');}
  return {id:r.id,event:r.event,minScore:r.minScore,...(r.sourceId!==undefined?{sourceId:r.sourceId}:{}),...(condition?{condition}:{}),...(timing?{timing}:{}),...(r.once!==undefined?{once:r.once}:{}),action};});
@@ -41,7 +44,7 @@ const counter=(state:LogicState,key:string)=>state.counters&&Object.hasOwn(state
 export function matchesCounter(state:LogicState,c:CounterCondition):boolean{
  const n=counter(state,c.key);return c.comparison==='gte'?n>=c.value:c.comparison==='lte'?n<=c.value:n===c.value;
 }
-export function trigger(logic:Logic,state:LogicState,event:EventKind,sourceId?:string,second?:number):LogicState{
+export function trigger(logic:Logic,state:LogicState,event:EventKind,sourceId?:string,second?:number,sounds?:Set<Cue>):LogicState{
  let next={...state};
  for(const rule of logic.rules){if(rule.event!==event||(rule.sourceId!==undefined&&rule.sourceId!==sourceId)||next.score<rule.minScore||(rule.once&&next.firedRules?.has(rule.id)))continue;
  const t=rule.timing;if(t&&(second===undefined||!Number.isSafeInteger(second)||second<t.start||(t.repeat===0?second!==t.start:(second-t.start)%t.repeat!==0)))continue;
@@ -51,6 +54,7 @@ export function trigger(logic:Logic,state:LogicState,event:EventKind,sourceId?:s
  else if(a.kind==='message')next.message=a.text;
  else if(a.kind==='win'){if(!next.lost)next.won=true;}
  else if(a.kind==='lose'){if(!next.won)next.lost=true;}
+ else if(a.kind==='sound')sounds?.add(a.cue);
  else if(a.kind==='counter'){const n=a.mode==='set'?a.amount:counter(next,a.key)+a.amount;next.counters={...next.counters,[a.key]:Math.max(-1e6,Math.min(1e6,n))};}
  }return next;
 }

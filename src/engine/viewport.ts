@@ -15,7 +15,7 @@ import {ShaderMaterial,Color3 as GraphColor} from '@babylonjs/core';
 import {createPrimitive} from './geometry';
 import {loadModel} from './modelLoader';
 import {createAssetQueue} from '../core/assetQueue';
-import {createAudio,defaultAudio} from '../runtime/audio';
+import {createAudio,defaultAudio,type AudioSettings,type Cue} from '../runtime/audio';
 import {pollGamepad,type Control} from '../runtime/controls';
 import {triggerBounds} from '../runtime/patrol';
 import {sample} from '../core/animation';
@@ -59,7 +59,8 @@ export function mountViewport(canvas:HTMLCanvasElement,onSelect:(id:string)=>voi
  function setPeers(peers:Peer[]){if(!run||contextLost||disposed){if(!peers.length)clearGhosts();return;}const ids=new Set(peers.map(p=>p.id));for(const [id,mesh] of ghosts)if(!ids.has(id)){mesh.dispose(false,true);ghosts.delete(id);ghostTargets.delete(id);}for(const peer of peers){let mesh=ghosts.get(peer.id);if(!mesh){mesh=MeshBuilder.CreateSphere('room-peer-'+peer.id,{diameter:.7,segments:12},scene);mesh.isPickable=false;const material=new StandardMaterial('room-peer-material-'+peer.id,scene);material.emissiveColor=new Color3(.2,.8,1);material.alpha=.6;mesh.material=material;ghosts.set(peer.id,mesh);mesh.position.set(...peer.position);}ghostTargets.set(peer.id,peer.position);}}
  const meshes=new Map<string,Entry>(),assetQueue=createAssetQueue(2);let disposed=false,contextLost=false,skipDelta=false,pendingSync=false,previewTime:number|null=null;
  function destroy(entry:Entry){entry.container?.removeAllFromScene();entry.container?.dispose();entry.mesh.dispose(false,true);}
- const keys=new Set<string>();const touch=new Set<Control>();const audio=createAudio();
+ const keys=new Set<string>();const touch=new Set<Control>();const audio=createAudio();const frameSounds=new Set<Cue>();
+ const playAutomatic=(sound:AudioSettings,cue:Cue)=>{frameSounds.delete(cue);audio.play(sound,cue);};
  const unlock=()=>{if(contextLost)return;void audio.unlock().catch(()=>{});};
  let paused=false,pendingJump=false;let race:{snapshot:RaceSnapshot;id:string}|null=null;
  const racePresentation=createRacePresentation(),reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -118,13 +119,14 @@ export function mountViewport(canvas:HTMLCanvasElement,onSelect:(id:string)=>voi
  const delta=skipDelta?0:engine.getDeltaTime()/1000;skipDelta=false;
  const profile=canProfile()&&delta>0;let simulationMs=0;
  if(run&&!paused){
- const input=getInput();
+ const input=getInput();frameSounds.clear();
  const dt=delta;const before=run.state;const simStart=profile?performance.now():0;if(race){const {snapshot,id}=race,me=snapshot.racers.find(r=>r.id===id)!;run.state={...before,position:[...me.position],collected:new Set(snapshot.collectedIds),elapsed:me.elapsed,respawns:me.respawns,won:me.won,logic:{score:me.score,message:snapshot.phase==='finished'?(me.won?'Race won':'Race finished'):snapshot.phase==='lobby'?'Waiting for host':'',won:me.won,lost:snapshot.phase==='finished'&&!me.won}};}else{
   const virtualJump=pendingJump&&dt>0&&Number.isFinite(dt)&&!document.hidden;
   if(virtualJump)pendingJump=false;
-  run.state=advance(run.world,run.state,input,dt,virtualJump);
+  run.state=advance(run.world,run.state,input,dt,virtualJump,frameSounds);
  }if(profile)simulationMs=performance.now()-simStart;const sound=run.project.audio??defaultAudio;
- if(run.state.respawns>before.respawns)audio.play(sound,'respawn');else if(run.state.collected.size>before.collected.size)audio.play(sound,'collect');if(run.state.jumps>before.jumps)audio.play(sound,'jump');if(!before.won&&run.state.won)audio.play(sound,'win');if(!before.logic.lost&&run.state.logic.lost)audio.play(sound,'lose');if(before.checkpointId!==run.state.checkpointId)audio.play(sound,'checkpoint');applyAnimation(run.project,run.state.elapsed);
+ if(run.state.respawns>before.respawns)playAutomatic(sound,'respawn');else if(run.state.collected.size>before.collected.size)playAutomatic(sound,'collect');if(run.state.jumps>before.jumps)playAutomatic(sound,'jump');if(!before.won&&run.state.won)playAutomatic(sound,'win');if(!before.logic.lost&&run.state.logic.lost)playAutomatic(sound,'lose');if(before.checkpointId!==run.state.checkpointId)playAutomatic(sound,'checkpoint');
+ for(const cue of frameSounds)audio.play(sound,cue);applyAnimation(run.project,run.state.elapsed);
  const presented=race?racePresentation.at(performance.now()):run.state.position;
  const player=meshes.get(run.player)?.mesh;
  if(player){
@@ -149,8 +151,11 @@ export function mountViewport(canvas:HTMLCanvasElement,onSelect:(id:string)=>voi
  const observer=new ResizeObserver(()=>{if(!contextLost){sustained.reset();skipDelta=true;engine.resize();}});observer.observe(canvas);
  return {sync,getInput,requestVirtualJump,setRaceSnapshot,frameSelection,resetEditorView,captureDeviceProfile,getPosition():Vec3|null{return run?[...run.state.position]:null;},setPeers,setVertexMode(enabled:boolean,index:number){vertexMode=enabled;vertexIndex=index;refreshGizmo();},setPaused(value:boolean){if(race||contextLost||!run||run.state.won||run.state.logic.lost)return false;paused=value;sustained.reset();skipDelta=true;clear();if(paused)audio.stop();else canvas.focus({preventScroll:true});return true;},setControl(c:Control,active:boolean){if(!run||paused||contextLost)return;if(active){touch.add(c);if(run.project.audio?.enabled)unlock();}else touch.delete(c);},unlockAudio:unlock,preview(project:Project,time:number|null){if(run)return;previewTime=time;previewing=time!==null;sync(project);if(!contextLost&&time!==null)applyAnimation(project,time);refreshGizmo();},setTool(id:string,next:Tool,snapping:boolean){selected=id;tool=next;snap=snapping;refreshGizmo();},start(project:Project,notify:(s:PlayStatus)=>void){
  if(contextLost)throw Error('Graphics context is recovering. Try again after restoration.');
- profiler.reset();sustained.reset();skipDelta=true;const state=begin(project);const player=project.entities.find(e=>e.role==='player')!;
- clearGhosts();race=null;racePresentation.reset();paused=false;previewing=false;previewTime=null;sync(project);clear();camera.maxZ=editorFar;audio.stop();if(project.audio?.enabled){void audio.unlock().then(()=>{if(run?.project===project&&!paused&&!contextLost)audio.play(project.audio!,'start');}).catch(()=>{});}camera.detachControl();camera.alpha=-Math.PI/2;camera.beta=(project.presentation??defaultPresentation).camera==='overhead' ? .08 : .65;camera.radius=(project.presentation??defaultPresentation).distance;run={project,state,world:compileWorld(project),player:player.id,notify,last:'',total:project.entities.filter(e=>e.role==='collectible').length};for(const e of project.entities)if(e.role==='trigger')meshes.get(e.id)?.mesh.setEnabled(false);canvas.focus({preventScroll:true});refreshGizmo();
+ profiler.reset();sustained.reset();skipDelta=true;const startSounds=new Set<Cue>(['start']);const state=begin(project,startSounds);const player=project.entities.find(e=>e.role==='player')!;
+ clearGhosts();race=null;racePresentation.reset();paused=false;previewing=false;previewTime=null;sync(project);clear();camera.maxZ=editorFar;audio.stop();camera.detachControl();camera.alpha=-Math.PI/2;camera.beta=(project.presentation??defaultPresentation).camera==='overhead' ? .08 : .65;camera.radius=(project.presentation??defaultPresentation).distance;const nextRun={project,state,world:compileWorld(project),player:player.id,notify,last:'',total:project.entities.filter(e=>e.role==='collectible').length};run=nextRun;
+ const sound=project.audio;if(sound?.enabled)void audio.unlock().then(()=>{
+  if(run===nextRun&&!paused&&!contextLost)for(const cue of startSounds)audio.play(sound,cue);
+ }).catch(()=>{});for(const e of project.entities)if(e.role==='trigger')meshes.get(e.id)?.mesh.setEnabled(false);canvas.focus({preventScroll:true});refreshGizmo();
  },stop(project:Project){profiler.reset();sustained.reset();clearGhosts();race=null;racePresentation.reset();run=null;paused=false;previewing=false;previewTime=null;clear();audio.stop();sync(project);resetOrbitPose();camera.attachControl(canvas,true);},
  dispose(){disposed=true;assetQueue.close();clearGhosts();engine.onContextLostObservable.remove(lostObserver);engine.onContextRestoredObservable.remove(restoreObserver);run=null;audio.dispose();canvas.removeEventListener('pointerdown',unlock);gizmos?.dispose();marker?.dispose(false,true);shadows.dispose();for(const entry of meshes.values())destroy(entry);meshes.clear();observer.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear);clear();document.removeEventListener('visibilitychange',visibility);canvas.removeEventListener('blur',clearKeys);engine.stopRenderLoop(render);scene.dispose();engine.dispose();}};
 }
