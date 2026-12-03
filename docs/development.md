@@ -163,7 +163,7 @@ When automatic graphics retries are exhausted, tab to **Retry renderer** and pre
 
 ### Graphics startup in exported games
 
-Standalone playable HTML and hosted games retry temporary WebGL startup failures on fresh canvases with the same limited backoff as the editor. If startup still fails, the player explains the problem and offers **Retry graphics** without reloading the game or downloading the current level again. Gameplay is not started until a real viewport exists. Leaving the page cancels pending startup work. This is startup recovery, not a guarantee that hardware without WebGL can run 3D games.
+Standalone playable HTML and hosted games retry temporary WebGL startup failures on fresh canvases with the same limited backoff as the editor. In both the editor and player, reduced retries disable antialiasing and request a low-power adapter rather than repeating the usual high-performance adapter preference. The browser may ignore the hint; this does not restore a driver or override unavailable WebGL. If startup still fails, the player explains the problem and offers **Retry graphics** without reloading the game or downloading the current level again. Gameplay is not started until a real viewport exists. Leaving the page cancels pending startup work. This is startup recovery, not a guarantee that hardware without WebGL can run 3D games.
 
 ### Keyboard navigation for large scenes
 

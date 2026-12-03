@@ -23,7 +23,8 @@ test('uses a lower-allocation viewport after repeated startup failures and plays
    if(/webgl/i.test(kind)&&this.getAttribute('aria-label')==='3D game viewport'){
     seen.add(this);
     const options=args[0] as WebGLContextAttributes|undefined;
-    if(seen.size<=3||options?.antialias!==false)return null;
+    if(seen.size===1)document.documentElement.dataset.initialViewportPower=options?.powerPreference??'not-set';
+    if(seen.size<=3||options?.antialias!==false||options.powerPreference!=='low-power')return null;
     document.documentElement.dataset.reducedViewport='yes';
    }
    return Reflect.apply(original,this,[kind,...args]);
@@ -31,6 +32,7 @@ test('uses a lower-allocation viewport after repeated startup failures and plays
  });
  await page.goto('/');
  await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ await expect(page.locator('html')).toHaveAttribute('data-initial-viewport-power','high-performance');
  await expect(page.locator('html')).toHaveAttribute('data-reduced-viewport','yes',{timeout:20000});
  await page.getByRole('button',{name:'▶ Play',exact:true}).click();
  await expect(page.locator('.game-hud')).toContainText('Collectibles 0 / 2');
