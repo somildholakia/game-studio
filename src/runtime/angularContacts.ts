@@ -128,6 +128,19 @@ export function hingeAngle(initial:Quaternion,current:Quaternion,axis:Vec3):numb
  return Math.atan2(2*w*along,w*w-along*along);
 }
 export type HingeLimits={minDegrees:number;maxDegrees:number};
+/** An angle motor shares the velocity motor's single torque budget. The reference
+ * is the authored pose; with stops the direct interior route is mandatory. */
+export function driveWorldHingeAngle(body:InertialBody,initial:Quaternion,axis:Vec3,motor:{targetDegrees:number;maxSpeed:number;maxTorque:number},limits:HingeLimits|undefined,dt:number){
+ if(!body.angular)return;
+ const angle=hingeAngle(initial,body.angular.orientation,axis);if(angle===null)return;
+ const degrees=limits?Math.max(limits.minDegrees,Math.min(limits.maxDegrees,motor.targetDegrees)):motor.targetDegrees;
+ const delta=degrees*Math.PI/180-angle;
+ const error=limits?delta:Math.atan2(Math.sin(delta),Math.cos(delta));
+ // Slow proportionally near the target. Actual angular speed can exceed the
+ // commanded limit after contacts or when the available torque cannot brake.
+ const speed=Math.max(-motor.maxSpeed,Math.min(motor.maxSpeed,error*4));
+ driveWorldHinge(body,axis,speed,motor.maxTorque,dt);
+}
 /** A frictionless hard stop. Restrict only the velocity that would cross an endpoint
  * this substep; motion back into the interval stays free. Correct existing drift
  * through a bounded bias, never by teleporting past collision geometry. */

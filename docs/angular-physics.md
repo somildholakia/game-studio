@@ -38,3 +38,9 @@ A world hinge can opt into a velocity motor with signed target speed (±20 radia
 ## Bounded travel on a world hinge
 
 For a door or lever, enable angular dynamics, pin the body to the world, choose a hinge axis and enable **Limit hinge travel**. Author minimum and maximum angles in degrees relative to the starting pose. The allowed window includes zero and is limited to ±170° to avoid the one-turn ambiguity. Use 0°/90° for a one-way door. Either direction can have a motor; it cannot intentionally drive through a stop and can reverse out. Disabling limits leaves the original free-spinning hinge unchanged. Switching to a free pin clears hinge-only settings. These are velocity-level stops using the existing sequential contact solver; this is not a general two-body joint, servo or real-device performance claim.
+
+## Drive a hinge to an angle
+
+For a door or lever, enable the hinge motor and choose **Target angle** in **Hinge drive**. The target is relative to the authored starting pose (0°); the drive starts on play or restart and uses the same solver in the editor and exported games. Set a target from −170° through +170°, a maximum commanded speed from 0.1 to 20 radians per second, and a maximum torque. The drive slows as it approaches the target. Travel stops take priority and clamp the effective target without replacing what was authored. The **Target speed** mode still supports existing signed-speed motors. Unchecking **Enable hinge motor** leaves only the joint constraints.
+
+The angle drive is torque-limited rather than a teleport or a guaranteed arrival: collisions, load or insufficient torque can stop it short. Contact impulses can also temporarily exceed its commanded speed limit. This checkpoint does not add gameplay-controlled setpoints, a general multi-body joint graph, or physical-device acceptance.
