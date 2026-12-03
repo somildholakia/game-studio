@@ -1,9 +1,9 @@
 import {useEffect,useState} from 'react';
 import {listProjects,saveProjectCopy,openProjectCopy,deleteProjectCopy,type SavedProject} from '../core/persistence';
 import {initialProject,type Project} from '../core/project';
-export function ProjectPanel({project,onOpen,disabled}:{project:Project;onOpen:(p:Project)=>void;disabled:boolean}){
+export function ProjectPanel({project,onOpen,disabled,refreshRevision=0}:{project:Project;onOpen:(p:Project)=>void;disabled:boolean;refreshRevision?:number}){
  const [entries,setEntries]=useState<SavedProject[]>([]);const [name,setName]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);
- useEffect(()=>{let live=true;void listProjects().then(rows=>{if(live)setEntries(rows);}).catch(()=>{if(live)setError('Project library unavailable.');});return()=>{live=false;};},[]);
+ useEffect(()=>{let live=true;void listProjects().then(rows=>{if(live)setEntries(rows);}).catch(()=>{if(live)setError('Project library unavailable.');});return()=>{live=false;};},[refreshRevision]);
  async function operation(fn:()=>Promise<void>){setBusy(true);setError('');try{await fn();setEntries(await listProjects());}catch(e){setError(String(e));}finally{setBusy(false);}}
  return <fieldset disabled={disabled||busy}><legend>Project library</legend><p className="hint">Save named copies independently from the active autosaved workspace.</p>
  <label>Project name<input value={name} placeholder={project.name} maxLength={200} onChange={e=>setName(e.target.value)}/></label>

@@ -62,9 +62,16 @@ export function persist(project:Project):Promise<void>{
 }
 /** One session per editor tab. A stale session cannot overwrite a newer saved revision. */
 export function createWorkspaceSession(){
- let revision:string|null|undefined;let initial:Project|null= null;let queue:Promise<void>=Promise.resolve();
+ let revision:string|null|undefined;let initial:Project|null= null;let queue:Promise<unknown>=Promise.resolve();
  return {
   async restore():Promise<Project|null>{const loaded=await loadWorkspace();revision=loaded.revision;initial=loaded.project;return loaded.project;},
+  recover(project:Project):Promise<{project:Project;copy:SavedProject}>{
+   const result=queue.catch(()=>{}).then(()=>preserveRecoveryCopy(project)).then(recovered=>{
+    revision=recovered.revision;initial=recovered.project;
+    return {project:recovered.project,copy:recovered.copy};
+   });
+   queue=result;return result;
+  },
   persist(project:Project,overwrite=false):Promise<void>{
    const result=queue.catch(()=>{}).then(async()=>{
     if(revision===undefined&&!overwrite)throw Error('Workspace has not been restored');
@@ -81,6 +88,33 @@ export type SavedProject={id:string;name:string;updatedAt:number};
 const PREFIX='library:';
 function libraryKey(id:string){if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Invalid library ID');return PREFIX+id;}
 type Entry=SavedProject&{project:Project};
+/** Commit the losing tab's independent snapshot before returning the canonical project and revision.
+ * Neither the active project nor its revision is written by this operation. */
+async function preserveRecoveryCopy(local:Project):Promise<{project:Project;revision:string|null;copy:SavedProject}>{
+ const snapshot=parseProject(JSON.stringify(local));
+ const updatedAt=Date.now(),suffix=' (recovery '+new Date(updatedAt).toISOString().slice(0,19).replace('T',' ')+'Z)';
+ const copy={id:crypto.randomUUID(),name:(snapshot.name.trim()||'Untitled project').slice(0,200-suffix.length)+suffix,updatedAt};
+ const db=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);
+  const active=store.get(KEY),stamp=store.get(REVISION);
+  let recovered:{project:Project;revision:string|null;copy:SavedProject}|undefined;
+  let validationError:unknown;
+  tx.oncomplete=()=>{if(recovered)resolve(recovered);else reject(Error('No saved workspace to recover.'));};
+  tx.onerror=()=>reject(tx.error??Error('Workspace recovery failed.'));
+  tx.onabort=()=>reject(validationError??tx.error??Error('Workspace recovery aborted.'));
+  stamp.onsuccess=()=>{
+   try{
+    if(active.result===undefined)throw Error('No saved workspace to recover.');
+    const project=parseProject(JSON.stringify(active.result));
+    const entry:Entry={...copy,project:snapshot};
+    store.add(entry,libraryKey(copy.id));
+    recovered={project,revision:typeof stamp.result==='string'?stamp.result:null,copy};
+   }catch(error){validationError=error;tx.abort();}
+  };
+ });}finally{db.close();}
+}
+
 async function transaction<T>(mode:IDBTransactionMode,operation:(store:IDBObjectStore)=>IDBRequest<T>):Promise<T>{
  const db=await open();try{return await new Promise<T>((resolve,reject)=>{
  const tx=db.transaction(STORE,mode);const req=operation(tx.objectStore(STORE));
