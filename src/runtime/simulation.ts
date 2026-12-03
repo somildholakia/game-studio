@@ -92,12 +92,12 @@ function integrate(world:World,state:GameState,input:Input,dt:number,jump:boolea
  const won=!logic.lost&&(logic.won||(world.logic.autoWin&&insideGoal&&world.pickups.every(e=>collected.has(e.id))));
  return {...state,position:p,velocityY:vy,grounded:landed,platformId,coyoteRemaining:jumped?0:landed?(settings.coyoteTime??0):Math.max(0,state.coyoteRemaining-dt),bufferRemaining:jumped?0:Math.max(0,queued-dt),jumps:state.jumps+Number(jumped),collected,won,logic,insideGoal,insideGoalIds,insideZoneIds,openGates:updateGates(world,logic,state.openGates,{center:p,half},bodies),checkpointId,...(checkpointProgress?{checkpointProgress}:{}),respawnPosition,bodies,elapsed};
 }
-export function advance(world:World,state:GameState,input:Input,dt:number):GameState{
+export function advance(world:World,state:GameState,input:Input,dt:number,virtualJump=false):GameState{
  if(state.won||state.logic.lost)return state;
  const time=Math.min(.1,Math.max(0,Number.isFinite(dt)?dt:0));if(!time)return state;
  const count=Math.ceil(time*120);const sub=time/count;let s=state;
  const safe={x:Number.isFinite(input.x)?Math.max(-1,Math.min(1,input.x)):0,z:Number.isFinite(input.z)?Math.max(-1,Math.min(1,input.z)):0};
- const jump=!!input.jump&&!state.jumpHeld;
+ const jump=virtualJump||!!input.jump&&!state.jumpHeld;
  for(let i=0;i<count&&!s.won&&!s.logic.lost;i++)s=integrate(world,s,safe,sub,jump&&i===0);
  return {...s,jumpHeld:!!input.jump};
 }

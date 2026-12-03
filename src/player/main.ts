@@ -37,7 +37,7 @@ async function main(){
  const retryGraphics=document.querySelector<HTMLButtonElement>('#retry-renderer')!;let refreshControls=()=>{};
  const viewport=await startPlayerRenderer(canvas,hud,retryGraphics,life.signal,(target,antialias)=>mountViewport(target,()=>{},message=>{const error=document.createElement('p');error.setAttribute('role','alert');error.textContent=message;hud.after(error);},undefined,undefined,undefined,lost=>{graphicsNotice.hidden=!lost;restart.disabled=lost||loading;load.disabled=lost||loading;refreshControls();},antialias));
  if(life.signal.aborted){viewport.dispose();return;}
- const gameControls=controls?bindTouchControls(controls,(c,a)=>viewport.setControl(c,a)):undefined;
+ const gameControls=controls?bindTouchControls(controls,(c,a)=>viewport.setControl(c,a),viewport.requestVirtualJump):undefined;
  dispose=()=>{gameControls?.dispose();viewport.dispose();};
  const settings=current.presentation??defaultPresentation;hud.style.color=settings.hudColor;
  const timer=document.querySelector<HTMLElement>('#timer')!;timer.hidden=!settings.showTimer;timer.style.color=settings.hudColor;
