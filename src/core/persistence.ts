@@ -134,6 +134,15 @@ export async function saveProjectCopy(project:Project,name:string,id:string=cryp
  const entry:Entry={id,name:title,updatedAt:Date.now(),project:validated};
  await transaction('readwrite',store=>store.put(entry,libraryKey(id)));return {id,name:title,updatedAt:entry.updatedAt};
 }
+/** Archive an independent verified snapshot under a library label without
+ * rewriting its project title or overwriting an existing library record. */
+export async function archiveProjectCopy(project:Project,label:string):Promise<SavedProject>{
+ const name=label.trim();if(!name||name.length>200)throw Error('Enter a project name up to 200 characters.');
+ const copy:SavedProject={id:crypto.randomUUID(),name,updatedAt:Date.now()};
+ const entry:Entry={...copy,project:parseProject(JSON.stringify(project))};
+ await transaction('readwrite',store=>store.add(entry,libraryKey(copy.id)));
+ return copy;
+}
 export async function openProjectCopy(id:string):Promise<Project>{
  const entry=await transaction('readonly',store=>store.get(libraryKey(id))) as Entry|undefined;
  if(!entry)throw Error('Saved project not found');return parseProject(JSON.stringify(entry.project));

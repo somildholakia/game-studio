@@ -1,6 +1,6 @@
 import {beforeEach,afterEach,describe,it,expect,vi} from 'vitest';
 import {IDBFactory,IDBKeyRange} from 'fake-indexeddb';
-import {restore,persist,createWorkspaceSession,WorkspaceConflictError,listProjects,openProjectCopy,saveProjectCopy} from './persistence';
+import {restore,persist,createWorkspaceSession,WorkspaceConflictError,listProjects,openProjectCopy,saveProjectCopy,archiveProjectCopy} from './persistence';
 import {initialProject,parseProject} from './project';
 beforeEach(()=>{vi.stubGlobal('indexedDB',new IDBFactory());vi.stubGlobal('IDBKeyRange',IDBKeyRange);vi.stubGlobal('localStorage',{getItem:vi.fn(()=>null)});});
 afterEach(()=>vi.unstubAllGlobals());
@@ -72,5 +72,31 @@ describe('local workspace conflict recovery',()=>{
   const tab=createWorkspaceSession();await tab.restore();
   await expect(tab.recover(initialProject())).rejects.toThrow('No saved workspace');
   expect(await listProjects()).toEqual([]);
+ });
+});
+
+
+describe('verified local library archives',()=>{
+ it('keeps the label separate from the full authored snapshot and never changes the active revision',async()=>{
+  const current=createWorkspaceSession(),other=createWorkspaceSession(),base=initialProject();
+  await current.restore();await current.persist({...base,name:'Workspace in progress'});
+  const authored={...base,name:'Archived original',entities:base.entities.map(e=>({...e,color:'#116644'}))};
+  const originalActive=(await other.restore())!;
+  const first=await archiveProjectCopy(authored,'Historical label'),second=await archiveProjectCopy(authored,'Historical label');
+  expect(first.id).not.toBe(second.id);
+  expect((await listProjects()).map(r=>r.name)).toEqual(['Historical label','Historical label']);
+  expect(await openProjectCopy(first.id)).toEqual(parseProject(JSON.stringify(authored)));
+  expect(await restore()).toEqual(originalActive);
+  // The tab checked out before the archive can still save with its original revision.
+  await other.persist({...originalActive,name:'Workspace continues independently'});
+  expect((await restore())?.name).toBe('Workspace continues independently');
+ });
+ it('does not overwrite an existing library record on an ID collision',async()=>{
+  const original=initialProject();const existing=await saveProjectCopy(original,'Existing library entry');
+  const uuid=vi.spyOn(crypto,'randomUUID').mockReturnValue(existing.id as ReturnType<typeof crypto.randomUUID>);
+  try{await expect(archiveProjectCopy({...original,name:'Cloud project'},'Backup copy')).rejects.toThrow();}
+  finally{uuid.mockRestore();}
+  expect(await listProjects()).toEqual([existing]);
+  expect((await openProjectCopy(existing.id)).name).toBe('Existing library entry');
  });
 });
