@@ -62,11 +62,19 @@ export function removeScene(p:Project,id:string):Project{
  const remaining=scenes.filter(s=>s.id!==id),target=remaining.find(s=>s.id===(p.sceneId??MAIN_SCENE))??remaining[0];
  return {...sceneProject(p,target),levels:remaining.filter(s=>s.id!==target.id),sceneOrder:remaining.map(s=>s.id)};
 }
-function prepareCampaign(p:Project,scenes:SceneData[],index:number):Project[]{
- for(const s of scenes.slice(index)){
-  if(!s.entities.some(e=>e.role==='player'))throw Error('Add a player to '+s.name);
-  if(scenes.length>1&&!((s.logic?.autoWin??true)&&s.entities.some(e=>e.role==='goal'))&&!s.logic?.rules.some(r=>r.action.kind==='win'))throw Error('Add a goal or win rule to '+s.name);
+type CampaignProblem={levelId:string;message:string};
+function* campaignProblems(scenes:SceneData[],start=0):Generator<CampaignProblem,void>{
+ for(const s of scenes.slice(start)){
+  if(!s.entities.some(e=>e.role==='player'))yield {levelId:s.id,message:'Add a player to '+s.name};
+  if(scenes.length>1&&!((s.logic?.autoWin??true)&&s.entities.some(e=>e.role==='goal'))&&!s.logic?.rules.some(r=>r.action.kind==='win'))yield {levelId:s.id,message:'Add a goal or win rule to '+s.name};
  }
+}
+export function campaignReadiness(p:Project):CampaignProblem[]{
+ return Array.from(campaignProblems(orderedScenes(p)));
+}
+function prepareCampaign(p:Project,scenes:SceneData[],index:number):Project[]{
+ const problem=campaignProblems(scenes,index).next().value;
+ if(problem)throw Error(problem.message);
  return scenes.map(s=>sceneProject(p,s));
 }
 export function campaign(p:Project):Project[]{
