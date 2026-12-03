@@ -157,7 +157,7 @@ Standalone playable HTML and hosted games retry temporary WebGL startup failures
 
 ### Keyboard navigation for large scenes
 
-Tab from **Find scene objects** into one scene-object stop, rather than through every row. Up/Down moves focus without changing selection; Home/End jumps to the first or last visible object and Enter or Space selects the focused row. Escape returns to search, and Tab leaves the list. The count updates as filtering changes. Coming back to the scene list starts at the selected visible object, or the first result. Keyboard behavior is verified with the real editor, including the shared 126-object benchmark fixture; this is not screen-reader or physical-device certification.
+The scene object list has one row in the Tab order rather than one stop per object. From **Find scene objects**, press Down to enter the list directly. Up/Down moves focus without selecting; Home/End jumps to the first or last matching result and Enter or Space selects. Escape returns to search. The list mounts at most 128 matching rows at a time even in larger scenes. Use the page buttons, or Page Up/Page Down inside the list, to move through results; arrow navigation continues across a page boundary. Search always covers the whole active level, not just the mounted page. These controls bound editor DOM work, not scene-render cost. Real-device and screen-reader certification remain separate.
 
 ### Frame objects without dragging the camera
 
