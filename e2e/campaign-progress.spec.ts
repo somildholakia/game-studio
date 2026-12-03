@@ -68,3 +68,41 @@ test('offline campaign restores completed history without starting the final rep
  await expect(hud).not.toContainText('Game complete!');
  expect(await save(page)).toEqual(won);
 });
+
+test('editor playtests a later campaign level and its transition without changing full campaign entry',async({page})=>{
+ const project=structuredClone(fixture);
+ project.name='Later-level campaign preview';
+ project.logic=undefined; // The opening level is not yet ready.
+ project.sceneOrder=['landing','middle','final'];
+ project.levels!.unshift({
+  id:'middle',name:'Middle gate',
+  entities:[entity('Middle ground','ground','decoration',[0,0,0]),entity('Middle player','box','player',[0,.6,0])],
+  logic:{autoWin:false,rules:[{id:'middle-win',event:'start',minScore:0,action:{kind:'win'}}]},
+ });
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'later-level-preview.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
+ await expect(page.locator('header')).toContainText(project.name);
+ const later=page.getByRole('button',{name:'Play campaign from current level',exact:true});
+ const full=page.getByRole('button',{name:'Play campaign',exact:true});
+ const manager=page.getByRole('group',{name:'Level Manager',exact:true});
+ await expect(later).toHaveCount(0);
+ await manager.getByRole('button',{name:'Edit level 2',exact:true}).click();
+ await expect(later).toBeEnabled();
+ await later.focus();await page.keyboard.press('Enter');
+ const hud=page.locator('.game-hud');
+ await expect(hud).toContainText('Middle gate · 2/3');
+ const next=hud.getByRole('button',{name:'Next level',exact:true});
+ await next.focus();await page.keyboard.press('Enter');
+ await expect(hud).toContainText('Final hill · 3/3');
+ await expect(page.getByLabel('3D game viewport',{exact:true})).toBeFocused();
+ const stop=page.getByRole('button',{name:'■ Stop',exact:true});
+ await stop.focus();await page.keyboard.press('Enter');
+ await expect(later).toBeFocused();
+ await expect(manager.getByText('2. Middle gate (editing)',{exact:true})).toBeVisible();
+ await full.click();
+ await expect(page.getByRole('alert')).toContainText('Add a goal or win rule to Landing');
+ await expect(hud).toHaveCount(0);
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await expect(manager.getByText('2. Middle gate (editing)',{exact:true})).toBeVisible();
+});
