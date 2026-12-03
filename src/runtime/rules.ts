@@ -5,7 +5,7 @@ export type CounterCondition={key:string;comparison:'gte'|'lte'|'eq';value:numbe
 export type Action={kind:'score';amount:number}|{kind:'message';text:string}|{kind:'win'}|{kind:'lose'}|{kind:'counter';key:string;mode:'add'|'set';amount:number};
 export type RuleTiming={start:number;repeat:number};
 export type Rule={id:string;event:EventKind;minScore:number;sourceId?:string;condition?:CounterCondition;timing?:RuleTiming;once?:boolean;action:Action};
-export type Logic={autoWin:boolean;rules:Rule[];maxLives?:number};
+export type Logic={autoWin:boolean;rules:Rule[];maxLives?:number;preserveCheckpointProgress?:boolean};
 export type LogicState={score:number;message:string;won:boolean;lost?:boolean;counters?:Record<string,number>;firedRules?:ReadonlySet<string>};
 export const defaultLogic:Logic={autoWin:true,rules:[]};
 export const validCounterKey=(k:unknown):k is string=>typeof k==='string'&&/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/.test(k)&&!['constructor','prototype','__proto__'].includes(k);
@@ -19,6 +19,7 @@ export function readLogic(raw:unknown):Logic{
  if(raw===undefined)return {autoWin:true,rules:[]};
  const p=raw as Logic;if(!p||typeof p.autoWin!=='boolean'||!Array.isArray(p.rules)||p.rules.length>128)throw Error('Invalid gameplay rules');
  if(p.maxLives!==undefined&&(!integer(p.maxLives,99)||p.maxLives<1))throw Error('Invalid life limit');
+ if(p.preserveCheckpointProgress!==undefined&&typeof p.preserveCheckpointProgress!=='boolean')throw Error('Invalid checkpoint progress setting');
  const ids=new Set<string>();const rules=p.rules.map(r=>{
  if(!r||typeof r.id!=='string'||!r.id||r.id.length>200||ids.has(r.id)||!events.includes(r.event)||!integer(r.minScore,1e6)||!r.action)throw Error('Invalid gameplay rule');
  if(r.sourceId!==undefined&&(!eventSourceRole(r.event)||typeof r.sourceId!=='string'||!r.sourceId||r.sourceId.length>200))throw Error('Invalid rule event source');
@@ -34,7 +35,7 @@ export function readLogic(raw:unknown):Logic{
  case 'counter':if(!validCounterKey(a.key)||!['add','set'].includes(a.mode)||!integer(a.amount,10000))throw Error('Invalid counter action');action={kind:'counter',key:a.key,mode:a.mode,amount:a.amount};break;
  default:throw Error('Unknown action');}
  return {id:r.id,event:r.event,minScore:r.minScore,...(r.sourceId!==undefined?{sourceId:r.sourceId}:{}),...(condition?{condition}:{}),...(timing?{timing}:{}),...(r.once!==undefined?{once:r.once}:{}),action};});
- return {autoWin:p.autoWin,rules,...(p.maxLives!==undefined?{maxLives:p.maxLives}:{})};
+ return {autoWin:p.autoWin,rules,...(p.maxLives!==undefined?{maxLives:p.maxLives}:{}),...(p.preserveCheckpointProgress===true?{preserveCheckpointProgress:true}:{})};
 }
 const counter=(state:LogicState,key:string)=>state.counters&&Object.hasOwn(state.counters,key)?state.counters[key]:0;
 export function matchesCounter(state:LogicState,c:CounterCondition):boolean{
