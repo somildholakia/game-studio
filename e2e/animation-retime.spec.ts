@@ -83,17 +83,17 @@ test('scale a whole transform clip while preserving pose spacing and the relativ
  await expect(duration).toBeFocused();
  await expect(slider).toHaveAttribute('max','6');
  await expect(timeline.getByText('Preview · 6.00s',{exact:true})).toBeVisible();
- await expect(timeline.getByText('1.50s',{exact:true})).toBeVisible();
+ await expect(timeline.locator('.keyframe-list').getByText('1.50s',{exact:true})).toBeVisible();
 
  await timeline.getByRole('button',{name:'Stop preview',exact:true}).click();
  await page.getByRole('button',{name:'Undo',exact:true}).click();
- await expect(timeline.getByText('0.75s',{exact:true})).toBeVisible();
+ await expect(timeline.locator('.keyframe-list').getByText('0.75s',{exact:true})).toBeVisible();
  await expect(slider).toHaveAttribute('max','3');
  await page.getByRole('button',{name:'Redo',exact:true}).click();
  await expect(slider).toHaveAttribute('max','6');
  await expect(page.locator('footer')).toContainText('Saved on this device');
  await page.reload();await object.click();
- await expect(timeline.getByText('1.50s',{exact:true})).toBeVisible();
+ await expect(timeline.locator('.keyframe-list').getByText('1.50s',{exact:true})).toBeVisible();
  const download=page.waitForEvent('download');
  await page.getByRole('button',{name:'Export project',exact:true}).click();
  const p:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
