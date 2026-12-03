@@ -151,6 +151,10 @@ The Graphics and performance panel now records an uninterrupted active local pla
 
 For the real device gate, load the documented active gameplay fixture, use the target render settings, play continuously for at least 300 seconds, export before pausing or stopping, and record the exact commit, hardware model, OS/browser/GPU/driver, memory, thermal state and operator observations alongside the report. Follow the unchanged budgets and physical-device requirements in performance-budgets.md. Repeat on actual desktop and low/mid-tier mobile hardware and complete separate touch, accessibility and context-loss acceptance. The automated browser regression only verifies a short software-rendered report and pause reset; no new rubric credit.
 
+### Recover editor graphics with the keyboard
+
+When automatic graphics retries are exhausted, tab to **Retry renderer** and press Enter or Space. Focus stays on the named game viewport while the editor replaces the canvas. Once graphics recover, focus moves to **Play**; if they still cannot start, focus returns to **Retry renderer**. Either handoff happens only if focus stayed on the viewport, so you can keep editing elsewhere during recovery. Existing authoring data and export controls remain available. This covers keyboard recovery from a controlled startup fault, not physical GPU acceptance.
+
 ### Graphics startup in exported games
 
 Standalone playable HTML and hosted games retry temporary WebGL startup failures on fresh canvases with the same limited backoff as the editor. If startup still fails, the player explains the problem and offers **Retry graphics** without reloading the game or downloading the current level again. Gameplay is not started until a real viewport exists. Leaving the page cancels pending startup work. This is startup recovery, not a guarantee that hardware without WebGL can run 3D games.
