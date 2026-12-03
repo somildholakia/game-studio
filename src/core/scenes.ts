@@ -44,8 +44,18 @@ export function duplicateScene(p:Project,id:string,name?:string):Project{
  return {...sceneProject(p,copy),levels:scenes,sceneOrder:order};
 }
 export function renameScene(p:Project,name:string):Project{const title=name.trim();if(!title||title.length>200)throw Error('Enter a level name');return {...p,sceneId:p.sceneId??MAIN_SCENE,sceneName:title};}
+function placeScene(p:Project,order:string[],from:number,to:number):Project{
+ if(from<0||!Number.isInteger(to)||to<0||to>=order.length||from===to)return p;
+ const [id]=order.splice(from,1);order.splice(to,0,id);
+ return {...p,sceneOrder:order};
+}
 export function moveScene(p:Project,id:string,direction:-1|1):Project{
- const order=orderedScenes(p).map(s=>s.id),i=order.indexOf(id),j=i+direction;if(i<0||j<0||j>=order.length)return p;[order[i],order[j]]=[order[j],order[i]];return {...p,sceneOrder:order};
+ const order=orderedScenes(p).map(s=>s.id),from=order.indexOf(id);
+ return placeScene(p,order,from,from+direction);
+}
+export function moveSceneTo(p:Project,id:string,index:number):Project{
+ const order=orderedScenes(p).map(s=>s.id);
+ return placeScene(p,order,order.indexOf(id),index);
 }
 export function removeScene(p:Project,id:string):Project{
  const scenes=orderedScenes(p);if(scenes.length<=1)throw Error('Keep at least one level');if(!scenes.some(s=>s.id===id))throw Error('Unknown level');
