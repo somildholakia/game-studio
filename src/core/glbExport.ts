@@ -8,7 +8,7 @@ function linear(hex:string){return [1,3,5].map(i=>{const c=parseInt(hex.slice(i,
 /** Local-space custom geometry, flat or smooth normals, UVs and solid PBR factors. No external resources. */
 export function meshToGlb(e:Entity):Uint8Array<ArrayBuffer>{
  if(e.kind!=='mesh'||!e.mesh)throw Error('Choose a custom mesh');
- const mesh=readMesh(e.mesh),uv=projectUV(mesh,e.uvProjection),shading=cornerNormals(mesh,e.smoothNormals,e.creaseDegrees);
+ const mesh=readMesh(e.mesh),uv=projectUV(mesh,e.uvProjection,e.uvTransform),shading=cornerNormals(mesh,e.smoothNormals,e.creaseDegrees);
  const positions:number[]=[],normals:number[]=[],texcoords:number[]=[];
  for(let i=0;i<mesh.triangles.length;i++){
  const face=mesh.triangles[i];const [a,b,c]=face.map(j=>{const v=mesh.vertices[j];return [v[0],v[1],-v[2]] as Vec3;});
