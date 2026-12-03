@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';import {initialProject,entity,parseProject} from './project';import {addScene,switchScene,orderedScenes,moveScene,moveSceneTo,removeScene,campaign,duplicateScene} from './scenes';
+import {describe,it,expect} from 'vitest';import {initialProject,entity,parseProject} from './project';import {addScene,switchScene,orderedScenes,moveScene,moveSceneTo,removeScene,campaign,campaignStartingAt,duplicateScene} from './scenes';
 describe('multi-level projects',()=>{
  it('preserves independent edits, shared assets and ordering on switching',()=>{const p=initialProject();const next=addScene(p,'Second');expect(next.entities.some(e=>e.role==='player')).toBe(true);const first=switchScene(next,'main');expect(first.entities).toEqual(p.entities);const parsed=parseProject(JSON.stringify(first));expect(orderedScenes(parsed).map(s=>s.name)).toEqual(['Level 1','Second']);const second=orderedScenes(parsed)[1];expect(orderedScenes(moveScene(parsed,second.id,-1))[0].id).toBe(second.id);expect(removeScene(parsed,second.id).levels).toEqual([]);});
  it('validates campaign player and goal for every level',()=>{const p=initialProject();expect(()=>campaign(p)).toThrow();p.entities.push({...entity('box'),role:'player'},{...entity('box'),role:'goal'});let next=addScene(p,'Next');expect(()=>campaign(next)).toThrow();next={...next,entities:[...next.entities,{...entity('box'),role:'goal'}]};expect(campaign(next).map(s=>s.sceneName)).toEqual(['Level 1','Next']);});
@@ -43,4 +43,21 @@ it('moves a level across a full campaign once, preserving the other levels and a
  expect(moveSceneTo(first,active,31).sceneOrder).toEqual(before);
  for(const index of [-1,32,1.5,NaN,0])expect(moveSceneTo(first,active,index)).toBe(first);
  expect(moveSceneTo(first,'unknown',1)).toBe(first);
+});
+
+it('previews a later campaign level without weakening full or forward-level validation',()=>{
+ let p=addScene(initialProject(),'Playable middle');
+ const middle=p.sceneId!;
+ p={...p,entities:[...p.entities,{...entity('box'),role:'goal'}]};
+ p=addScene(p,'Unfinished final');
+ expect(()=>campaign(p)).toThrow('Add a player to Level 1');
+ expect(()=>campaignStartingAt(p,middle)).toThrow('Add a goal or win rule to Unfinished final');
+ p={...p,entities:[...p.entities,{...entity('box'),role:'goal'}]};
+ const before=JSON.stringify(p),preview=campaignStartingAt(p,middle);
+ expect(preview.index).toBe(1);
+ expect(preview.levels.map(s=>s.sceneName)).toEqual(['Level 1','Playable middle','Unfinished final']);
+ expect(preview.levels[preview.index].sceneId).toBe(middle);
+ expect(()=>campaignStartingAt(p,'unknown')).toThrow('Unknown level');
+ expect(()=>campaign(p)).toThrow('Add a player to Level 1');
+ expect(JSON.stringify(p)).toBe(before);
 });

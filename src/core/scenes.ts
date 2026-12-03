@@ -62,7 +62,19 @@ export function removeScene(p:Project,id:string):Project{
  const remaining=scenes.filter(s=>s.id!==id),target=remaining.find(s=>s.id===(p.sceneId??MAIN_SCENE))??remaining[0];
  return {...sceneProject(p,target),levels:remaining.filter(s=>s.id!==target.id),sceneOrder:remaining.map(s=>s.id)};
 }
-export function campaign(p:Project):Project[]{
- const scenes=orderedScenes(p);for(const s of scenes){if(!s.entities.some(e=>e.role==='player'))throw Error('Add a player to '+s.name);if(scenes.length>1&&!((s.logic?.autoWin??true)&&s.entities.some(e=>e.role==='goal'))&&!s.logic?.rules.some(r=>r.action.kind==='win'))throw Error('Add a goal or win rule to '+s.name);}
+function prepareCampaign(p:Project,scenes:SceneData[],index:number):Project[]{
+ for(const s of scenes.slice(index)){
+  if(!s.entities.some(e=>e.role==='player'))throw Error('Add a player to '+s.name);
+  if(scenes.length>1&&!((s.logic?.autoWin??true)&&s.entities.some(e=>e.role==='goal'))&&!s.logic?.rules.some(r=>r.action.kind==='win'))throw Error('Add a goal or win rule to '+s.name);
+ }
  return scenes.map(s=>sceneProject(p,s));
+}
+export function campaign(p:Project):Project[]{
+ return prepareCampaign(p,orderedScenes(p),0);
+}
+/** Editor preview keeps real campaign indices while validating only reachable levels. */
+export function campaignStartingAt(p:Project,id:string):{levels:Project[];index:number}{
+ const scenes=orderedScenes(p),index=scenes.findIndex(s=>s.id===id);
+ if(index<0)throw Error('Unknown level');
+ return {levels:prepareCampaign(p,scenes,index),index};
 }
