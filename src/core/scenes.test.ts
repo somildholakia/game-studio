@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';import {initialProject,entity,parseProject} from './project';import {addScene,switchScene,orderedScenes,moveScene,removeScene,campaign,duplicateScene} from './scenes';
+import {describe,it,expect} from 'vitest';import {initialProject,entity,parseProject} from './project';import {addScene,switchScene,orderedScenes,moveScene,moveSceneTo,removeScene,campaign,duplicateScene} from './scenes';
 describe('multi-level projects',()=>{
  it('preserves independent edits, shared assets and ordering on switching',()=>{const p=initialProject();const next=addScene(p,'Second');expect(next.entities.some(e=>e.role==='player')).toBe(true);const first=switchScene(next,'main');expect(first.entities).toEqual(p.entities);const parsed=parseProject(JSON.stringify(first));expect(orderedScenes(parsed).map(s=>s.name)).toEqual(['Level 1','Second']);const second=orderedScenes(parsed)[1];expect(orderedScenes(moveScene(parsed,second.id,-1))[0].id).toBe(second.id);expect(removeScene(parsed,second.id).levels).toEqual([]);});
  it('validates campaign player and goal for every level',()=>{const p=initialProject();expect(()=>campaign(p)).toThrow();p.entities.push({...entity('box'),role:'player'},{...entity('box'),role:'goal'});let next=addScene(p,'Next');expect(()=>campaign(next)).toThrow();next={...next,entities:[...next.entities,{...entity('box'),role:'goal'}]};expect(campaign(next).map(s=>s.sceneName)).toEqual(['Level 1','Next']);});
@@ -28,4 +28,19 @@ it('preserves trigger zones and remaps their event targets on level duplication'
  const p=initialProject();const zone={...entity('box'),role:'trigger' as const};p.entities.push(zone);p.logic={autoWin:false,rules:[{id:'enter',event:'zone-enter',sourceId:zone.id,minScore:0,action:{kind:'win'}}]};
  const parsed=parseProject(JSON.stringify(p));const copy=duplicateScene(parsed,'main');expect(copy.entities[2].role).toBe('trigger');expect(copy.logic?.rules[0].sourceId).toBe(copy.entities[2].id);
  expect(()=>parseProject(JSON.stringify({...p,entities:[{...zone,kind:'sphere'}]}))).toThrow('box geometry');
+});
+
+it('moves a level across a full campaign once, preserving the other levels and active content',()=>{
+ let p=initialProject();
+ for(let i=2;i<=32;i++)p=addScene(p,'Stage '+i);
+ const active=p.sceneId!,before=[...p.sceneOrder!];
+ const first=moveSceneTo(p,active,0);
+ expect(first.sceneOrder).toEqual([active,...before.slice(0,-1)]);
+ expect(p.sceneOrder).toEqual(before);
+ expect(first.sceneId).toBe(active);
+ expect(first.entities).toBe(p.entities);
+ expect(first.levels).toBe(p.levels);
+ expect(moveSceneTo(first,active,31).sceneOrder).toEqual(before);
+ for(const index of [-1,32,1.5,NaN,0])expect(moveSceneTo(first,active,index)).toBe(first);
+ expect(moveSceneTo(first,'unknown',1)).toBe(first);
 });
