@@ -163,6 +163,10 @@ Standalone playable HTML and hosted games retry temporary WebGL startup failures
 
 The scene object list has one row in the Tab order rather than one stop per object. From **Find scene objects**, press Down to enter the list directly. Up/Down moves focus without selecting; Home/End jumps to the first or last matching result and Enter or Space selects. Escape returns to search. The list mounts at most 128 matching rows at a time even in larger scenes. Use the page buttons, or Page Up/Page Down inside the list, to move through results; arrow navigation continues across a page boundary. Search always covers the whole active level, not just the mounted page. These controls bound editor DOM work, not scene-render cost. Real-device and screen-reader certification remain separate.
 
+### Select a viewport transform mode with the keyboard
+
+The viewport's **Select**, **Move**, **Rotate**, and **Scale** controls make up one named toolbar and take one Tab stop together. Left and Right cycle focus, and Home and End jump to the ends without changing the active tool. Press Enter or Space to activate the focused mode. Tab continues to **Snap** and the camera actions; Shift+Tab returns to the current mode. Mouse and touch users can still select any mode directly. This is browser keyboard coverage, not physical-device or screen-reader signoff.
+
 ### Frame objects without dragging the camera
 
 Select a scene object and activate **Frame selection** in the viewport toolbar by mouse, touch, or keyboard. The camera centers the object's current bounds and fits them to the visible viewport without changing the project. The toolbar announces the new center. **Reset view** returns to the default editor view. Framing is unavailable while playtesting or when no object is selected; actual physical-device and assistive-technology signoff still requires manual evidence.
