@@ -27,3 +27,43 @@ test('keyboard framing centers a distant selected object and never edits the pro
  await expect(tools.getByText('Viewport reset.',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Load Sky Steps',exact:true}).click();await expect(frame).toBeDisabled();
 });
+
+test('viewport transform modes have one keyboard stop and activate only on Enter or Space',async({page})=>{
+ await page.goto('/');
+ const controls=page.getByRole('group',{name:'Transform tools',exact:true});
+ const modes=controls.getByRole('toolbar',{name:'Viewport transform modes',exact:true});
+ const select=modes.getByRole('button',{name:'select',exact:true});
+ const move=modes.getByRole('button',{name:'move',exact:true});
+ const rotate=modes.getByRole('button',{name:'rotate',exact:true});
+ const scale=modes.getByRole('button',{name:'scale',exact:true});
+ const snap=controls.getByRole('checkbox',{name:'Snap',exact:true});
+
+ await expect(modes.locator('button[tabindex="0"]')).toHaveCount(1);
+ await expect(move).toHaveAttribute('tabindex','0');
+ await expect(move).toHaveAttribute('aria-pressed','true');
+ await move.focus();
+ await page.keyboard.press('ArrowRight');
+ await expect(rotate).toBeFocused();
+ await expect(rotate).toHaveAttribute('aria-pressed','false');
+ await page.keyboard.press('End');
+ await expect(scale).toBeFocused();
+ await page.keyboard.press('Home');
+ await expect(select).toBeFocused();
+ await page.keyboard.press('ArrowLeft');
+ await expect(scale).toBeFocused();
+ await expect(move).toHaveAttribute('aria-pressed','true');
+ await page.keyboard.press('Space');
+ await expect(scale).toHaveAttribute('aria-pressed','true');
+ await expect(move).toHaveAttribute('aria-pressed','false');
+ await page.keyboard.press('Home');
+ await expect(select).toBeFocused();
+ await page.keyboard.press('Tab');
+ await expect(snap).toBeFocused();
+ await page.keyboard.press('Shift+Tab');
+ await expect(scale).toBeFocused();
+ await page.keyboard.press('ArrowRight');
+ await page.keyboard.press('Enter');
+ await expect(select).toHaveAttribute('aria-pressed','true');
+ await rotate.click();
+ await expect(rotate).toHaveAttribute('aria-pressed','true');
+});
