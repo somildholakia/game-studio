@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';import {initialProject,entity,parseProject} from './project';import {addScene,switchScene,orderedScenes,moveScene,moveSceneTo,removeScene,campaign,campaignStartingAt,duplicateScene} from './scenes';
+import {describe,it,expect} from 'vitest';import {initialProject,entity,parseProject} from './project';import {addScene,switchScene,orderedScenes,moveScene,moveSceneTo,removeScene,campaign,campaignReadiness,campaignStartingAt,duplicateScene} from './scenes';
 describe('multi-level projects',()=>{
  it('preserves independent edits, shared assets and ordering on switching',()=>{const p=initialProject();const next=addScene(p,'Second');expect(next.entities.some(e=>e.role==='player')).toBe(true);const first=switchScene(next,'main');expect(first.entities).toEqual(p.entities);const parsed=parseProject(JSON.stringify(first));expect(orderedScenes(parsed).map(s=>s.name)).toEqual(['Level 1','Second']);const second=orderedScenes(parsed)[1];expect(orderedScenes(moveScene(parsed,second.id,-1))[0].id).toBe(second.id);expect(removeScene(parsed,second.id).levels).toEqual([]);});
  it('validates campaign player and goal for every level',()=>{const p=initialProject();expect(()=>campaign(p)).toThrow();p.entities.push({...entity('box'),role:'player'},{...entity('box'),role:'goal'});let next=addScene(p,'Next');expect(()=>campaign(next)).toThrow();next={...next,entities:[...next.entities,{...entity('box'),role:'goal'}]};expect(campaign(next).map(s=>s.sceneName)).toEqual(['Level 1','Next']);});
@@ -60,4 +60,19 @@ it('previews a later campaign level without weakening full or forward-level vali
  expect(()=>campaignStartingAt(p,'unknown')).toThrow('Unknown level');
  expect(()=>campaign(p)).toThrow('Add a player to Level 1');
  expect(JSON.stringify(p)).toBe(before);
+});
+
+it('reports every missing player and win condition in order while preserving the original export error',()=>{
+ let p=addScene(initialProject(),'Second');
+ const second=p.sceneId!;
+ expect(campaignReadiness(p)).toEqual([
+  {levelId:'main',message:'Add a player to Level 1'},
+  {levelId:'main',message:'Add a goal or win rule to Level 1'},
+  {levelId:second,message:'Add a goal or win rule to Second'},
+ ]);
+ expect(()=>campaign(p)).toThrow('Add a player to Level 1');
+ p.levels![0].entities.push({...entity('box'),role:'player'},{...entity('box'),role:'goal'});
+ p.logic={autoWin:false,rules:[{id:'win',event:'start',minScore:0,action:{kind:'win'}}]};
+ expect(campaignReadiness(p)).toEqual([]);
+ expect(campaign(p)).toHaveLength(2);
 });

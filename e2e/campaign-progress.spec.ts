@@ -160,3 +160,41 @@ test('download just the active level and play it offline without exposing the re
  finally{await page.keyboard.up('d');}
  await expect(page.getByRole('button',{name:'Next level',exact:true})).toBeHidden();
 });
+
+test('campaign readiness lists all missing requirements and clears as levels are fixed',async({page})=>{
+ const p=structuredClone(fixture);
+ p.name='Campaign readiness test';
+ p.logic=undefined; // The opening already has a player but no win condition.
+ p.levels![0].entities.find(e=>e.role==='player')!.role='decoration';
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'campaign-readiness.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(p))});
+ await expect(page.locator('header')).toContainText(p.name);
+ const panel=page.getByRole('group',{name:'Level Manager',exact:true});
+ const readiness=panel.getByRole('region',{name:'Campaign readiness',exact:true});
+ const check=panel.getByRole('button',{name:'Check campaign readiness',exact:true});
+ await check.focus();await page.keyboard.press('Enter');
+ await expect(check).toHaveAttribute('aria-expanded','true');
+ await expect(readiness).toContainText('2 requirements need attention.');
+ await expect(readiness).toContainText('Add a goal or win rule to Landing');
+ await expect(readiness).toContainText('Add a player to Final hill');
+
+ const edit=readiness.getByRole('button',{name:'Edit level 2 to resolve campaign checks',exact:true});
+ await edit.focus();await page.keyboard.press('Enter');
+ await expect(panel.getByLabel('Level name',{exact:true})).toBeFocused();
+ await expect(panel.getByText('2. Final hill (editing)',{exact:true})).toBeVisible();
+ const objects=page.getByRole('toolbar',{name:'Scene objects',exact:true});
+ const role=page.getByRole('complementary',{name:'Inspector',exact:true}).getByRole('combobox',{name:'Gameplay role',exact:true});
+ await objects.getByRole('button',{name:'Final player',exact:true}).click();
+ await role.selectOption('player');
+ await expect(readiness).toContainText('1 requirement needs attention.');
+ await expect(readiness).not.toContainText('Add a player to Final hill');
+
+ await readiness.getByRole('button',{name:'Edit level 1 to resolve campaign checks',exact:true}).click();
+ await page.getByRole('button',{name:'+ box',exact:true}).click();
+ await objects.getByRole('button',{name:'box',exact:true}).click();
+ await role.selectOption('goal');
+ await expect(readiness).toContainText('All campaign levels meet the player and win requirements.');
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.getByRole('button',{name:'Play campaign',exact:true}).click();
+ await expect(page.locator('.game-hud')).toContainText('Landing · 1/2');
+});
