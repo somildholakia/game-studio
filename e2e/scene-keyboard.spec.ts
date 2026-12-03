@@ -45,3 +45,51 @@ test('the 126-object benchmark stays a single keyboard stop',async({page})=>{
  await expect(rows.last()).toHaveAttribute('aria-pressed','true');
  await expect(tools.locator('button[tabindex="0"]')).toHaveCount(1);
 });
+
+test('large scene rows stay bounded without losing keyboard focus, search or selection',async({page})=>{
+ test.setTimeout(90000);
+ const fixture={version:1,name:'Large authoring scene',entities:Array.from({length:402},(_,i)=>({
+  id:'object-'+(i+1),name:'Marker '+String(i+1).padStart(3,'0'),kind:'box',role:'decoration',
+  position:[(i%23-11)*1.5,1,Math.floor(i/23)*1.5],rotation:[0,0,0],scale:[.3,.3,.3],color:'#7799bb',
+ }))};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'large-scene.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ await expect(page.locator('header')).toContainText('Large authoring scene');
+ const workspace=page.getByRole('complementary',{name:'Workspace'}),search=workspace.getByRole('searchbox',{name:'Find scene objects'});
+ const list=workspace.getByRole('toolbar',{name:'Scene objects'}),rows=list.getByRole('button');
+ const pages=workspace.getByRole('group',{name:'Scene object pages'});
+ const next=pages.getByRole('button',{name:'Next object page',exact:true}),previous=pages.getByRole('button',{name:'Previous object page',exact:true});
+ const marker=(i:number)=>list.getByRole('button',{name:'Marker '+String(i).padStart(3,'0'),exact:true});
+ await expect(rows).toHaveCount(128);
+ await expect(workspace.getByText('402 objects · Showing 1–128',{exact:true})).toBeVisible();
+ await expect(previous).toBeDisabled();
+ await expect(marker(402)).toHaveCount(0);
+ await search.focus();await page.keyboard.press('ArrowDown');await expect(marker(1)).toBeFocused();
+ await page.keyboard.press('PageDown');await expect(marker(129)).toBeFocused();
+ await page.keyboard.press('ArrowUp');await expect(marker(128)).toBeFocused();
+ await page.keyboard.press('ArrowDown');await expect(marker(129)).toBeFocused();
+ await expect(marker(129)).toHaveAttribute('aria-pressed','false');
+ // The pointer pager uses the page currently displayed after keyboard navigation.
+ await next.click();await expect(marker(257)).toBeVisible();
+ await expect(workspace.getByText('402 objects · Showing 257–384',{exact:true})).toBeVisible();
+ await previous.click();await expect(marker(129)).toBeVisible();
+ await marker(130).click();await expect(marker(130)).toHaveAttribute('aria-pressed','true');
+ await marker(130).focus();
+ await page.keyboard.press('End');await expect(marker(402)).toBeFocused();
+ await expect(rows).toHaveCount(18);await expect(list.locator('button[tabindex="0"]')).toHaveCount(1);
+ await expect(next).toBeDisabled();await expect(marker(402)).toHaveAttribute('aria-pressed','false');
+ await page.keyboard.press('ArrowDown');await expect(marker(1)).toBeFocused();
+ await page.keyboard.press('Escape');await expect(search).toBeFocused();
+ // A full-scene search finds rows that are not mounted on the selected page.
+ await search.fill('Marker 402');
+ await expect(workspace.getByText('1 object',{exact:true})).toBeVisible();
+ await expect(rows).toHaveCount(1);await expect(pages).toHaveCount(0);
+ await page.keyboard.press('Tab');await expect(marker(402)).toBeFocused();
+ await page.keyboard.press('Enter');await expect(marker(402)).toHaveAttribute('aria-pressed','true');
+ const inspector=page.getByRole('complementary',{name:'Inspector'});
+ await inspector.getByLabel('Name',{exact:true}).fill('Saved distant marker');
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await search.fill('Saved distant marker');
+ await expect(rows).toHaveCount(1);await expect(rows.first()).toHaveText('Saved distant marker');
+});
