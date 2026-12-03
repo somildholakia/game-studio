@@ -15,7 +15,7 @@ async function blockStartup(page:Page,mode:'transient'|'manual'){
    if(this.id==='game'&&/webgl/i.test(kind)){
     canvases.add(this);document.documentElement.dataset.allocations=String(canvases.size);
     const attrs=args[0] as WebGLContextAttributes|undefined;
-    if(mode==='manual'?!document.documentElement.dataset.release:canvases.size<=3||attrs?.antialias!==false)return null;
+    if(mode==='manual'?!document.documentElement.dataset.release:canvases.size<=3||attrs?.antialias!==false||attrs.powerPreference!=='low-power')return null;
    }
    return Reflect.apply(original,this,[kind,...args]);
   } as typeof original;
