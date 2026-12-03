@@ -183,7 +183,7 @@ test('campaign readiness lists all missing requirements and clears as levels are
  await expect(panel.getByLabel('Level name',{exact:true})).toBeFocused();
  await expect(panel.getByText('2. Final hill (editing)',{exact:true})).toBeVisible();
  const objects=page.getByRole('toolbar',{name:'Scene objects',exact:true});
- const role=page.getByRole('complementary',{name:'Inspector',exact:true}).getByLabel('Gameplay role',{exact:true});
+ const role=page.getByRole('complementary',{name:'Inspector',exact:true}).getByRole('combobox',{name:'Gameplay role',exact:true});
  await objects.getByRole('button',{name:'Final player',exact:true}).click();
  await role.selectOption('player');
  await expect(readiness).toContainText('1 requirement needs attention.');
