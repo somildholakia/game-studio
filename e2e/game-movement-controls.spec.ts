@@ -2,6 +2,7 @@ import {expect,test,type Locator,type Page} from '@playwright/test';
 import {copyFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {defaultPresentation} from '../src/core/presentation';
+import {defaults} from '../src/runtime/physicsSettings';
 import {treasureTemplate} from '../src/core/templates';
 
 function controlCourse(){
@@ -83,5 +84,93 @@ test('virtual button activation jumps once and keyboard release does not cancel 
  await expect(hud).toContainText('Collectibles 1 / 2');
  await page.mouse.up();
  await expect(right).not.toHaveAttribute('data-control-active');
+ await expect(hud).toContainText('Score: 10');
+});
+
+type FrameControl=Window&{holdSimulationFrame?:boolean};
+
+async function allowFrameHold(page:Page){
+ await page.addInitScript(()=>{
+  const state=window as FrameControl;
+  const nextFrame=window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame=callback=>nextFrame(function settle(now){if(state.holdSimulationFrame)nextFrame(settle);else callback(now);});
+ });
+}
+async function seconds(timer:Locator){
+ const [,minutes,seconds]=(await timer.textContent())?.match(/Time: (\d+):(\d\d)/)??[];
+ return Number(minutes)*60+Number(seconds);
+}
+async function waitForSeconds(timer:Locator,min:number){
+ await expect.poll(()=>seconds(timer),{timeout:12000}).toBeGreaterThanOrEqual(min);
+}
+async function queueWhileFrameIsDelayed(page:Page,timer:Locator,count=1){
+ const jump=page.getByRole('button',{name:'Jump',exact:true});
+ await jump.evaluate((button:HTMLButtonElement,count)=>{
+  (window as FrameControl).holdSimulationFrame=true;
+  for(let i=0;i<count;i++)button.click();
+ },count);
+ const before=await seconds(timer);
+ // Keep gameplay frames suspended past the old 160 ms input timeout while ordinary
+ // browser timers run. This is an intentional delay in the regression, not a readiness wait.
+ await page.evaluate(()=>new Promise<void>(resolve=>setTimeout(resolve,250)));
+ expect(await seconds(timer)).toBe(before);
+ return before;
+}
+async function resumeFrames(page:Page){
+ await page.evaluate(()=>{(window as FrameControl).holdSimulationFrame=false;});
+}
+
+test('delayed virtual Jump reaches the next editor simulation step once and clears on window blur',async({page})=>{
+ await allowFrameHold(page);
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'control-course.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(controlCourse()))});
+ await expect(page.locator('header')).toContainText('Movement control course');
+ await page.getByRole('button',{name:'▶ Play',exact:true}).click();
+ const timer=page.getByRole('timer'),hud=page.getByRole('status');
+ await waitForSeconds(timer,1);
+ const before=await queueWhileFrameIsDelayed(page,timer,3);
+ await resumeFrames(page);
+ await expect(hud).toContainText('Score: 10');
+ await waitForSeconds(timer,before+2);
+ await expect(hud).toContainText('Score: 10');
+
+ const beforeCancel=await queueWhileFrameIsDelayed(page,timer);
+ await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+ await resumeFrames(page);
+ await waitForSeconds(timer,beforeCancel+1);
+ await expect(hud).toContainText('Score: 10');
+});
+
+test('downloaded offline player accepts a delayed virtual Jump and cancels it on restart',async({page},testInfo)=>{
+ await allowFrameHold(page);
+ await page.goto('/');
+ const project=controlCourse();
+ // A stale action at restart would buffer until the fresh player is grounded.
+ project.physics={...defaults,...project.physics,jumpBuffer:.3};
+ await page.locator('header input[type=file]').setInputFiles({name:'control-course.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
+ await expect(page.locator('header')).toContainText('Movement control course');
+ const downloading=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export playable HTML',exact:true}).click();
+ const path=testInfo.outputPath('virtual-jump.html');
+ await copyFile((await (await downloading).path())!,path);
+ await page.context().setOffline(true);
+ await page.goto(pathToFileURL(path).href);
+ const timer=page.getByRole('timer'),hud=page.locator('#hud');
+ await waitForSeconds(timer,1);
+ await queueWhileFrameIsDelayed(page,timer);
+ await resumeFrames(page);
+ await expect(hud).toContainText('Score: 10');
+ await waitForSeconds(timer,3);
+
+ await queueWhileFrameIsDelayed(page,timer);
+ // Playwright pointer clicks wait for animation frames; invoke this native button while held.
+ await page.getByRole('button',{name:'Restart',exact:true}).evaluate((button:HTMLButtonElement)=>button.click());
+ expect(await seconds(timer)).toBe(0);
+ await resumeFrames(page);
+ await waitForSeconds(timer,1);
+ await expect(hud).toContainText('Score: 0');
+
+ await queueWhileFrameIsDelayed(page,timer);
+ await resumeFrames(page);
  await expect(hud).toContainText('Score: 10');
 });

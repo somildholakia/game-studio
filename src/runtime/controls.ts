@@ -18,7 +18,7 @@ const controls:readonly Control[]=['up','down','left','right','jump'];
 const ACTIVATION_PULSE_MS=160;
 
 /** Pointer holds, focused keyboard holds, and virtual button clicks share input without cancelling each other. */
-export function bindTouchControls(root:HTMLElement,onChange:(control:Control,active:boolean)=>void){
+export function bindTouchControls(root:HTMLElement,onChange:(control:Control,active:boolean)=>void,onVirtualJump?:()=>boolean){
  const pointers=new Map<number,Control>(),keys=new Map<string,HTMLButtonElement>(),pulses=new Map<Control,ReturnType<typeof setTimeout>>();
  const active=new Set<Control>();
  function buttonAt(target:EventTarget|null){
@@ -61,6 +61,9 @@ export function bindTouchControls(root:HTMLElement,onChange:(control:Control,act
   // Native pointer presses were already handled; assistive technologies may activate the button directly.
   const button=buttonAt(e.target);if(!button||e.detail!==0)return;
   const control=controlOf(button);
+  // Local play handles a virtual Jump as a discrete simulation action. Returning false
+  // keeps the existing timed pulse for server-controlled play.
+  if(control==='jump'&&onVirtualJump?.())return;
   clearTimeout(pulses.get(control));pulses.set(control,setTimeout(()=>{pulses.delete(control);sync();},ACTIVATION_PULSE_MS));sync();
  }
  const visibility=()=>{if(document.hidden)clear();};

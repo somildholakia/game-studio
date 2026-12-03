@@ -165,7 +165,7 @@ Select a scene object and activate **Frame selection** in the viewport toolbar b
 
 ### Accessible on-screen game controls
 
-In both editor playtests and published games, Tab to **Game movement controls** and hold Space or Enter on one of the five named buttons to move or jump. Releasing the key or leaving the button releases that input; a direct button activation (for example, by assistive technology) sends a brief input pulse. Touch and pointer holds, viewport shortcuts, and gamepad input remain available. Browser automation verifies keyboard input and a virtual button activation, not compatibility with particular screen readers or physical devices.
+In both editor playtests and published games, Tab to **Game movement controls** and hold Space or Enter on one of the five named buttons to move or jump. Releasing the key or leaving the button releases that input; a direct button activation (for example, by assistive technology) sends a brief input pulse for movement. In local play and downloaded games, a direct Jump activation instead queues one request for the next simulation step, even when a frame is late. Existing jump rules and authored jump buffering still apply. A pending jump is cleared when the window loses focus, gameplay pauses or restarts, the scene changes, or graphics are lost. Authoritative race input is unchanged. Touch and pointer holds, viewport shortcuts, and gamepad input remain available. Browser automation verifies keyboard input and a virtual button activation, not compatibility with particular screen readers or physical devices.
 
 ### Keyboard shortcuts for panel filters
 

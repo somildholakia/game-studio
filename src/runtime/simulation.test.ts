@@ -283,3 +283,18 @@ it('captures a pickup on the same step as a newly activated checkpoint and repla
  expect(state.logic.score).toBe(20);
  expect(state.position[0]).toBeCloseTo(6);
 });
+
+it('takes a discrete local jump once without adding a held input',()=>{
+ const project=world(),compiled=compileWorld(project);
+ let state=begin(project);
+ const neutral={x:0,z:0};
+ for(let i=0;i<120;i++)state=advance(compiled,state,neutral,1/60);
+ expect(state.grounded).toBe(true);
+ expect(advance(compiled,state,neutral,0,true)).toBe(state);
+ state=advance(compiled,state,neutral,1/60,true);
+ expect(state.jumps).toBe(1);
+ expect(state.jumpHeld).toBe(false);
+ for(let i=0;i<120;i++)state=advance(compiled,state,neutral,1/60);
+ expect(state.grounded).toBe(true);
+ expect(state.jumps).toBe(1);
+});
