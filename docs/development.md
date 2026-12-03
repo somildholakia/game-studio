@@ -7,6 +7,8 @@ Load Treasure Run, Sky Steps, Meadow Explorer, Physics Playground, Sky Transit (
 
 ## Level Manager and game presentation
 
+In a multi-level project, use **Export current level HTML** to download a one-level browser demo without exporting the whole campaign. It embeds the current level and the GLBs it uses, not inactive levels, the unused model library or editable prefab definitions. The standalone file uses the level name, opens offline and has no campaign progress controls. This does not edit the workspace or relax the normal **Export playable HTML** requirements.
+
 To test a late transition without replaying the opening, edit a level after the first and use **Play campaign from current level**. The preview uses the real campaign position and supports **Next level** from there, even if an earlier level is still unfinished. The edited and all later levels still need their normal player and win condition. Stop returns to the same edited level; this preview does not change project order, saved progress, full **Play campaign** or exported game entry.
 
 

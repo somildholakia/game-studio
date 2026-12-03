@@ -1,6 +1,9 @@
 import {expect,test,type Page} from '@playwright/test';
 import {copyFile,readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
+import {createHash} from 'node:crypto';
+import {entity as templateEntity} from '../src/core/project';
+import {meshToGlb} from '../src/core/glbExport';
 import type {Project,Entity} from '../src/core/project';
 
 function entity(id:string,kind:Entity['kind'],role:Entity['role'],position:Entity['position']):Entity{
@@ -105,4 +108,55 @@ test('editor playtests a later campaign level and its transition without changin
  await expect(page.locator('footer')).toContainText('Saved on this device');
  await page.reload();
  await expect(manager.getByText('2. Middle gate (editing)',{exact:true})).toBeVisible();
+});
+
+test('download just the active level and play it offline without exposing the rest of the campaign',async({page},info)=>{
+ const p=structuredClone(fixture);
+ p.name='Private campaign draft';
+ p.logic=undefined; // The earlier level is still missing its win condition.
+ const asset=(name:string,color:string)=>{
+  const bytes=Buffer.from(meshToGlb({...templateEntity('mesh'),color}));
+  return {id:'sha256:'+createHash('sha256').update(bytes).digest('hex'),name,format:'glb' as const,data:bytes.toString('base64')};
+ };
+ const first=asset('private-first.glb','#bb4455'),final=asset('public-final.glb','#4499cc'),unused=asset('private-library.glb','#22bb88');
+ p.assets=[first,final,unused];
+ p.entities.push({...templateEntity('model'),id:'private-model',assetId:first.id});
+ p.levels![0].entities.push({...templateEntity('model'),id:'demo-model',assetId:final.id,position:[4,1,4]});
+
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'private-campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(p))});
+ await expect(page.locator('header')).toContainText(p.name);
+ await page.getByRole('button',{name:'Edit level 2',exact:true}).click();
+ await page.getByRole('button',{name:'Export playable HTML',exact:true}).click();
+ await expect(page.getByRole('alert')).toContainText('Add a goal or win rule to Landing');
+
+ const demoButton=page.getByRole('button',{name:'Export current level HTML',exact:true});
+ await expect(demoButton).toBeEnabled();
+ const download=page.waitForEvent('download');
+ await demoButton.focus();await page.keyboard.press('Enter');
+ const file=await download;
+ expect(file.suggestedFilename()).toBe('game-studio-level.html');
+ const path=info.outputPath('level-only.html');
+ await copyFile((await file.path())!,path);
+ await expect(page.locator('header')).toContainText(p.name);
+ await expect(page.getByText('1. Landing',{exact:true})).toBeVisible();
+ await expect(page.getByText('2. Final hill (editing)',{exact:true})).toBeVisible();
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await expect(page.getByText('2. Final hill (editing)',{exact:true})).toBeVisible();
+ await page.goto(pathToFileURL(path).href);
+
+ await expect(page).toHaveTitle('Final hill');
+ const data=JSON.parse((await page.locator('#project').textContent())!);
+ expect(data).toMatchObject({name:'Final hill',sceneId:'final',assets:[final]});
+ expect(data.levels).toBeUndefined();
+ expect(data.sceneOrder).toBeUndefined();
+ expect(data.entities.some((entry:Entity)=>entry.id==='demo-model')).toBe(true);
+ expect(data.entities.some((entry:Entity)=>entry.id==='private-model')).toBe(false);
+ await expect(page.getByRole('button',{name:'Save progress',exact:true})).toBeHidden();
+ await expect(page.locator('#game')).toBeFocused();
+ await page.keyboard.down('d');
+ try{await expect(page.locator('#hud')).toHaveText('Level complete! · Score: 0',{timeout:15000});}
+ finally{await page.keyboard.up('d');}
+ await expect(page.getByRole('button',{name:'Next level',exact:true})).toBeHidden();
 });
