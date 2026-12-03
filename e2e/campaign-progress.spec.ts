@@ -156,6 +156,7 @@ test('download just the active level and play it offline without exposing the re
  await expect(page.getByRole('button',{name:'Save progress',exact:true})).toBeHidden();
  await expect(page.locator('#game')).toBeFocused();
  await page.keyboard.down('d');
- try{await expect(page.locator('#hud')).toContainText('Game complete!',{timeout:15000});}
+ try{await expect(page.locator('#hud')).toHaveText('Level complete! · Score: 0',{timeout:15000});}
  finally{await page.keyboard.up('d');}
+ await expect(page.getByRole('button',{name:'Next level',exact:true})).toBeHidden();
 });
