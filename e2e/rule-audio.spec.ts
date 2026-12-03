@@ -4,11 +4,14 @@ import {pathToFileURL} from 'node:url';
 import {defaultAudio} from '../src/runtime/audio';
 import type {Project} from '../src/core/project';
 
-type CapturedAudio=Window&{toneStarts:number[];audioResume:string[]};
+type CapturedAudio=Window&{toneStarts:number[];audioResume:string[];lastAudioContext?:BaseAudioContext};
 const ruleAudio=777;
 const heard=(page:Page)=>page.evaluate(frequency=>(window as CapturedAudio).toneStarts.filter(tone=>tone===frequency),ruleAudio);
 
 async function walkZones(page:Page,hud:Locator){
+ // The native start cue indicates the browser has finished audio unlock. In
+ // headless Firefox a software output stream may take longer to start.
+ await expect.poll(()=>page.evaluate(()=>(window as CapturedAudio).toneStarts),{message:'the built-in start tone reaches native Web Audio'}).toContain(440);
  await page.locator('canvas').focus();
  await page.keyboard.down('d');
  await expect(hud).toContainText('Quiet room entered');
@@ -17,7 +20,7 @@ async function walkZones(page:Page,hud:Locator){
  await page.keyboard.up('d');
  await expect.poll(()=>page.evaluate(expected=>{
   const state=window as CapturedAudio;
-  return {matching:state.toneStarts.filter(frequency=>frequency===expected),started:state.toneStarts,resume:state.audioResume};
+  return {matching:state.toneStarts.filter(frequency=>frequency===expected),started:state.toneStarts,resume:state.audioResume,context:state.lastAudioContext?.state};
  },ruleAudio),{message:'the selected cue reaches a real Web Audio oscillator'}).toMatchObject({matching:[ruleAudio]});
 }
 
@@ -43,6 +46,7 @@ test('author a source-scoped sound rule and play the same cue in editor and down
   OscillatorNode.prototype.start=function(when?:number){
    const frequency=frequencyWrites.get(this.frequency)??this.frequency.value;
    const result=start.call(this,when);
+   capture.lastAudioContext=this.context;
    capture.toneStarts.push(frequency);
    return result;
   };
@@ -80,6 +84,6 @@ test('author a source-scoped sound rule and play the same cue in editor and down
  await page.context().setOffline(true);
  await page.goto(pathToFileURL(path).href);
  await expect(page.locator('#hud')).toContainText('Collectibles 0 / 0');
- await page.locator('canvas').click({timeout:8000}); // trusted gesture unlocks browser audio
+ await page.getByRole('button',{name:'Restart',exact:true}).click(); // trusted offline start unlocks audio
  await walkZones(page,page.locator('#hud'));
 });
