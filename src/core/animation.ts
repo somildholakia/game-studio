@@ -18,6 +18,15 @@ export function capture(e:Entity,time:number):Clip{
  const key={time,position:[...e.position] as Vec3,rotation:[...e.rotation] as Vec3,scale:[...e.scale] as Vec3};
  return readClip({...old,keys:[...old.keys.filter(k=>k.time!==time),key].sort((a,b)=>a.time-b.time)});
 }
+export function retimeKeyframe(clip:Clip,from:number,to:number):Clip{
+ if(from===0)throw Error('The starting keyframe stays at 0 seconds.');
+ const original=clip.keys.find(key=>key.time===from);
+ if(!original)throw Error('Select an existing keyframe.');
+ if(!Number.isFinite(to)||to<=0||to>60)throw Error('Choose a new time above 0 and up to 60 seconds.');
+ if(from===to)return clip;
+ if(clip.keys.some(key=>key.time===to))throw Error('A keyframe already exists at that time.');
+ return readClip({...clip,keys:clip.keys.map(key=>key===original?{...key,time:to}:key).sort((a,b)=>a.time-b.time)});
+}
 export function sample(clip:Clip,time:number):Pose{
  const keys=clip.keys;const duration=keys[keys.length-1].time;
  const safeTime=Number.isFinite(time)?time:0;

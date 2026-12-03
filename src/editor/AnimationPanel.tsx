@@ -1,9 +1,25 @@
-import {useState} from 'react';
-import {capture,type Clip,type Pose,type Interpolation} from '../core/animation';
+import {useRef,useState} from 'react';
+import {capture,retimeKeyframe,type Clip,type Pose,type Interpolation} from '../core/animation';
 import type {Entity} from '../core/project';
 export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entity:Entity;onChange:(clip:Clip|undefined)=>void;onPose:(pose:Pose)=>void;preview:number|null;onPreview:(time:number|null)=>void}){
  const [time,setTime]=useState(1);const clip=entity.animation;
  const duration=clip?.keys.at(-1)?.time??0;
+ const [chosen,setChosen]=useState<number|null>(null),[destination,setDestination]=useState(''),[retimeError,setRetimeError]=useState('');
+ const timeInput=useRef<HTMLInputElement>(null);
+ const movable=clip?.keys.filter(key=>key.time>0)??[];
+ const from=movable.find(key=>key.time===chosen)?.time??movable[0]?.time;
+ function commitRetime(){
+  if(!clip||from===undefined)return;
+  const to=Number(destination);
+  try{
+   const next=retimeKeyframe(clip,from,to);
+   if(next===clip)return;
+   timeInput.current?.focus({preventScroll:true});
+   if(preview===from)onPreview(to);
+   else if(preview!==null&&preview>next.keys.at(-1)!.time)onPreview(next.keys.at(-1)!.time);
+   onChange(next);setChosen(to);setDestination('');setRetimeError('');
+  }catch(error){setRetimeError(error instanceof Error?error.message:String(error));}
+ }
  return <fieldset disabled={entity.kind==='ground'||entity.kind==='terrain'||(!!entity.role&&entity.role!=='decoration')}><legend>Animation Studio · Transform timeline</legend><p className="hint">Animate decorative objects. Capture the current transform, then move or rotate the object and capture another pose.</p>
  {!clip?<button onClick={()=>onChange(capture(entity,0))}>Create animation at 0s</button>:<>
  <label><input type="checkbox" checked={clip.loop} onChange={e=>onChange({...clip,loop:e.target.checked})}/> Loop during play</label>
@@ -12,6 +28,16 @@ export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entit
  <label>Keyframe time (seconds)<input type="number" min="0" max="60" step=".1" value={time} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n)&&n>=0&&n<=60)setTime(n);}}/></label>
  <button disabled={clip.keys.length>=128&&!clip.keys.some(k=>k.time===time)} onClick={()=>onChange(capture(entity,time))}>Capture pose</button>
  <div className="keyframe-list">{clip.keys.map(k=><div key={k.time}><span>{k.time.toFixed(2)}s</span><button onClick={()=>{onPreview(null);onPose({position:[...k.position],rotation:[...k.rotation],scale:[...k.scale]});}}>Load pose</button><button disabled={k.time===0} onClick={()=>onChange({...clip,keys:clip.keys.filter(x=>x.time!==k.time)})}>Delete</button></div>)}</div>
+ {from!==undefined&&<fieldset><legend>Retime keyframe</legend>
+  <label>Existing keyframe<select value={from} onChange={event=>{setChosen(Number(event.target.value));setDestination('');setRetimeError('');}}>
+   {movable.map(key=><option key={key.time} value={key.time}>{key.time}s</option>)}
+  </select></label>
+  <label>New keyframe time (seconds)<input ref={timeInput} type="number" min="0" max="60" step="any" value={destination}
+   onChange={event=>{setDestination(event.target.value);setRetimeError('');}}/></label>
+  <button type="button" disabled={!destination||Number(destination)===from} onClick={commitRetime}>Move keyframe</button>
+  <p className="hint">Move an existing pose without recapturing it. The starting pose stays at 0s.</p>
+  {retimeError&&<p role="alert">{retimeError}</p>}
+ </fieldset>}
  <label>Preview · {(preview??0).toFixed(2)}s<input type="range" min="0" max={Math.max(.01,duration)} step=".01" value={Math.min(preview??0,duration)} onChange={e=>onPreview(e.target.valueAsNumber)}/></label>
  <button onClick={()=>onPreview(preview===null?0:null)}>{preview===null?'Preview pose':'Stop preview'}</button>
  <button onClick={()=>{onPreview(null);onChange(undefined);}}>Remove animation</button></>}</fieldset>;
