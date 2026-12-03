@@ -72,3 +72,21 @@ it('round trips opt-in checkpoint restoration without changing legacy and disabl
  expect(readLogic(bare)).toEqual(bare);
  for(const invalid of [null,1,'true',{}])expect(()=>readLogic({...bare,preserveCheckpointProgress:invalid})).toThrow('Invalid checkpoint progress setting');
 });
+
+it('emits validated sound cues only for scoped, satisfied rules and suppresses same-step duplicates',()=>{
+ const logic=readLogic({autoWin:false,rules:[
+  {id:'raise',event:'zone-enter',sourceId:'sound-room',minScore:0,action:{kind:'counter',key:'entered',mode:'add',amount:1}},
+  {id:'play',event:'zone-enter',sourceId:'sound-room',minScore:0,once:true,condition:{key:'entered',comparison:'gte',value:1},action:{kind:'sound',cue:'checkpoint'}},
+  {id:'duplicate',event:'zone-enter',sourceId:'sound-room',minScore:0,once:true,action:{kind:'sound',cue:'checkpoint'}},
+ ]});
+ const initial={score:0,message:'',won:false},sounds=new Set<import('./audio').Cue>();
+ const quiet=trigger(logic,initial,'zone-enter','quiet-room',undefined,sounds);
+ expect(sounds.size).toBe(0);
+ const active=trigger(logic,quiet,'zone-enter','sound-room',undefined,sounds);
+ expect([...sounds]).toEqual(['checkpoint']);
+ expect(active).not.toHaveProperty('sounds');
+ sounds.clear();
+ expect(trigger(logic,active,'zone-enter','sound-room',undefined,sounds).counters?.entered).toBe(2);
+ expect(sounds.size).toBe(0);
+ expect(()=>readLogic({...logic,rules:[{...logic.rules[1],action:{kind:'sound',cue:'https://example.invalid/play.wav'}}]})).toThrow('Invalid rule sound cue');
+});
