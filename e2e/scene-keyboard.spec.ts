@@ -130,3 +130,25 @@ test('keyboard deletion keeps focus in the Inspector and the object can be resto
  await expect(inspector.getByLabel('Name',{exact:true})).toHaveValue('Gem B');
  await expect(page.locator('footer')).toContainText('Saved on this device');
 });
+
+test('undo and redo keep keyboard focus when the final history action becomes disabled',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
+ const header=page.locator('header');
+ await expect(header).toContainText('Treasure Run');
+ const undo=header.getByRole('button',{name:'Undo',exact:true});
+ const redo=header.getByRole('button',{name:'Redo',exact:true});
+ await expect(redo).toBeDisabled();
+ await undo.focus();
+ await page.keyboard.press('Enter');
+ await expect(undo).toBeDisabled();
+ await expect(header).not.toContainText('Treasure Run');
+ await expect(redo).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(redo).toBeDisabled();
+ await expect(undo).toBeFocused();
+ await expect(header).toContainText('Treasure Run');
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await expect(header).toContainText('Treasure Run');
+});

@@ -178,3 +178,5 @@ Local and authenticated shared races draw the local avatar and follow camera bet
 ### Keep keyboard position after deleting an object
 
 After activating **Delete entity**, focus returns to the Inspector heading rather than dropping to the page. Tab reaches the current Inspector section filter. Existing scene search and Undo remain available; Undo restores the object without implicitly selecting it. This tests browser keyboard behavior, not physical-device or screen-reader signoff.
+
+When activating the last available **Undo** or **Redo** from its focused button, keyboard focus moves to the now-available opposite action instead of being lost when the first button disables. When more history for the same action remains, focus stays put. Browser verification covers both directions and project persistence.
