@@ -170,3 +170,7 @@ In both editor playtests and published games, Tab to **Game movement controls** 
 ### Keyboard shortcuts for panel filters
 
 Workspace and Inspector each have a single keyboard stop for their named section filters. Use Left/Right to move among filters or Home/End to reach either end, then Enter or Space to change the view. Moving focus does not hide the current panels. Tab continues to the first available field or button in the current view; going back into the toolbar returns to the selected filter. This follows the [WAI-ARIA toolbar pattern](https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/) and has real-editor keyboard coverage, not a physical device or screen-reader signoff.
+
+### Shared-race camera motion
+
+Local and authenticated shared races draw the local avatar and follow camera between the latest server-confirmed positions. Ordinary updates blend for 50–150 ms based on the server tick interval. The display stops at the most recent confirmed position if a packet is delayed. Joining, respawning, backgrounding, graphics recovery and large corrections drop the old blend. Reduced-motion browser settings use the confirmed pose without blending. Scores, pickups, wins, input and movement authority are unchanged; this is visual interpolation, not client prediction, transport latency reduction or WAN/physical-device acceptance.

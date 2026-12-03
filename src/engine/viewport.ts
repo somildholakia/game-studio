@@ -1,6 +1,7 @@
 import {Engine,Scene,ArcRotateCamera,Vector3,Quaternion,Mesh,MeshBuilder,StandardMaterial,Color3,type AssetContainer} from '@babylonjs/core';
 import {createShadows} from './shadows';
 import {frameEditorBounds} from './editorFraming';
+import {createRacePresentation} from './racePresentation';
 import type {DeviceProfileCapture} from '../core/deviceProfileReport';
 import {defaultGraphics,type GraphicsSettings,type RenderMetrics} from '../core/graphics';
 import {createRuntimeProfiler,createSustainedRuntimeProfiler} from '../core/runtimeProfile';
@@ -61,11 +62,12 @@ export function mountViewport(canvas:HTMLCanvasElement,onSelect:(id:string)=>voi
  const keys=new Set<string>();const touch=new Set<Control>();const audio=createAudio();
  const unlock=()=>{if(contextLost)return;void audio.unlock().catch(()=>{});};
  let paused=false;let race:{snapshot:RaceSnapshot;id:string}|null=null;
+ const racePresentation=createRacePresentation(),reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
  let run:{project:Project;state:GameState;world:ReturnType<typeof compileWorld>;player:string;notify:(s:PlayStatus)=>void;last:string;total:number}|null=null;
  const down=(e:KeyboardEvent)=>{if(run&&!paused&&!contextLost&&e.target===canvas&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase())){e.preventDefault();keys.add(e.key.toLowerCase());}};
  const up=(e:KeyboardEvent)=>keys.delete(e.key.toLowerCase());
  const clear=()=>{keys.clear();touch.clear();};
- const clearKeys=()=>keys.clear();const visibility=()=>{sustained.reset();skipDelta=true;if(document.hidden)clear();};
+ const clearKeys=()=>keys.clear();const visibility=()=>{sustained.reset();skipDelta=true;if(document.hidden){clear();racePresentation.reset();}};
  window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',clear);document.addEventListener('visibilitychange',visibility);canvas.addEventListener('blur',clearKeys);canvas.addEventListener('pointerdown',unlock);
  scene.onPointerDown=(_,pick)=>{if(contextLost||run||previewing)return;if(vertexMode){const data=authored?.entities.find(e=>e.id===selected)?.mesh;const mesh=meshes.get(selected)?.mesh;if(pick&&mesh&&pick.pickedMesh===mesh&&pick.pickedPoint&&data){const face=data.triangles[pick.faceId];if(face){let closest=face[0],distance=Infinity;for(const i of face){const point=vertexPoint(i);if(point){const d=Vector3.DistanceSquared(point,pick.pickedPoint);if(d<distance){distance=d;closest=i;}}}onVertexPick?.(closest);}}return;}let node=pick?.pickedMesh as import('@babylonjs/core').Node|null|undefined;while(node){if(meshes.get(node.id)?.mesh===node){onSelect(node.id);return;}node=node.parent;}};
  function sync(project:Project){
@@ -91,7 +93,10 @@ export function mountViewport(canvas:HTMLCanvasElement,onSelect:(id:string)=>voi
  return {x:horizontal||pad.x,z:vertical||pad.z,jump:touch.has('jump')||keys.has(' ')||pad.jump};
  }
  function setRaceSnapshot(snapshot:RaceSnapshot,id:string){
- if(!run||snapshot.mode!=='shared'||!snapshot.racers.some(r=>r.id===id))throw Error('Invalid race viewport state');
+ const me=snapshot.racers.find(r=>r.id===id);
+ if(!run||snapshot.mode!=='shared'||!me)throw Error('Invalid race viewport state');
+ if(race?.id!==id)racePresentation.reset();
+ racePresentation.receive({tick:snapshot.tick,respawns:me.respawns,position:me.position},performance.now(),reducedMotion.matches||document.hidden||contextLost);
  race={snapshot,id};setPeers(snapshot.racers.filter(r=>r.id!==id).map(r=>({id:r.id,name:r.name,position:r.position})));
  }
  function canProfile(){return !!onMetrics&&!!run&&!race&&!paused&&!contextLost&&!disposed&&!run.state.won&&!run.state.logic.lost&&!document.hidden;}
@@ -108,9 +113,16 @@ export function mountViewport(canvas:HTMLCanvasElement,onSelect:(id:string)=>voi
  const input=getInput();
  const dt=delta;const before=run.state;const simStart=profile?performance.now():0;if(race){const {snapshot,id}=race,me=snapshot.racers.find(r=>r.id===id)!;run.state={...before,position:[...me.position],collected:new Set(snapshot.collectedIds),elapsed:me.elapsed,respawns:me.respawns,won:me.won,logic:{score:me.score,message:snapshot.phase==='finished'?(me.won?'Race won':'Race finished'):snapshot.phase==='lobby'?'Waiting for host':'',won:me.won,lost:snapshot.phase==='finished'&&!me.won}};}else run.state=advance(run.world,run.state,input,dt);if(profile)simulationMs=performance.now()-simStart;const sound=run.project.audio??defaultAudio;
  if(run.state.respawns>before.respawns)audio.play(sound,'respawn');else if(run.state.collected.size>before.collected.size)audio.play(sound,'collect');if(run.state.jumps>before.jumps)audio.play(sound,'jump');if(!before.won&&run.state.won)audio.play(sound,'win');if(!before.logic.lost&&run.state.logic.lost)audio.play(sound,'lose');if(before.checkpointId!==run.state.checkpointId)audio.play(sound,'checkpoint');applyAnimation(run.project,run.state.elapsed);
- const player=meshes.get(run.player)?.mesh;player?.position.set(...run.state.position);if(player){const actor=run.project.entities.find(e=>e.id===run!.player);if(actor?.kind==='character'){const dx=run.state.position[0]-before.position[0],dz=run.state.position[2]-before.position[2];const moving=run.state.respawns===before.respawns&&Math.hypot(dx,dz)>1e-5;if(moving)player.rotation.y=Math.atan2(dx,dz);animateCharacterRig(player,actor.rig,run.state.elapsed,moving,run.state.grounded);}}
+ const presented=race?racePresentation.at(performance.now()):run.state.position;
+ const player=meshes.get(run.player)?.mesh;
+ if(player){
+  const dx=presented[0]-(race?player.position.x:before.position[0]),dz=presented[2]-(race?player.position.z:before.position[2]);
+  player.position.set(...presented);
+  const actor=run.project.entities.find(e=>e.id===run!.player);
+  if(actor?.kind==='character'){const moving=run.state.respawns===before.respawns&&Math.hypot(dx,dz)>1e-5;if(moving)player.rotation.y=Math.atan2(dx,dz);animateCharacterRig(player,actor.rig,run.state.elapsed,moving,run.state.grounded);}
+ }
  for(const [id,body] of run.state.bodies){const mesh=meshes.get(id)?.mesh;if(mesh){mesh.position.set(...body.position);if(body.angular){const q=mesh.rotationQuaternion??new Quaternion();q.set(...body.angular.orientation);mesh.rotationQuaternion=q;}}}
- camera.setTarget(new Vector3(...run.state.position));
+ camera.setTarget(new Vector3(...presented));
  for(const gate of run.world.gates)meshes.get(gate.id)?.mesh.setEnabled(!run.state.openGates.has(gate.id));
  for(const item of [...run.world.pickups,...run.world.hazards,...run.world.platforms]){const mesh=meshes.get(item.id)?.mesh;if(item.patrol)mesh?.position.set(...triggerBounds(item,run.state.elapsed).center);if(run.state.collected.has(item.id))mesh?.setEnabled(false);else mesh?.setEnabled(true);}
  const status={collected:run.state.collected.size,total:run.total,won:run.state.won,lost:!!run.state.logic.lost,...(run.world.logic.maxLives!==undefined?{livesRemaining:Math.max(0,run.world.logic.maxLives-run.state.respawns)}:{}),score:run.state.logic.score,message:run.state.logic.message,counters:run.state.logic.counters,...(run.project.presentation?.showTimer?{elapsedSeconds:Math.floor(run.state.elapsed+1e-9)}:{})};
@@ -119,14 +131,14 @@ export function mountViewport(canvas:HTMLCanvasElement,onSelect:(id:string)=>voi
  for(const [id,mesh] of ghosts){const target=ghostTargets.get(id);if(target){const to=new Vector3(...target);if(Vector3.DistanceSquared(mesh.position,to)>100)mesh.position.copyFrom(to);else Vector3.LerpToRef(mesh.position,to,Math.min(1,delta*12),mesh.position);}}
  if(marker){const point=!run&&!previewing&&vertexMode?vertexPoint(vertexIndex):null;marker.setEnabled(!!point);if(point){marker.position.copyFrom(point);marker.scaling.setAll(Math.max(.2,camera.radius/12));}}
  const renderStart=profile?performance.now():0;scene.render();if(profile){const renderMs=performance.now()-renderStart;profiler.record(delta*1000,simulationMs,renderMs);sustained.record(delta*1000,simulationMs,renderMs);}else sustained.reset();if(onMetrics&&performance.now()-lastMetrics>=750){lastMetrics=performance.now();onMetrics({fps:Math.round(engine.getFps()),meshes:scene.meshes.length,vertices:scene.getTotalVertices(),width:engine.getRenderWidth(),height:engine.getRenderHeight(),renderScale:graphics.renderScale,...(run?{runtime:profiler.snapshot(),sustained:sustained.snapshot()}:{})});}};
- const lostObserver=engine.onContextLostObservable.add(()=>{if(disposed||contextLost)return;contextLost=true;profiler.reset();sustained.reset();clear();audio.stop();onContextStatus?.(true);});
+ const lostObserver=engine.onContextLostObservable.add(()=>{if(disposed||contextLost)return;contextLost=true;profiler.reset();sustained.reset();clear();racePresentation.reset();audio.stop();onContextStatus?.(true);});
  const restoreObserver=engine.onContextRestoredObservable.add(()=>{if(disposed)return;contextLost=false;skipDelta=true;clear();try{engine.resize();if(pendingSync&&authored)sync(authored);if(!run&&authored&&previewTime!==null)applyAnimation(authored,previewTime);refreshShadows();refreshGizmo();onContextStatus?.(false);}catch(error){contextLost=true;onError('Graphics restoration failed: '+String(error));}});
  engine.runRenderLoop(render);
  const observer=new ResizeObserver(()=>{if(!contextLost){sustained.reset();skipDelta=true;engine.resize();}});observer.observe(canvas);
  return {sync,getInput,setRaceSnapshot,frameSelection,resetEditorView,captureDeviceProfile,getPosition():Vec3|null{return run?[...run.state.position]:null;},setPeers,setVertexMode(enabled:boolean,index:number){vertexMode=enabled;vertexIndex=index;refreshGizmo();},setPaused(value:boolean){if(race||contextLost||!run||run.state.won||run.state.logic.lost)return false;paused=value;sustained.reset();skipDelta=true;clear();if(paused)audio.stop();else canvas.focus({preventScroll:true});return true;},setControl(c:Control,active:boolean){if(!run||paused||contextLost)return;if(active){touch.add(c);if(run.project.audio?.enabled)unlock();}else touch.delete(c);},unlockAudio:unlock,preview(project:Project,time:number|null){if(run)return;previewTime=time;previewing=time!==null;sync(project);if(!contextLost&&time!==null)applyAnimation(project,time);refreshGizmo();},setTool(id:string,next:Tool,snapping:boolean){selected=id;tool=next;snap=snapping;refreshGizmo();},start(project:Project,notify:(s:PlayStatus)=>void){
  if(contextLost)throw Error('Graphics context is recovering. Try again after restoration.');
  profiler.reset();sustained.reset();skipDelta=true;const state=begin(project);const player=project.entities.find(e=>e.role==='player')!;
- clearGhosts();race=null;paused=false;previewing=false;previewTime=null;sync(project);clear();camera.maxZ=editorFar;audio.stop();if(project.audio?.enabled){void audio.unlock().then(()=>{if(run?.project===project&&!paused&&!contextLost)audio.play(project.audio!,'start');}).catch(()=>{});}camera.detachControl();camera.alpha=-Math.PI/2;camera.beta=(project.presentation??defaultPresentation).camera==='overhead' ? .08 : .65;camera.radius=(project.presentation??defaultPresentation).distance;run={project,state,world:compileWorld(project),player:player.id,notify,last:'',total:project.entities.filter(e=>e.role==='collectible').length};for(const e of project.entities)if(e.role==='trigger')meshes.get(e.id)?.mesh.setEnabled(false);canvas.focus({preventScroll:true});refreshGizmo();
- },stop(project:Project){profiler.reset();sustained.reset();clearGhosts();race=null;run=null;paused=false;previewing=false;previewTime=null;clear();audio.stop();sync(project);resetOrbitPose();camera.attachControl(canvas,true);},
+ clearGhosts();race=null;racePresentation.reset();paused=false;previewing=false;previewTime=null;sync(project);clear();camera.maxZ=editorFar;audio.stop();if(project.audio?.enabled){void audio.unlock().then(()=>{if(run?.project===project&&!paused&&!contextLost)audio.play(project.audio!,'start');}).catch(()=>{});}camera.detachControl();camera.alpha=-Math.PI/2;camera.beta=(project.presentation??defaultPresentation).camera==='overhead' ? .08 : .65;camera.radius=(project.presentation??defaultPresentation).distance;run={project,state,world:compileWorld(project),player:player.id,notify,last:'',total:project.entities.filter(e=>e.role==='collectible').length};for(const e of project.entities)if(e.role==='trigger')meshes.get(e.id)?.mesh.setEnabled(false);canvas.focus({preventScroll:true});refreshGizmo();
+ },stop(project:Project){profiler.reset();sustained.reset();clearGhosts();race=null;racePresentation.reset();run=null;paused=false;previewing=false;previewTime=null;clear();audio.stop();sync(project);resetOrbitPose();camera.attachControl(canvas,true);},
  dispose(){disposed=true;assetQueue.close();clearGhosts();engine.onContextLostObservable.remove(lostObserver);engine.onContextRestoredObservable.remove(restoreObserver);run=null;audio.dispose();canvas.removeEventListener('pointerdown',unlock);gizmos?.dispose();marker?.dispose(false,true);shadows.dispose();for(const entry of meshes.values())destroy(entry);meshes.clear();observer.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear);document.removeEventListener('visibilitychange',visibility);canvas.removeEventListener('blur',clearKeys);engine.stopRenderLoop(render);scene.dispose();engine.dispose();}};
 }
