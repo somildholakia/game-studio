@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect,type Request} from '@playwright/test';
 import {preview} from 'vite';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import {once} from 'node:events';
@@ -53,6 +53,52 @@ test('editor saves, verifies, restores and isolates private backup history over 
   await panel.getByRole('button',{name:'Save current backup'}).click();await expect(panel.getByRole('status')).toHaveText('Saved backup revision 2.');
   await expect(panel.getByRole('combobox',{name:'Backup revision',exact:true})).toHaveValue('2');await panel.getByLabel('Backup revision',{exact:true}).selectOption('1');await panel.getByRole('button',{name:'Inspect backup revision'}).click();
   await expect(panel.getByRole('status')).toHaveText('Verified revision 1: Treasure Run');
+  const library=page.getByRole('group',{name:'Project library',exact:true});
+  const libraryLabel='Treasure Run (backup r1)';
+  const row=library.locator('.asset-item').filter({hasText:libraryLabel});
+  const saveLocal=panel.getByRole('button',{name:'Save verified backup in Project library',exact:true});
+  // A workspace edit should block replacing the inspected project but must
+  // never be overwritten or prevent archiving the already verified revision.
+  await page.getByRole('button',{name:'Load Meadow Explorer'}).click();
+  await expect(page.locator('footer')).toContainText('Saved on this device');
+  await expect(panel.getByRole('button',{name:'Open verified backup'})).toBeDisabled();
+  const activeRevision=()=>page.evaluate(()=>new Promise<string>((resolve,reject)=>{
+   const open=indexedDB.open('game-studio',1);
+   open.onerror=()=>reject(open.error);open.onsuccess=()=>{
+    const db=open.result,tx=db.transaction('projects','readonly'),stamp=tx.objectStore('projects').get('active:revision');
+    tx.oncomplete=()=>{db.close();if(typeof stamp.result==='string')resolve(stamp.result);else reject(Error('Missing workspace revision'));};
+    tx.onerror=()=>{db.close();reject(tx.error);};
+   };
+  }));
+  const prior=await activeRevision(),remoteBefore=await store.list('a','game'),calls:string[]=[];
+  const observe=(request:Request)=>{if(new URL(request.url()).pathname.startsWith('/v1/projects/'))calls.push(request.method());};
+  page.on('request',observe);
+  try{
+   await page.evaluate(()=>{
+    const original=IDBObjectStore.prototype.add;
+    IDBObjectStore.prototype.add=function(value,key){
+     if(typeof key==='string'&&key.startsWith('library:')){
+      IDBObjectStore.prototype.add=original;
+      throw new DOMException('Fixture library storage full','QuotaExceededError');
+     }
+     return original.call(this,value,key);
+    };
+   });
+   await saveLocal.click();
+   await expect(panel.getByRole('alert')).toContainText('Could not save this verified backup locally');
+   await expect(row).toHaveCount(0);
+   await expect(page.locator('header')).toContainText('Meadow Explorer');
+   expect(await activeRevision()).toBe(prior);
+   await saveLocal.click();
+   await expect(panel.getByRole('status')).toContainText('Saved backup revision 1 in Project library');
+   await expect(row).toHaveCount(1);
+   await expect(panel.getByRole('alert')).toHaveCount(0);
+   await expect(page.locator('header')).toContainText('Meadow Explorer');
+   expect(await activeRevision()).toBe(prior);
+   expect(calls).toEqual([]);
+   expect(await store.list('a','game')).toEqual(remoteBefore);
+  }finally{page.off('request',observe);}
+  await page.getByRole('button',{name:'Load Sky Steps'}).click();
   fault='pretend-success';const initialWrites=writeAttempts;
   await panel.getByRole('button',{name:'Restore as new backup'}).click();
   await expect(panel.getByRole('alert')).toContainText('Backup write could not be verified. Refresh history before retrying.');
@@ -86,6 +132,16 @@ test('editor saves, verifies, restores and isolates private backup history over 
   await other.getByRole('button',{name:'Save current backup'}).click();await expect(other.getByRole('alert')).toContainText('Backup write permission denied');
   await panel.getByRole('button',{name:'Clear backup credentials'}).click();await expect(panel.getByLabel('Backup access token')).toHaveValue('');
   const local=await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}));expect(local).not.toContain(a);expect(local).not.toContain(b);
+  // The archive deliberately survives disconnect and reload, preserves the
+  // original title, and only opens after the user chooses the library copy.
+  await page.getByRole('button',{name:'Load Sky Steps'}).click();
+  await expect(page.locator('footer')).toContainText('Saved on this device');
+  await page.reload();
+  await expect(page.locator('header')).toContainText('Sky Steps');
+  await expect(row.getByText(libraryLabel,{exact:true})).toBeVisible();
+  await row.getByRole('button',{name:'Open',exact:true}).click();
+  await expect(page.locator('header')).toContainText('Treasure Run');
+  await expect(page.locator('header')).not.toContainText('(backup r1)');
  }finally{
   // A timed-out or closed browser must not prevent closing either HTTP server.
   try{await Promise.allSettled([guestContext.close(),hostContext.close()]);}finally{

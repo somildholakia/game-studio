@@ -17,3 +17,8 @@ A backup operation has a 30-second total deadline; the creator can also cancel t
 ## Tenant admission candidate
 
 The private backup server enforces an independent process-local per-tenant admission budget: 120 requests per minute, at most four in-flight operations, and at most 1,024 tracked tenants by default. Different credentials for one tenant share the budget. Entries with active operations cannot be evicted; when the table is full, new tenants fail closed until inactive windows expire. An idempotent release runs even when a storage operation fails. The global request/concurrency cap remains in effect. This limits storage work, not distributed traffic or socket buffering; production ingress, multi-instance quotas and monitoring are still required. Deterministic and real HTTP regressions exercise cross-tenant progress and quota isolation. Full CI required.
+
+
+## Keep a historical copy without switching workspaces
+
+After inspecting and verifying a cloud revision, choose **Save verified backup in Project library** to store the complete authored project as an independent copy on this browser. The library label identifies the revision, while the project keeps its original title, scenes and assets. This creates no remote revision, does not replace the current workspace or write its autosave revision, and remains available even if the current project changed after inspection. Only an already verified revision can be copied. If browser storage rejects the copy, the workspace and cloud history are unchanged and you can retry. Local copies persist across reloads and clearing credentials; manage or delete them in Project library on the same browser. This does not constitute an off-site recovery drill or prove production cloud durability.
