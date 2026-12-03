@@ -64,3 +64,11 @@ it('validates object-scoped zone events',()=>{
  expect(trigger(logic,{score:0,won:false,message:''},'zone-enter','a').message).toBe('Entered');
  expect(trigger(logic,{score:0,won:false,message:''},'zone-enter','b').message).toBe('');
 });
+
+it('round trips opt-in checkpoint restoration without changing legacy and disabled logic',()=>{
+ const bare={autoWin:true,rules:[]};
+ expect(readLogic({...bare,preserveCheckpointProgress:true})).toEqual({...bare,preserveCheckpointProgress:true});
+ expect(readLogic({...bare,preserveCheckpointProgress:false})).toEqual(bare);
+ expect(readLogic(bare)).toEqual(bare);
+ for(const invalid of [null,1,'true',{}])expect(()=>readLogic({...bare,preserveCheckpointProgress:invalid})).toThrow('Invalid checkpoint progress setting');
+});

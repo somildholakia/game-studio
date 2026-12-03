@@ -6,7 +6,8 @@ import {compileBodies,initialBodies,advanceBodies,bodyBounds,type BodyStates} fr
 import {triggerSpec,triggerBounds,MAX_PLATFORMS} from './patrol';
 import {defaults} from './physicsSettings';
 export type Input={x:number;z:number;jump?:boolean};
-export type GameState={position:Vec3;collected:ReadonlySet<string>;won:boolean;velocityY:number;grounded:boolean;platformId:string|null;jumpHeld:boolean;coyoteRemaining:number;bufferRemaining:number;jumps:number;respawns:number;logic:LogicState;insideGoal:boolean;insideGoalIds:ReadonlySet<string>;insideZoneIds:ReadonlySet<string>;openGates:ReadonlySet<string>;checkpointId:string|null;respawnPosition:Vec3;bodies:BodyStates;elapsed:number};
+type CheckpointProgress={score:number;counters?:Readonly<Record<string,number>>;collected:ReadonlySet<string>};
+export type GameState={position:Vec3;collected:ReadonlySet<string>;won:boolean;velocityY:number;grounded:boolean;platformId:string|null;jumpHeld:boolean;coyoteRemaining:number;bufferRemaining:number;jumps:number;respawns:number;logic:LogicState;insideGoal:boolean;insideGoalIds:ReadonlySet<string>;insideZoneIds:ReadonlySet<string>;openGates:ReadonlySet<string>;checkpointId:string|null;checkpointProgress?:CheckpointProgress;respawnPosition:Vec3;bodies:BodyStates;elapsed:number};
 export function begin(project:Project):GameState {
  const spawn=project.entities.find(e=>e.role==='player');
  if(!spawn)throw Error('Add a player spawn before playing.');
@@ -69,7 +70,11 @@ function integrate(world:World,state:GameState,input:Input,dt:number,jump:boolea
  if(p[1]<settings.fallLimit||world.hazards.some(b=>overlaps(p,half,triggerBounds(b,elapsed)))){
  const deaths=state.respawns+1;
  if(world.logic.maxLives!==undefined&&deaths>=world.logic.maxLives){return {...state,position:p,velocityY:0,grounded:false,platformId:null,coyoteRemaining:0,bufferRemaining:0,respawns:deaths,bodies,elapsed,logic:{...state.logic,lost:true,message:'No lives remaining'},won:false};}
- const logic=trigger(world.logic,{score:0,message:'',won:false},'respawn');return {...state,position:[...state.respawnPosition],velocityY:0,grounded:false,platformId:null,coyoteRemaining:0,bufferRemaining:0,collected:new Set(),respawns:state.respawns+1,bodies,elapsed,logic,won:logic.won,insideGoal:false,insideGoalIds:new Set(),insideZoneIds:new Set(),openGates:updateGates(world,logic,state.openGates,{center:state.respawnPosition,half},bodies)};}
+ const saved=world.logic.preserveCheckpointProgress?state.checkpointProgress:undefined;
+ // Restore the checkpoint baseline before evaluating respawn rules. Messages,
+ // one-shot rules, elapsed time, and the physics world are not part of it.
+ const logic=trigger(world.logic,{score:saved?.score??0,message:'',won:false,...(saved?.counters?{counters:{...saved.counters}}:{})},'respawn');
+ return {...state,position:[...state.respawnPosition],velocityY:0,grounded:false,platformId:null,coyoteRemaining:0,bufferRemaining:0,collected:new Set(saved?.collected),respawns:deaths,bodies,elapsed,logic,won:logic.won,insideGoal:false,insideGoalIds:new Set(),insideZoneIds:new Set(),openGates:updateGates(world,logic,state.openGates,{center:state.respawnPosition,half},bodies)};}
  const collected=new Set(state.collected);let logic=state.logic;if(jumped)logic=trigger(world.logic,logic,'jump');if(Math.floor(elapsed+1e-9)>Math.floor(state.elapsed+1e-9))logic=trigger(world.logic,logic,'second',undefined,Math.floor(elapsed+1e-9));let checkpointId=state.checkpointId;let respawnPosition=state.respawnPosition;
  const checkpoint=world.checkpoints.find(c=>overlaps(p,half,c.bounds));if(checkpoint&&checkpoint.id!==checkpointId){checkpointId=checkpoint.id;respawnPosition=[checkpoint.bounds.center[0],checkpoint.bounds.center[1]+checkpoint.bounds.half[1]+half[1]+.05,checkpoint.bounds.center[2]];logic=trigger(world.logic,logic,'checkpoint',checkpoint.id);}
  for(const item of world.pickups)if(!collected.has(item.id)&&overlaps(p,half,triggerBounds(item,elapsed))){collected.add(item.id);logic=trigger(world.logic,logic,'collect',item.id);}
@@ -79,8 +84,13 @@ function integrate(world:World,state:GameState,input:Input,dt:number,jump:boolea
  // Stable authored order: exits before enters. Respawn clears overlap state without emitting exits.
  for(const zone of world.zones)if(state.insideZoneIds.has(zone.id)&&!insideZoneIds.has(zone.id))logic=trigger(world.logic,logic,'zone-exit',zone.id);
  for(const zone of world.zones)if(insideZoneIds.has(zone.id)&&!state.insideZoneIds.has(zone.id))logic=trigger(world.logic,logic,'zone-enter',zone.id);
+ // Capture after this sample's ordered rules, including checkpoint and
+ // pickup events that happen in the same simulation substep.
+ const checkpointProgress=world.logic.preserveCheckpointProgress&&checkpointId!==state.checkpointId
+  ?{score:logic.score,counters:logic.counters&&{...logic.counters},collected:new Set(collected)}
+  :state.checkpointProgress;
  const won=!logic.lost&&(logic.won||(world.logic.autoWin&&insideGoal&&world.pickups.every(e=>collected.has(e.id))));
- return {...state,position:p,velocityY:vy,grounded:landed,platformId,coyoteRemaining:jumped?0:landed?(settings.coyoteTime??0):Math.max(0,state.coyoteRemaining-dt),bufferRemaining:jumped?0:Math.max(0,queued-dt),jumps:state.jumps+Number(jumped),collected,won,logic,insideGoal,insideGoalIds,insideZoneIds,openGates:updateGates(world,logic,state.openGates,{center:p,half},bodies),checkpointId,respawnPosition,bodies,elapsed};
+ return {...state,position:p,velocityY:vy,grounded:landed,platformId,coyoteRemaining:jumped?0:landed?(settings.coyoteTime??0):Math.max(0,state.coyoteRemaining-dt),bufferRemaining:jumped?0:Math.max(0,queued-dt),jumps:state.jumps+Number(jumped),collected,won,logic,insideGoal,insideGoalIds,insideZoneIds,openGates:updateGates(world,logic,state.openGates,{center:p,half},bodies),checkpointId,...(checkpointProgress?{checkpointProgress}:{}),respawnPosition,bodies,elapsed};
 }
 export function advance(world:World,state:GameState,input:Input,dt:number):GameState{
  if(state.won||state.logic.lost)return state;

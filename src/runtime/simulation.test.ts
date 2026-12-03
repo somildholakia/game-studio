@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {begin,step} from './simulation';
+import {advance,begin,compileWorld,step} from './simulation';
 import {entity,type Project} from '../core/project';
 function world():Project {
  const player={...entity('box'),role:'player' as const,position:[0,1,0] as [number,number,number]};
@@ -207,3 +207,79 @@ describe('moving one-way platforms',()=>{
 
 import {skyTransitTemplate} from '../core/templates';
 it('completes Sky Transit by riding the shuttle, collecting its key and opening the gate',()=>{const p=skyTransitTemplate();const gate=p.entities.find(e=>e.gate)!;let s=begin(p);expect(s.openGates.has(gate.id)).toBe(false);for(let i=0;i<100&&!s.won;i++)s=step(p,s,{x:0,z:0},.05);expect(s.logic.counters?.keys).toBe(1);expect(s.openGates.has(gate.id)).toBe(true);expect(s.won).toBe(true);});
+
+describe('opt-in checkpoint progress',()=>{
+ it('restores the activated checkpoint score, pickups and counters before respawn rules',()=>{
+  const p:Project={version:1,name:'Persistent camp',entities:[
+   {...entity('box'),role:'player',position:[0,.75,0]},
+   {...entity('box'),id:'first',role:'collectible',position:[1.5,.75,0],scale:[.25,.25,.25]},
+   {...entity('box'),id:'checkpoint',role:'checkpoint',position:[3,.2,0],scale:[.25,.2,.45]},
+   {...entity('box'),id:'late',role:'collectible',position:[6,.75,0],scale:[.25,.25,.25]},
+   {...entity('box'),id:'hazard',role:'hazard',position:[10,.75,0]},
+   {...entity('box'),id:'gate',role:'solid',position:[12,1,3],gate:{key:'keys',comparison:'eq',value:1}},
+  ],logic:{autoWin:false,maxLives:3,preserveCheckpointProgress:true,rules:[
+   {id:'points',event:'collect',minScore:0,action:{kind:'score',amount:10}},
+   {id:'key',event:'collect',minScore:0,action:{kind:'counter',key:'keys',mode:'add',amount:1}},
+   {id:'cp',event:'checkpoint',once:true,minScore:0,action:{kind:'score',amount:5}},
+   {id:'back',event:'respawn',minScore:15,condition:{key:'keys',comparison:'eq',value:1},action:{kind:'message',text:'Back to camp'}},
+  ]}};
+  const world=compileWorld(p);let state=begin(p);
+  const until=(condition:()=>boolean,x:number)=>{for(let i=0;i<600&&!condition();i++)state=advance(world,state,{x,z:0},1/60);expect(condition()).toBe(true);};
+  until(()=>state.collected.size===2,1);
+  expect(state.logic.score).toBe(25);
+  expect(state.logic.counters?.keys).toBe(2);
+  expect(state.openGates.has('gate')).toBe(false);
+  expect(state.logic.firedRules?.has('cp')).toBe(true);
+  until(()=>state.position[0]<3,-1);
+  expect(state.checkpointProgress?.score).toBe(15);
+  const elapsed=state.elapsed;
+  until(()=>state.respawns===1,1);
+  expect(state.position[0]).toBeCloseTo(3);
+  expect([...state.collected]).toEqual(['first']);
+  expect(state.logic.score).toBe(15);
+  expect(state.logic.counters?.keys).toBe(1);
+  expect(state.logic.message).toBe('Back to camp');
+  expect(state.logic.firedRules?.has('cp')??false).toBe(false);
+  expect(state.openGates.has('gate')).toBe(true);
+  expect(state.elapsed).toBeGreaterThan(elapsed);
+  until(()=>state.collected.size===2,1);
+  expect(state.logic.score).toBe(25);
+  expect(state.logic.counters?.keys).toBe(2);
+  expect(begin(p).checkpointProgress).toBeUndefined();
+ });
+ it('still resets before a checkpoint and does not grant more lives',()=>{
+  const p:Project={version:1,name:'Before camp',entities:[
+   {...entity('box'),role:'player',position:[0,.75,0]},
+   {...entity('box'),id:'first',role:'collectible',position:[1.5,.75,0]},
+   {...entity('box'),role:'hazard',position:[4,.75,0]},
+   {...entity('box'),role:'checkpoint',position:[10,.2,0]},
+  ],logic:{autoWin:false,maxLives:2,preserveCheckpointProgress:true,rules:[{id:'points',event:'collect',minScore:0,action:{kind:'score',amount:10}}]}};
+  const world=compileWorld(p);let state=begin(p);
+  for(let i=0;i<240&&state.respawns<1;i++)state=advance(world,state,{x:1,z:0},1/60);
+  expect(state.respawns).toBe(1);expect(state.checkpointProgress).toBeUndefined();expect(state.collected.size).toBe(0);expect(state.logic.score).toBe(0);
+  for(let i=0;i<240&&!state.logic.lost;i++)state=advance(world,state,{x:1,z:0},1/60);
+  expect(state.respawns).toBe(2);expect(state.logic.lost).toBe(true);expect(state.logic.message).toBe('No lives remaining');
+ });
+});
+
+it('captures a pickup on the same step as a newly activated checkpoint and replaces the previous snapshot',()=>{
+ const camp={...entity('box'),id:'next',role:'checkpoint' as const,position:[6,.2,0] as [number,number,number],scale:[.25,.2,.4] as [number,number,number]};
+ const p:Project={version:1,name:'Two camps',entities:[
+  {...entity('box'),role:'player',position:[0,.75,0]},
+  {...camp,id:'earlier',position:[3,.2,0]},camp,{...camp,id:'camp-key',role:'collectible'},
+  {...entity('box'),role:'hazard',position:[10,.75,0]},
+ ],logic:{autoWin:false,preserveCheckpointProgress:true,rules:[
+  {id:'points',event:'collect',minScore:0,action:{kind:'score',amount:20}},
+ ]}};
+ const world=compileWorld(p);let state=begin(p);
+ const until=(condition:()=>boolean)=>{for(let i=0;i<480&&!condition();i++)state=advance(world,state,{x:1,z:0},1/60);expect(condition()).toBe(true);};
+ until(()=>state.checkpointId==='earlier');
+ expect(state.checkpointProgress?.collected.size).toBe(0);
+ until(()=>state.checkpointId==='next');
+ expect([...state.checkpointProgress!.collected]).toEqual(['camp-key']);
+ expect(state.checkpointProgress?.score).toBe(20);
+ until(()=>state.respawns===1);
+ expect([...state.collected]).toEqual(['camp-key']);
+ expect(state.logic.score).toBe(20);
+ expect(state.position[0]).toBeCloseTo(6);
+});
