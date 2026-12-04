@@ -1,14 +1,19 @@
 import type {Entity,Vec3} from '../core/project';
 import {bounds,type Bounds} from './collision';
-export type Patrol={offset:Vec3;period:number};
+export type Patrol={offset:Vec3;period:number;startDelay?:number};
 export const MAX_PLATFORMS=128;
+export const MAX_PATROL_START_DELAY=120;
 export const defaultPatrol:Patrol={offset:[3,0,0],period:4};
 export function readPatrol(raw:unknown):Patrol{
  const p=raw as Patrol;if(!p||!Array.isArray(p.offset)||p.offset.length!==3||!p.offset.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=100)||typeof p.period!=='number'||!Number.isFinite(p.period)||p.period<.5||p.period>120)throw Error('Invalid patrol settings');
- return {offset:[...p.offset],period:p.period};
+ const startDelay=p.startDelay;
+ if(startDelay!==undefined&&(!Number.isFinite(startDelay)||startDelay<0||startDelay>MAX_PATROL_START_DELAY))throw Error('Invalid patrol start delay');
+ return {offset:[...p.offset],period:p.period,...(startDelay?{startDelay}:{})};
 }
 export function patrolPosition(origin:Vec3,patrol:Patrol,time:number):Vec3{
- const phase=((time%patrol.period)+patrol.period)%patrol.period/patrol.period;
+ const delay=patrol.startDelay??0;
+ const elapsed=delay>0?Math.max(0,time-delay):time;
+ const phase=((elapsed%patrol.period)+patrol.period)%patrol.period/patrol.period;
  const f=phase<.5?phase*2:2-phase*2;
  return origin.map((n,i)=>n+patrol.offset[i]*f) as Vec3;
 }
