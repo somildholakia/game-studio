@@ -3,12 +3,12 @@ import {orderedScenes} from './scenes';
 import {bounds,overlaps} from '../runtime/collision';
 import {eventSourceRole,matchesCounter,trigger,defaultLogic} from '../runtime/rules';
 import {MAX_BODIES} from '../runtime/bodies';
-export type Diagnostic={severity:'error'|'warning';level:string;message:string;entityId?:string};
+export type Diagnostic={severity:'error'|'warning';level:string;levelId:string;message:string;entityId?:string};
 export function diagnose(p:Project):Diagnostic[]{
  const result:Diagnostic[]=[];
  const scenes=orderedScenes(p);
  for(const level of scenes){
- const add=(severity:Diagnostic['severity'],message:string,entityId?:string)=>result.push({severity,level:level.name,message,entityId});
+ const add=(severity:Diagnostic['severity'],message:string,entityId?:string)=>result.push({severity,level:level.name,levelId:level.id,message,entityId});
  const player=level.entities.find(e=>e.role==='player');const bodies=level.entities.filter(e=>e.role==='dynamic');
  if(!player)add('error','Add a player spawn.');
  if(level.entities.filter(e=>e.role==='player').length>1)add('error','Only one player is allowed per level.');
