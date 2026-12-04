@@ -59,6 +59,7 @@ function integrate(world:World,state:GameState,input:Input,dt:number,jump:boolea
  if(surface+half[1]>p[1]+1e-6){const rise=surface+half[1]-p[1];if(!follows||moveAxis(p,half,1,rise,solids).hit){p[0]=state.position[0];p[2]=state.position[2];surface=oldSurface;}else p[1]+=rise;}
  let vy=jumped?settings.jumpSpeed:state.velocityY;
  vy-=settings.gravity*dt;
+ if(settings.maxFallSpeed)vy=Math.max(vy,-settings.maxFallSpeed);
  const vertical=moveAxis(p,half,1,vy*dt,solids);let nextY=vertical.position;let landed=vertical.hit&&vy<0;
  if(vy<=0)for(const floor of floors){const top=floor.center[1]+floor.half[1]+half[1];if(overlaps(p,half,floor,[0,2])&&p[1]>=top-1e-6&&nextY<=top){nextY=Math.max(nextY,top);landed=true;}}
  if(vy<=0&&Number.isFinite(surface)){const top=surface+half[1];const crossing=p[1]>=top-1e-6&&nextY<=top;const downhill=wasOnTerrain&&!jumped&&Math.abs(surface-oldSurface)<=.5&&p[1]>=top-1e-6;
