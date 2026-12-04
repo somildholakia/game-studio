@@ -37,6 +37,7 @@ import {CloudBackupPanel} from './editor/CloudBackupPanel';
 import {ProjectPanel} from './editor/ProjectPanel';
 import {ProjectBundlePanel} from './editor/ProjectBundlePanel';
 import {HostedPublishPanel} from './editor/HostedPublishPanel';
+import {downloadProjectJson} from './editor/projectDownload';
 import {QuickGameGeneratorPanel} from './editor/QuickGameGeneratorPanel';
 import {CollaborationPanel} from './editor/CollaborationPanel';
 import {AIPlanPanel} from './editor/AIPlanPanel';
@@ -167,7 +168,7 @@ function Editor({boot}:{boot:Boot}){
   }catch{setRecoveryNote('Could not save a recovery copy. Your current edits are still open. Use Export project to keep a file backup.');}
   finally{recovering.current=false;setRecoveryBusy(false);}
  };
- const save=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='world.game-studio.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+ const save=()=>downloadProjectJson(p);
  const exportPlayable=async(scope:PlayableExportScope)=>{if(exportingPlayable.current||playingRef.current)return;exportingPlayable.current=true;setPlayableBusy(scope);setPlayableError('');
   try{await downloadGame(p,scope);}catch(e){setPlayableError(e instanceof Error?e.message:String(e));}
   finally{exportingPlayable.current=false;setPlayableBusy(null);}
