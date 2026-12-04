@@ -6,3 +6,15 @@ describe('moving triggers',()=>{
 });
 
 it('fires one second event per simulated second and one jump event per held input',()=>{const p:Project={version:1,name:'Timer',entities:[{...entity('box'),role:'player',position:[0,.75,0]}],logic:{autoWin:false,rules:[{id:'timer',event:'second',minScore:0,action:{kind:'score',amount:1}},{id:'jump',event:'jump',minScore:0,action:{kind:'score',amount:100}}]}};let s=begin(p);for(let i=0;i<20;i++)s=step(p,s,{x:0,z:0},.05);expect(s.logic.score).toBe(1);for(let i=0;i<40;i++)s=step(p,s,{x:0,z:0,jump:true},.05);expect(s.logic.score).toBe(103);});
+
+it('holds a patrol at the origin once, then follows its unchanged repeating path',()=>{
+ const base={offset:[4,0,-2] as [number,number,number],period:4},origin:[number,number,number]=[0,1,0];
+ const patrol=readPatrol({...base,startDelay:3.5});
+ expect(patrol.startDelay).toBe(3.5);
+ expect(patrolPosition(origin,patrol,2)).toEqual(origin);
+ expect(patrolPosition(origin,patrol,3.5)).toEqual(origin);
+ for(const time of [0,1,2,3,4,5,9])expect(patrolPosition(origin,patrol,time+3.5)).toEqual(patrolPosition(origin,base,time));
+ expect(readPatrol({...base,startDelay:0})).toEqual(base);
+ expect(readPatrol({...base,startDelay:120}).startDelay).toBe(120);
+ for(const startDelay of [-.1,120.1,NaN,Infinity,'3',null])expect(()=>readPatrol({...base,startDelay})).toThrow('Invalid patrol start delay');
+});
