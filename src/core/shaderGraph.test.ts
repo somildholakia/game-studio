@@ -1,3 +1,4 @@
+import {pruneShaderGraph} from './shaderGraph';
 import {describe,it,expect} from 'vitest';
 import {compileShaderGraph,readShaderGraph,defaultShaderGraph} from './shaderGraph';
 import {entity,parseProject} from './project';
@@ -14,3 +15,17 @@ describe('bounded shader graph',()=>{
 });
 
 it('rejects excessive shader graph references across scene and prefab snapshots',()=>{const entities=Array.from({length:65},()=>({...entity('box'),shader:defaultShaderGraph}));expect(()=>parseProject(JSON.stringify({version:1,name:'x',entities}))).toThrow(/reference limit/);});
+
+it('prunes disconnected branches, preserves shared inputs and keeps output last',()=>{
+ const graph=readShaderGraph({version:1,nodes:[
+  {kind:'color',color:'#ff00ff'},{kind:'base'},{kind:'color',color:'#ffffff'},
+  {kind:'multiply',a:0,b:2},{kind:'mix',a:1,b:2,factor:.5},
+  {kind:'mix',a:3,b:3,factor:.25},
+ ]});
+ const expected=readShaderGraph({version:1,nodes:[
+  graph.nodes[0],graph.nodes[2],{kind:'multiply',a:0,b:1},{kind:'mix',a:2,b:2,factor:.25},
+ ]});
+ expect(pruneShaderGraph(graph)).toEqual(expected);
+ expect(graph.nodes).toHaveLength(6);
+ expect(pruneShaderGraph(expected)).toBe(expected);
+});
