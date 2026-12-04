@@ -33,6 +33,47 @@ export function extrudeFace(m:MeshData,index:number,distance:number):MeshData{
 export function reverseFace(m:MeshData,index:number):MeshData{
  if(!m.triangles[index])throw Error('Choose a face');return readMesh({...m,triangles:m.triangles.map((t,i)=>i===index?[t[0],t[2],t[1]]:t)});
 }
+/** Orient each shared-edge component to its first face; never guess which side is outward. */
+export function orientMeshFaces(raw:MeshData):MeshData{
+ const mesh=readMesh(raw),faces=mesh.triangles;
+ const edges=new Map<string,{face:number;ascending:boolean;paired:boolean}>();
+ const neighbors:Array<Array<{face:number;invert:boolean}>>=faces.map(()=>[]);
+ const uniqueFaces=new Set<string>();
+ for(const [face,indices] of faces.entries()){
+  const triangleKey=[...indices].sort((a,b)=>a-b).join(':');
+  if(uniqueFaces.has(triangleKey))throw Error('Remove duplicate faces with Clean mesh first');
+  uniqueFaces.add(triangleKey);
+  const [a,b,c]=indices.map(i=>mesh.vertices[i]);
+  if(Math.hypot(...cross(sub(b,a),sub(c,a)))<1e-9)throw Error('Remove degenerate faces with Clean mesh first');
+  for(let i=0;i<3;i++){
+   const u=indices[i],v=indices[(i+1)%3],ascending=u<v;
+   const key=ascending?u+':'+v:v+':'+u;
+   const edge=edges.get(key);
+   if(!edge){edges.set(key,{face,ascending,paired:false});continue;}
+   if(edge.paired)throw Error('Cannot orient a shared edge with more than two faces');
+   edge.paired=true;
+   const invert=edge.ascending===ascending;
+   neighbors[face].push({face:edge.face,invert});
+   neighbors[edge.face].push({face,invert});
+  }
+ }
+ const flipped=new Array<boolean|undefined>(faces.length);
+ for(let first=0;first<faces.length;first++){
+  if(flipped[first]!==undefined)continue;
+  flipped[first]=false;
+  const stack=[first];
+  while(stack.length){
+   const face=stack.pop()!;
+   for(const n of neighbors[face]){
+    const next=flipped[face]!==n.invert;
+    if(flipped[n.face]===undefined){flipped[n.face]=next;stack.push(n.face);}
+    else if(flipped[n.face]!==next)throw Error('Face winding cannot be made consistent on this surface');
+   }
+  }
+ }
+ if(!flipped.some(Boolean))return raw;
+ return {...mesh,triangles:faces.map(([a,b,c],i)=>flipped[i]?[a,c,b]:[a,b,c])};
+}
 export function mirrorMesh(m:MeshData,axis:0|1|2):MeshData{
  return readMesh({vertices:m.vertices.map(v=>v.map((n,i)=>i===axis?-n:n)),triangles:m.triangles.map(t=>[t[0],t[2],t[1]])});
 }
