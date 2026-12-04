@@ -28,6 +28,14 @@ export function captureMaterial(name:string,e:Entity):MaterialPreset{
  if(e.shader)throw Error('Restore PBR before saving a material preset');
  return readMaterialPreset({name:name.trim(),color:e.color,material:e.material??{metallic:0,roughness:.65,emissive:'#000000'}});
 }
+export function updateMaterialPreset(presets:MaterialPreset[],name:string,e:Entity):MaterialPreset[]{
+ const index=presets.findIndex(p=>p.name===name);
+ if(index<0)throw Error('Select an existing material preset');
+ const updated=captureMaterial(name,e);
+ const previous=readMaterialPreset(presets[index]);
+ if(JSON.stringify(previous)===JSON.stringify(updated))return presets;
+ return presets.map((p,i)=>i===index?updated:p);
+}
 export function applyMaterial(e:Entity,preset:MaterialPreset):Entity{
  if(e.kind==='model')throw Error('Imported models use their own materials');
  const p=readMaterialPreset(preset);return {...e,color:p.color,material:p.material,shader:undefined};

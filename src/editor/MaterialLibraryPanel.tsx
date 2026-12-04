@@ -1,9 +1,11 @@
 import {useRef,useState} from 'react';
 import type {Entity} from '../core/project';
-import {applyMaterial,builtInMaterials,captureMaterial,MAX_MATERIAL_PRESETS,readMaterialLibrary,renameMaterialPreset,type MaterialPreset} from '../core/materialLibrary';
+import {applyMaterial,builtInMaterials,captureMaterial,MAX_MATERIAL_PRESETS,readMaterialLibrary,renameMaterialPreset,updateMaterialPreset,type MaterialPreset} from '../core/materialLibrary';
 export function MaterialLibraryPanel({entity,presets,onApply,onChange,onError}:{entity:Entity;presets:MaterialPreset[];onApply:(e:Entity)=>void;onChange:(p:MaterialPreset[])=>void;onError:(message:string)=>void}){
  const [name,setName]=useState('');
  const [selected,setSelected]=useState(''),[draft,setDraft]=useState(''),[renameError,setRenameError]=useState('');
+ const [updateName,setUpdateName]=useState('');
+ const updateSource=presets.find(p=>p.name===updateName)??presets[0];
  const renameInput=useRef<HTMLInputElement>(null);
  const source=presets.find(p=>p.name===selected)??presets[0];
  function rename(){
@@ -31,6 +33,16 @@ export function MaterialLibraryPanel({entity,presets,onApply,onChange,onError}:{
   <button type="button" disabled={!draft.trim()||draft.trim()===source.name} onClick={rename}>Rename preset</button>
   <p className="hint">Only the saved preset name changes. Materials already applied to objects stay the same.</p>
   {renameError&&<p role="alert">{renameError}</p>}
+ </details>}
+ {updateSource&&<details><summary>Update a saved preset</summary>
+  <label>Saved preset to update<select value={updateSource.name} onChange={e=>setUpdateName(e.target.value)}>
+   {presets.map(p=><option key={p.name} value={p.name}>{p.name}</option>)}
+  </select></label>
+  <button type="button" disabled={!!entity.material?.imageTexture||!!entity.shader} onClick={()=>safe(()=>{
+   const next=updateMaterialPreset(presets,updateSource.name,entity);
+   if(next!==presets)onChange(next);
+  })}>Update preset from this object</button>
+  <p className="hint">Replaces the selected preset’s color and PBR settings, including its procedural texture. Other objects keep their current materials.</p>
  </details>}
  {presets.map(p=><div key={p.name} className="tools"><button onClick={()=>safe(()=>onApply(applyMaterial(entity,p)))}>Apply saved {p.name}</button><button onClick={()=>onChange(presets.filter(x=>x.name!==p.name))}>Delete saved {p.name}</button></div>)}
  </fieldset>;
