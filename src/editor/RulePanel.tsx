@@ -1,14 +1,37 @@
+import {useRef,useState} from 'react';
 import {events,defaultLogic,eventSourceRole,type Logic,type Rule,type Action,type EventKind,type CounterCondition} from '../runtime/rules';
 import {cues,type Cue} from '../runtime/audio';
 import type {Entity} from '../core/project';
 export function RulePanel({value,onChange,disabled,entities}:{value?:Logic;onChange:(logic:Logic)=>void;disabled:boolean;entities:Entity[]}){
  const logic=value??defaultLogic;const edit=(id:string,patch:Partial<Rule>)=>onChange({...logic,rules:logic.rules.map(r=>r.id===id?{...r,...patch}:r)});
+ const [selectedRule,setSelectedRule]=useState(''),[newPosition,setNewPosition]=useState('');
+ const positionInput=useRef<HTMLSelectElement>(null);
+ const sourceIndex=logic.rules.findIndex(rule=>rule.id===selectedRule);
+ const targetIndex=Number(newPosition)-1;
+ const canMove=sourceIndex>=0&&Number.isInteger(targetIndex)&&targetIndex>=0&&targetIndex<logic.rules.length&&sourceIndex!==targetIndex;
+ function moveRule(){
+  if(!canMove)return;
+  const rules=[...logic.rules];
+  const [rule]=rules.splice(sourceIndex,1);rules.splice(targetIndex,0,rule);
+  positionInput.current?.focus({preventScroll:true});
+  onChange({...logic,rules});setNewPosition('');
+ }
  const action=(kind:Action['kind']):Action=>kind==='score'?{kind,amount:10}:kind==='message'?{kind,text:'Nice work!'}:kind==='counter'?{kind,key:'keys',mode:'add',amount:1}:kind==='sound'?{kind,cue:'checkpoint'}:kind==='lose'?{kind:'lose'}:{kind:'win'};
  return <fieldset disabled={disabled}><legend>Gameplay Studio · Events</legend><label><input type="checkbox" checked={logic.autoWin} onChange={e=>onChange({...logic,autoWin:e.target.checked})}/> Win at goal after collecting everything</label>
  <label><input type="checkbox" checked={logic.maxLives!==undefined} onChange={e=>onChange({...logic,maxLives:e.target.checked?3:undefined})}/> Limit player lives</label>{logic.maxLives!==undefined&&<label>Starting lives<input type="number" min="1" max="99" step="1" value={logic.maxLives} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&n>=1&&n<=99)onChange({...logic,maxLives:n});}}/></label>}
  <label><input type="checkbox" checked={!!logic.preserveCheckpointProgress} onChange={e=>onChange({...logic,preserveCheckpointProgress:e.target.checked?true:undefined})}/> Keep progress at checkpoints</label>
  {logic.preserveCheckpointProgress&&<p className="hint">Respawning restores the score, pickups and counters saved when the current checkpoint became active. Lives and the level clock are not restored.</p>}
  <p className="hint">Rules run top to bottom when an event occurs. Jump fires on a grounded jump; second fires once per simulated second; optional timing sets the first second and repeat interval. Counters start at zero, can gate later rules, and normally reset on respawn. No code required.</p>
+ {logic.rules.length>1&&<details><summary>Move a rule to a position</summary>
+  <label>Rule to move<select value={sourceIndex>=0?selectedRule:''} onChange={e=>{setSelectedRule(e.target.value);setNewPosition('');}}>
+   <option value="">Choose a rule</option>{logic.rules.map((rule,index)=><option key={rule.id} value={rule.id}>Rule {index+1} · {rule.event} → {rule.action.kind}</option>)}
+  </select></label>
+  <label>New rule position<select ref={positionInput} value={targetIndex<logic.rules.length?newPosition:''} onChange={e=>setNewPosition(e.target.value)}>
+   <option value="">Choose a position</option>{logic.rules.map((rule,index)=><option key={rule.id} value={index+1}>{index+1}</option>)}
+  </select></label>
+  <button type="button" disabled={!canMove} onClick={moveRule}>Move rule</button>
+  <p className="hint">Other rules keep their relative order. Moving a rule uses one Undo step.</p>
+ </details>}
  {logic.rules.map((r,i)=><fieldset key={r.id}><legend>Rule {i+1}</legend><label>When<select value={r.event} onChange={e=>edit(r.id,{event:e.target.value as EventKind,sourceId:undefined,timing:undefined})}>{events.map(e=><option key={e}>{e}</option>)}</select></label>
  {eventSourceRole(r.event)&&<label>Event object<select aria-label="Event object" value={r.sourceId??''} onChange={e=>edit(r.id,{sourceId:e.target.value||undefined})}><option value="">Any matching object</option>{r.sourceId&&!entities.some(e=>e.id===r.sourceId&&e.role===eventSourceRole(r.event))&&<option value={r.sourceId}>Missing or incompatible object</option>}{entities.filter(e=>e.role===eventSourceRole(r.event)).map(e=><option key={e.id} value={e.id}>{e.name} ({e.id.slice(0,8)})</option>)}</select></label>}
  {r.event==='second'&&<><label><input type="checkbox" checked={!!r.timing} onChange={e=>edit(r.id,{timing:e.target.checked?{start:5,repeat:0}:undefined})}/> Custom event timing</label>{r.timing&&<><label>First second<input type="number" min="1" max="3600" step="1" value={r.timing.start} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&n>=1&&n<=3600)edit(r.id,{timing:{...r.timing!,start:n}});}}/></label><label>Repeat interval (0 = once)<input type="number" min="0" max="3600" step="1" value={r.timing.repeat} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&n>=0&&n<=3600)edit(r.id,{timing:{...r.timing!,repeat:n}});}}/></label></>}</>}
