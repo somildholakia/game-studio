@@ -1,0 +1,41 @@
+import {expect,test} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+import {defaultAudio} from '../src/runtime/audio';
+import {treasureTemplate} from '../src/core/templates';
+import type {Project} from '../src/core/project';
+
+test('edit a synthesized fallback without replacing its WAV',async({page})=>{
+ await page.addInitScript(()=>{
+  const state=window as Window&{fallbackEvents:string[]};state.fallbackEvents=[];
+  const sampleStart=AudioBufferSourceNode.prototype.start,toneStart=OscillatorNode.prototype.start;
+  AudioBufferSourceNode.prototype.start=function(when?:number){sampleStart.call(this,when);state.fallbackEvents.push('sample:'+this.buffer?.length);};
+  OscillatorNode.prototype.start=function(when?:number){toneStart.call(this,when);state.fallbackEvents.push('tone:'+this.frequency.value);};
+ });
+ const pcm=Buffer.alloc(16000*2);
+ const fixture:Project={...treasureTemplate(),audio:{...defaultAudio,samples:{collect:{name:'Retained.wav',data:pcm.toString('base64')}}}};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'fallback-edit.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const audio=page.getByRole('group',{name:'Audio Studio · Event sounds',exact:true});
+ await expect(audio.getByText('Retained.wav',{exact:true})).toBeVisible();
+ const frequency=audio.getByRole('slider',{name:/^Frequency \(Hz\)/});
+ const original=defaultAudio.tones.collect.frequency;
+ await expect(frequency).toBeEnabled({timeout:5000});
+ await frequency.focus();await page.keyboard.press('ArrowRight');
+ await expect(frequency).toHaveValue(String(original+1));
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(frequency).toHaveValue(String(original));
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(frequency).toHaveValue(String(original+1));
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await expect(frequency).toHaveValue(String(original+1));
+ const events=()=>page.evaluate(()=>(window as Window&{fallbackEvents:string[]}).fallbackEvents);
+ await audio.getByRole('button',{name:'Preview sound',exact:true}).click();
+ await expect.poll(events).toEqual(['sample:16000']);
+ await audio.getByRole('button',{name:'Preview synthesized fallback',exact:true}).click();
+ await expect.poll(events).toEqual(['sample:16000','tone:'+(original+1)]);
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const exported:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ expect(exported.audio).toEqual({...fixture.audio,tones:{...defaultAudio.tones,collect:{...defaultAudio.tones.collect,frequency:original+1}}});
+});
