@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';import {capture,sample,readClip,retimeKeyframe,scaleClipDuration} from './animation';import {entity,duplicateEntity} from './project';
+import {describe,it,expect} from 'vitest';import {capture,copyKeyframe,sample,readClip,retimeKeyframe,scaleClipDuration} from './animation';import {entity,duplicateEntity} from './project';
 describe('transform clips',()=>{it('captures and interpolates ordered poses',()=>{let e=entity('box');e.position=[0,0,0];e.animation=capture(e,0);e.position=[4,2,-2];const clip=capture(e,2);expect(sample(clip,1).position).toEqual([2,1,-1]);expect(sample(clip,3).position).toEqual([2,1,-1]);expect(sample({...clip,loop:false},9).position).toEqual([4,2,-2]);});it('rejects missing zero, duplicates and non-finite values',()=>{const e=entity('box'),clip=capture(e,0);expect(()=>readClip({...clip,keys:[{...clip.keys[0],time:1}]})).toThrow();expect(()=>readClip({...clip,keys:[clip.keys[0],clip.keys[0]]})).toThrow();});});
 
 it('offsets animation positions when duplicating an object',()=>{const e=entity('box');e.animation=capture(e,0);const copy=duplicateEntity(e);expect(copy.animation?.keys[0].position[0]).toBe(e.position[0]+1);expect(e.animation.keys[0].position[0]).toBe(e.position[0]);});
@@ -53,4 +53,22 @@ it('scales clip time proportionally while preserving poses and ping-pong timing'
  for(const duration of [0,-1,61,NaN,Infinity])expect(()=>scaleClipDuration(clip,duration)).toThrow('above 0');
  expect(()=>scaleClipDuration(clip,Number.MIN_VALUE)).toThrow('distinct keyframe times');
  expect(JSON.stringify(clip)).toBe(before);
+});
+
+it('copies authored poses without aliasing arrays, mutating the clip or overwriting keys',()=>{
+ const prop=entity('box');
+ prop.animation={...capture(prop,0),interpolation:'smooth',pingPong:true};
+ prop.position=[4,1,0];prop.rotation=[1,0,0];prop.scale=[2,1,1];
+ const clip=capture(prop,2),before=structuredClone(clip);
+ const result=copyKeyframe(clip,0,1);
+ expect(result).toEqual({...before,keys:[before.keys[0],{...before.keys[0],time:1},before.keys[1]]});
+ const appended=copyKeyframe(clip,2,60);
+ const source=clip.keys[1],copy=appended.keys[2];
+ for(const field of ['position','rotation','scale'] as const)expect(copy[field]).not.toBe(source[field]);
+ expect(clip).toEqual(before);
+ expect(()=>copyKeyframe(clip,3,4)).toThrow('existing keyframe');
+ expect(()=>copyKeyframe(clip,0,2)).toThrow('already exists');
+ for(const time of [0,-1,61,NaN,Infinity])expect(()=>copyKeyframe(clip,0,time)).toThrow('above 0');
+ const full={...clip,keys:Array.from({length:128},(_,i)=>({...source,time:i/4}))};
+ expect(()=>copyKeyframe(full,0,60)).toThrow('128 keyframes');
 });

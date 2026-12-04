@@ -27,6 +27,15 @@ export function retimeKeyframe(clip:Clip,from:number,to:number):Clip{
  if(clip.keys.some(key=>key.time===to))throw Error('A keyframe already exists at that time.');
  return readClip({...clip,keys:clip.keys.map(key=>key===original?{...key,time:to}:key).sort((a,b)=>a.time-b.time)});
 }
+export function copyKeyframe(clip:Clip,from:number,to:number):Clip{
+ const original=clip.keys.find(key=>key.time===from);
+ if(!original)throw Error('Select an existing keyframe.');
+ if(!Number.isFinite(to)||to<=0||to>60)throw Error('Choose a new time above 0 and up to 60 seconds.');
+ if(clip.keys.some(key=>key.time===to))throw Error('A keyframe already exists at that time.');
+ if(clip.keys.length>=128)throw Error('This clip already has 128 keyframes.');
+ const key:Keyframe={time:to,position:[...original.position],rotation:[...original.rotation],scale:[...original.scale]};
+ return readClip({...clip,keys:[...clip.keys,key].sort((a,b)=>a.time-b.time)});
+}
 export function scaleClipDuration(clip:Clip,duration:number):Clip{
  const previous=clip.keys.at(-1)?.time??0;
  if(previous<=0)throw Error('Add another keyframe before scaling the clip.');
