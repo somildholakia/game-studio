@@ -31,6 +31,6 @@ test('compare a WAV override with the retained tone without editing the project'
  await page.getByRole('button',{name:'Export project',exact:true}).click();
  const exported:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
  expect(exported.audio).toEqual(fixture.audio);
- await audio.getByLabel('Sound event',{exact:true}).selectOption('jump');
+ await audio.getByRole('combobox',{name:/^Sound event/}).selectOption('jump');
  await expect(fallback).toHaveCount(0);
 });
