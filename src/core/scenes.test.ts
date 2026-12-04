@@ -1,4 +1,6 @@
-import {describe,it,expect} from 'vitest';import {initialProject,entity,parseProject} from './project';import {addScene,switchScene,orderedScenes,moveScene,moveSceneTo,removeScene,campaign,campaignReadiness,campaignStartingAt,duplicateScene} from './scenes';
+import {copyRuleToLevel} from './scenes';
+import type {Rule} from '../runtime/rules';
+import {describe,it,expect} from 'vitest';import {initialProject,entity,parseProject,type Project} from './project';import {addScene,switchScene,orderedScenes,moveScene,moveSceneTo,removeScene,campaign,campaignReadiness,campaignStartingAt,duplicateScene} from './scenes';
 describe('multi-level projects',()=>{
  it('preserves independent edits, shared assets and ordering on switching',()=>{const p=initialProject();const next=addScene(p,'Second');expect(next.entities.some(e=>e.role==='player')).toBe(true);const first=switchScene(next,'main');expect(first.entities).toEqual(p.entities);const parsed=parseProject(JSON.stringify(first));expect(orderedScenes(parsed).map(s=>s.name)).toEqual(['Level 1','Second']);const second=orderedScenes(parsed)[1];expect(orderedScenes(moveScene(parsed,second.id,-1))[0].id).toBe(second.id);expect(removeScene(parsed,second.id).levels).toEqual([]);});
  it('validates campaign player and goal for every level',()=>{const p=initialProject();expect(()=>campaign(p)).toThrow();p.entities.push({...entity('box'),role:'player'},{...entity('box'),role:'goal'});let next=addScene(p,'Next');expect(()=>campaign(next)).toThrow();next={...next,entities:[...next.entities,{...entity('box'),role:'goal'}]};expect(campaign(next).map(s=>s.sceneName)).toEqual(['Level 1','Next']);});
@@ -75,4 +77,20 @@ it('reports every missing player and win condition in order while preserving the
  p.logic={autoWin:false,rules:[{id:'win',event:'start',minScore:0,action:{kind:'win'}}]};
  expect(campaignReadiness(p)).toEqual([]);
  expect(campaign(p)).toHaveLength(2);
+});
+
+it('copies only unscoped rules into another level without editing the source or destination settings',()=>{
+ const award:Rule={id:'award',event:'second',minScore:5,timing:{start:3,repeat:2},condition:{key:'tokens',comparison:'gte',value:2},once:true,action:{kind:'score',amount:7}};
+ const scoped:Rule={id:'scoped',event:'collect',sourceId:'gem',minScore:0,action:{kind:'score',amount:1}};
+ const base:Project={version:1,name:'Rule copy',entities:[],logic:{autoWin:true,rules:[award,scoped]},levels:[{id:'other',name:'Other',entities:[],logic:{autoWin:false,maxLives:4,rules:[]}}]};
+ const copied=copyRuleToLevel(base,award.id,'other');
+ expect(copied.logic).toBe(base.logic);
+ expect(base.levels?.[0].logic?.rules).toEqual([]);
+ const logic=copied.levels?.[0].logic,rule=logic!.rules[0];
+ expect(rule.id).not.toBe(award.id);
+ expect(logic).toEqual({autoWin:false,maxLives:4,rules:[{...award,id:rule.id}]});
+ expect(()=>copyRuleToLevel(base,scoped.id,'other')).toThrow('Object-scoped');
+ expect(()=>copyRuleToLevel(base,award.id,'main')).toThrow('Choose another level');
+ const full={...base,levels:[{...base.levels![0],logic:{autoWin:true,rules:Array.from({length:128},(_,i)=>({...award,id:String(i)}))}}]};
+ expect(()=>copyRuleToLevel(full,award.id,'other')).toThrow('128 rules');
 });

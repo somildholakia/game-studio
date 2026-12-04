@@ -1,6 +1,6 @@
 import {entity,type Entity,type Project} from './project';
 import type {PhysicsSettings} from '../runtime/physicsSettings';
-import type {Logic} from '../runtime/rules';
+import {defaultLogic,readLogic,type Logic} from '../runtime/rules';
 import type {AudioSettings} from '../runtime/audio';
 import type {Environment} from './environment';
 export type SceneData={id:string;name:string;entities:Entity[];physics?:PhysicsSettings;logic?:Logic;audio?:AudioSettings;environment?:Environment};
@@ -42,6 +42,17 @@ export function duplicateScene(p:Project,id:string,name?:string):Project{
  }
  const order=scenes.map(s=>s.id);order.splice(index+1,0,copy.id);
  return {...sceneProject(p,copy),levels:scenes,sceneOrder:order};
+}
+export function copyRuleToLevel(p:Project,ruleId:string,levelId:string):Project{
+ const rule=p.logic?.rules.find(r=>r.id===ruleId);
+ if(!rule)throw Error('Choose a rule from the current level.');
+ if(rule.sourceId!==undefined)throw Error('Object-scoped rules cannot be copied to another level.');
+ const level=p.levels?.find(l=>l.id===levelId);
+ if(!level||levelId===(p.sceneId??MAIN_SCENE))throw Error('Choose another level.');
+ const logic=level.logic??defaultLogic;
+ if(logic.rules.length>=128)throw Error('The destination level already has 128 rules.');
+ const next=readLogic({...logic,rules:[...logic.rules,{...structuredClone(rule),id:crypto.randomUUID()}]});
+ return {...p,levels:p.levels!.map(l=>l.id===levelId?{...l,logic:next}:l)};
 }
 export function renameScene(p:Project,name:string):Project{const title=name.trim();if(!title||title.length>200)throw Error('Enter a level name');return {...p,sceneId:p.sceneId??MAIN_SCENE,sceneName:title};}
 function placeScene(p:Project,order:string[],from:number,to:number):Project{
