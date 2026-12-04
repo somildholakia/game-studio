@@ -1,5 +1,6 @@
 import {duplicateEntity,parseProject,type Entity,type Project} from './project';
 import {validateAssets,type ModelAsset} from './assets';
+import {orderedScenes} from './scenes';
 export type Prefab={id:string;name:string;source:Entity};
 export function savePrefab(p:Project,e:Entity):Project {
  const source=structuredClone(e);delete source.prefabId;source.role=source.role==='player'?'decoration':source.role;
@@ -18,6 +19,22 @@ export function removeModel(p:Project,id:string):Project {
  return {...p,assets:(p.assets??[]).filter(a=>a.id!==id)};
 }
 
+type LinkedPrefabLevel={id:string;name:string;count:number};
+export function indexPrefabUsage(project:Project):Map<string,{total:number;levels:LinkedPrefabLevel[]}>{
+ const usage=new Map<string,{total:number;levels:LinkedPrefabLevel[]}>();
+ for(const level of orderedScenes(project)){
+  const counts=new Map<string,number>();
+  for(const object of level.entities){
+   const id=object.prefabId;
+   if(id)counts.set(id,(counts.get(id)??0)+1);
+  }
+  for(const [id,count] of counts){
+   const entry=usage.get(id)??{total:0,levels:[]};
+   entry.total+=count;entry.levels.push({id:level.id,name:level.name,count});usage.set(id,entry);
+  }
+ }
+ return usage;
+}
 export function countInstances(p:Project,id:string):number{return [...p.entities,...(p.levels??[]).flatMap(l=>l.entities)].filter(e=>e.prefabId===id).length;}
 export function updatePrefab(p:Project,id:string,selected:Entity):Project{
  const old=p.prefabs?.find(f=>f.id===id);if(!old||selected.kind!==old.source.kind)throw Error('Select an object of the same kind as the prefab');
