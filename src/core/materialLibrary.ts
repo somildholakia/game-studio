@@ -16,6 +16,13 @@ export function readMaterialLibrary(raw:unknown):MaterialPreset[]{
  if(!Array.isArray(raw)||raw.length>MAX_MATERIAL_PRESETS)throw Error('Invalid material library size');
  const names=new Set<string>();return raw.map(item=>{const p=readMaterialPreset(item),key=p.name.toLowerCase();if(names.has(key))throw Error('Duplicate material preset name');names.add(key);return p;});
 }
+export function renameMaterialPreset(presets:MaterialPreset[],from:string,name:string):MaterialPreset[]{
+ const index=presets.findIndex(p=>p.name===from);
+ if(index<0)throw Error('Select an existing material preset');
+ const next=name.trim();
+ if(next===from)return presets;
+ return readMaterialLibrary(presets.map((preset,i)=>i===index?{...preset,name:next}:preset));
+}
 export function captureMaterial(name:string,e:Entity):MaterialPreset{
  if(e.kind==='model')throw Error('Imported models use their own materials');
  if(e.shader)throw Error('Restore PBR before saving a material preset');
