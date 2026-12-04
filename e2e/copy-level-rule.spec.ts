@@ -15,7 +15,7 @@ test('copy an unscoped rule to another level, retaining destination logic and ac
  const region=page.getByRole('group',{name:'Copy gameplay rule to another level',exact:true});
  const choice=region.getByRole('combobox',{name:'Rule to copy',exact:true});
  await choice.focus({timeout:5000});
- await expect(choice.getByRole('option',{name:/object-scoped/})).toBeDisabled();
+ await expect(choice.getByRole('option',{name:/object-scoped/})).toBeEnabled();
  await choice.selectOption('award');
  const target=region.getByRole('combobox',{name:'Destination level',exact:true});
  await target.selectOption('target');

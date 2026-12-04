@@ -79,7 +79,7 @@ it('reports every missing player and win condition in order while preserving the
  expect(campaign(p)).toHaveLength(2);
 });
 
-it('copies only unscoped rules into another level without editing the source or destination settings',()=>{
+it('copies unscoped rules into another level without editing the source or destination settings',()=>{
  const award:Rule={id:'award',event:'second',minScore:5,timing:{start:3,repeat:2},condition:{key:'tokens',comparison:'gte',value:2},once:true,action:{kind:'score',amount:7}};
  const scoped:Rule={id:'scoped',event:'collect',sourceId:'gem',minScore:0,action:{kind:'score',amount:1}};
  const base:Project={version:1,name:'Rule copy',entities:[],logic:{autoWin:true,rules:[award,scoped]},levels:[{id:'other',name:'Other',entities:[],logic:{autoWin:false,maxLives:4,rules:[]}}]};
@@ -93,4 +93,18 @@ it('copies only unscoped rules into another level without editing the source or 
  expect(()=>copyRuleToLevel(base,award.id,'main')).toThrow('Choose another level');
  const full={...base,levels:[{...base.levels![0],logic:{autoWin:true,rules:Array.from({length:128},(_,i)=>({...award,id:String(i)}))}}]};
  expect(()=>copyRuleToLevel(full,award.id,'other')).toThrow('128 rules');
+});
+
+it('rebinds scoped rules by compatible destination ID, never by the old source ID or by name',()=>{
+ const jewel={...entity('sphere'),id:'new-gem',name:'Gem',role:'collectible' as const};
+ const wrong={...entity('box'),id:'wrong',name:'Gem',role:'goal' as const};
+ const scoped:Rule={id:'scoped',event:'collect',sourceId:'old-gem',minScore:0,action:{kind:'score',amount:8}};
+ const p:Project={version:1,name:'Rebind',entities:[],logic:{autoWin:true,rules:[scoped]},levels:[{id:'other',name:'Other',entities:[jewel,wrong]}]};
+ for(const id of [undefined,'old-gem','wrong','Gem'])expect(()=>copyRuleToLevel(p,'scoped','other',id)).toThrow('compatible destination object');
+ const copy=copyRuleToLevel(p,'scoped','other',jewel.id);
+ const rule=copy.levels![0].logic!.rules[0];
+ expect(rule.id).not.toBe(scoped.id);
+ expect(rule).toEqual({...scoped,id:rule.id,sourceId:jewel.id});
+ expect(p.levels![0].logic).toBeUndefined();
+ expect(copy.logic).toBe(p.logic);
 });
