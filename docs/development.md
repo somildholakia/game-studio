@@ -58,6 +58,8 @@ Run npm run dev on localhost. AI Studio accepts a manually pasted JSON plan or r
 GitHub project integration accepts a user-supplied least-privilege repository token, a target branch and a .game-studio.json file path. Inspect before committing; use the inspected file SHA for updates. Files are limited to 750 KB. Public repositories expose saved project contents. No OAuth, cloud synchronization, LFS or GitHub App yet.
 The gateways are loopback and same-origin only, intended for local development. Do not deploy them publicly without authentication, rate limits, tenant isolation, secret management, abuse protection and security review. Live credentials and external provider calls have not been verified in CI.
 
+In **Game UI and camera**, enable **Use solid contrast backdrop** to choose black or white automatically behind the authored HUD color. The stronger pairing provides at least 4.5:1 contrast for the HUD and timer text in editor Play and exported games. It does not change controls or the game canvas. Older projects keep their existing HUD appearance.
+
 ## Project diagnostics
 The Projects workspace lists structural issues across all levels, including missing player/win rules, initial solid or hazard overlap, near-zero scales and dynamic body limits. For an object-specific warning, use **Inspect object** to open the exact object in the Inspector, including in an inactive level. Level and object names do not have to be unique; navigation follows their saved IDs. This does not repair the object automatically. Checks are heuristic, not a proof of playability, security or performance.
 
