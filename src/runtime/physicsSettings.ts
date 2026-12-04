@@ -1,4 +1,6 @@
 export type PhysicsSettings={gravity:number;moveSpeed:number;jumpSpeed:number;fallLimit:number;coyoteTime?:number;jumpBuffer?:number;maxFallSpeed?:number};
+export const MIN_ENABLED_FALL_SPEED=.5,MAX_FALL_SPEED=100;
+export const validFallSpeed=(n:number)=>Number.isFinite(n)&&(n===0||n>=MIN_ENABLED_FALL_SPEED&&n<=MAX_FALL_SPEED);
 export const defaults:PhysicsSettings={gravity:20,moveSpeed:4,jumpSpeed:7,fallLimit:-30};
 export function readPhysics(raw:unknown):PhysicsSettings{
  if(raw===undefined)return {...defaults};
