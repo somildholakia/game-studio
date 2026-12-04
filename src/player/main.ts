@@ -34,6 +34,27 @@ async function main(){
  let current=await getLevel(0);if(life.signal.aborted)return;
  let index=0,paused=false,generation=0,loading=false,finished=false;
  let progress:CampaignProgress={levelIndex:0,completed:false};
+ const progressControls=document.querySelector<HTMLElement>('#progress-controls')!;
+ const replayLevel=document.createElement('select'),replay=document.createElement('button');
+ replay.type='button';replay.textContent='Replay level';
+ if(levels.length>1){
+  const picker=document.createElement('div'),label=document.createElement('label');
+  label.append('Unlocked level ',replayLevel);picker.append(label,replay);progressControls.append(picker);
+ }
+ let shownLevelCount=-1;
+ function updateReplay(reset=false){
+  const count=progress.levelIndex+1;
+  if(count!==shownLevelCount){
+   const previous=replayLevel.value;
+   replayLevel.replaceChildren(...levels.slice(0,count).map((level,i)=>{
+    const option=document.createElement('option');option.value=String(i);option.textContent=(i+1)+'. '+level.sceneName;return option;
+   }));
+   shownLevelCount=count;
+   if(previous&&Number(previous)<count)replayLevel.value=previous;else replayLevel.value=String(index);
+  }
+  if(reset)replayLevel.value=String(index);
+  replay.disabled=replayLevel.disabled=loading||!graphicsNotice.hidden;
+ }
  const retryGraphics=document.querySelector<HTMLButtonElement>('#retry-renderer')!;let refreshControls=()=>{};
  const viewport=await startPlayerRenderer(canvas,hud,retryGraphics,life.signal,(target,antialias)=>mountViewport(target,()=>{},message=>{const error=document.createElement('p');error.setAttribute('role','alert');error.textContent=message;hud.after(error);},undefined,undefined,undefined,lost=>{graphicsNotice.hidden=!lost;restart.disabled=lost||loading;load.disabled=lost||loading;refreshControls();},antialias));
  if(life.signal.aborted){viewport.dispose();return;}
@@ -41,20 +62,20 @@ async function main(){
  dispose=()=>{gameControls?.dispose();viewport.dispose();};
  const settings=current.presentation??defaultPresentation,backdrop=hudBackdrop(settings)??'';hud.style.color=settings.hudColor;hud.style.backgroundColor=backdrop;
  const timer=document.querySelector<HTMLElement>('#timer')!;timer.hidden=!settings.showTimer;timer.style.color=settings.hudColor;timer.style.backgroundColor=backdrop;
- refreshControls=()=>{if(controls){const hidden=paused||loading||!graphicsNotice.hidden;if(hidden)gameControls?.reset();controls.hidden=hidden;}};
+ refreshControls=()=>{updateReplay();if(controls){const hidden=paused||loading||!graphicsNotice.hidden;if(hidden)gameControls?.reset();controls.hidden=hidden;}};
  const updatePause=()=>{pause.textContent=paused?'Resume':'Pause';pauseNotice.hidden=!paused;refreshControls();};
  pause.addEventListener('click',()=>{if(!loading&&viewport.setPaused(!paused)){paused=!paused;updatePause();}});
  const play=()=>{
   if(!graphicsNotice.hidden||loading)return;
   gameControls?.reset();generation++;paused=false;finished=false;pause.disabled=false;restart.disabled=save.disabled=load.disabled=false;
-  updatePause();next.hidden=true;next.disabled=false;timer.textContent=timerText();
+  updatePause();updateReplay(true);next.hidden=true;next.disabled=false;timer.textContent=timerText();
   viewport.start(current,s=>{
    const final=index===levels.length-1;
-   if(s.won&&!final&&index+1>progress.levelIndex)progress={...progress,levelIndex:index+1};
+   if(s.won&&!final&&index+1>progress.levelIndex){progress={...progress,levelIndex:index+1};updateReplay();}
    const lines=hudLines(settings,s);
    if(s.won&&final&&levels.length>1){
     lines.push('Game complete!');
-    if(!progress.completed){progress={levelIndex:index,completed:true};progressNotice.textContent='Campaign completed. Save progress to keep this milestone.';}
+    if(!progress.completed){progress={levelIndex:index,completed:true};updateReplay();progressNotice.textContent='Campaign completed. Save progress to keep this milestone.';}
    }
    const message=(levels.length>1?levels[index].sceneName+' · ':'')+lines.join(' · ');
    if(!loading&&hud.textContent!==message)hud.textContent=message;
@@ -71,7 +92,12 @@ async function main(){
  }
  save.addEventListener('click',()=>{try{const url=URL.createObjectURL(new Blob([JSON.stringify(makeProgress(project,progress,fingerprint))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='game-studio-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);progressNotice.textContent=progress.completed?'Saved completed campaign.':'Saved level: '+levels[progress.levelIndex].sceneName;}catch(error){progressNotice.textContent=String(error);}});
  load.addEventListener('change',async()=>{const file=load.files?.[0];load.value='';if(!file)return;const before=generation;try{if(file.size>4096)throw Error('Save file exceeds size limit');const saved=readProgress(await file.text(),project,fingerprint);if(generation!==before||!graphicsNotice.hidden||loading)throw Error('Game changed during load; try again');await go(saved.levelIndex,saved);}catch(error){progressNotice.textContent=String(error);}});
- document.querySelector<HTMLElement>('#progress-controls')!.hidden=levels.length<2;
+ progressControls.hidden=levels.length<2;
+ replay.addEventListener('click',()=>{
+  if(replay.disabled||!replayLevel.value)return;
+  const target=Number(replayLevel.value);
+  if(Number.isInteger(target)&&target>=0&&target<=progress.levelIndex&&target<levels.length)void go(target);
+ });
  next.addEventListener('click',()=>{if(!graphicsNotice.hidden||next.hidden||index>=levels.length-1)return;void go(index+1);});
  window.addEventListener('pointerdown',viewport.unlockAudio,{once:true});restart.addEventListener('click',play);play();
  }catch(error){if(life.signal.aborted)return;dispose();hud.textContent=String(error);restart.disabled=pause.disabled=save.disabled=load.disabled=true;}
