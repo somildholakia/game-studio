@@ -1,4 +1,4 @@
-import {defaultPresentation,hudLines,timerText} from '../core/presentation';
+import {defaultPresentation,hudBackdrop,hudLines,timerText} from '../core/presentation';
 import {makeProgress,readProgress,projectFingerprint,type CampaignProgress} from '../runtime/progress';
 import {campaign} from '../core/scenes';
 import {bindTouchControls} from '../runtime/controls';
@@ -39,8 +39,8 @@ async function main(){
  if(life.signal.aborted){viewport.dispose();return;}
  const gameControls=controls?bindTouchControls(controls,(c,a)=>viewport.setControl(c,a),viewport.requestVirtualJump):undefined;
  dispose=()=>{gameControls?.dispose();viewport.dispose();};
- const settings=current.presentation??defaultPresentation;hud.style.color=settings.hudColor;
- const timer=document.querySelector<HTMLElement>('#timer')!;timer.hidden=!settings.showTimer;timer.style.color=settings.hudColor;
+ const settings=current.presentation??defaultPresentation,backdrop=hudBackdrop(settings)??'';hud.style.color=settings.hudColor;hud.style.backgroundColor=backdrop;
+ const timer=document.querySelector<HTMLElement>('#timer')!;timer.hidden=!settings.showTimer;timer.style.color=settings.hudColor;timer.style.backgroundColor=backdrop;
  refreshControls=()=>{if(controls){const hidden=paused||loading||!graphicsNotice.hidden;if(hidden)gameControls?.reset();controls.hidden=hidden;}};
  const updatePause=()=>{pause.textContent=paused?'Resume':'Pause';pauseNotice.hidden=!paused;refreshControls();};
  pause.addEventListener('click',()=>{if(!loading&&viewport.setPaused(!paused)){paused=!paused;updatePause();}});
