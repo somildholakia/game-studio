@@ -3,6 +3,24 @@ import type {Vec3} from './project';
 type Face=[number,number,number];
 const sub=(a:Vec3,b:Vec3):Vec3=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
 const cross=(a:Vec3,b:Vec3):Vec3=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+export function meshSurfaceDimensions(mesh:MeshData):{center:Vec3;size:Vec3}{
+ const min:Vec3=[Infinity,Infinity,Infinity],max:Vec3=[-Infinity,-Infinity,-Infinity];
+ for(const face of mesh.triangles)for(const index of face){
+  const v=mesh.vertices[index];
+  for(let axis=0;axis<3;axis++){min[axis]=Math.min(min[axis],v[axis]);max[axis]=Math.max(max[axis],v[axis]);}
+ }
+ return {center:min.map((n,i)=>(n+max[i])/2) as Vec3,size:max.map((n,i)=>n-min[i]) as Vec3};
+}
+export function fitMeshLongestSide(raw:MeshData,length:number):MeshData{
+ if(!Number.isFinite(length)||length<.01||length>1000)throw Error('Choose a longest side from 0.01 to 1,000 units');
+ const mesh=readMesh(raw),{center,size}=meshSurfaceDimensions(mesh),longest=Math.max(...size);
+ if(longest<1e-9)throw Error('The mesh has no measurable surface extent');
+ if(Math.abs(longest-length)<1e-9)return raw;
+ const factor=length/longest;
+ const vertices=mesh.vertices.map(v=>v.map((n,i)=>center[i]+(n-center[i])*factor));
+ if(vertices.some(v=>v.some(n=>Math.abs(n)>1000)))throw Error('Fitting would place vertices beyond the local coordinate limit');
+ return readMesh({...mesh,vertices});
+}
 export function extrudeFace(m:MeshData,index:number,distance:number):MeshData{
  const face=m.triangles[index];if(!face||!Number.isFinite(distance)||Math.abs(distance)>100||Math.abs(distance)<1e-6)throw Error('Choose a face and nonzero extrusion distance');
  const [a,b,c]=face.map(i=>m.vertices[i]);const n=cross(sub(b,a),sub(c,a));const length=Math.hypot(...n);if(length<1e-9)throw Error('Cannot extrude a degenerate face');
