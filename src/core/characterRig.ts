@@ -40,6 +40,14 @@ export function readRig(raw:unknown):CharacterRig{
  const pose=readPose(r.pose);const blend=r.blend===undefined?undefined:readJointBlend(r.blend);if(r.skinMode!==undefined&&!['rigid','weighted'].includes(r.skinMode))throw Error('Invalid skin mode');
  return {...(blend?{blend}:{}),...(r.skinMode!==undefined?{skinMode:r.skinMode}:{}),skin:r.skin,hair:r.hair,clothing:r.clothing,shoes:r.shoes,hairStyle:r.hairStyle,motion:r.motion,pose,...(r.clip!==undefined?{clip:readJointClip(r.clip)}:{})};
 }
+/** Reflect a base pose across the local sagittal plane. All joint angles are local X pitch. */
+export function mirrorJointPose(pose:JointPose):JointPose{
+ const pairs=[['leftShoulder','rightShoulder'],['leftElbow','rightElbow'],['leftHip','rightHip'],['leftKnee','rightKnee']] as const;
+ if(pairs.every(([left,right])=>pose[left]===pose[right]))return pose;
+ const next={...pose};
+ for(const [left,right] of pairs){next[left]=pose[right];next[right]=pose[left];}
+ return next;
+}
 export function motionPose(base:JointPose,time:number,moving:boolean,grounded:boolean):JointPose{
  if(!grounded)return {...base,leftShoulder:-35,rightShoulder:-35,leftHip:-28,rightHip:16,leftKnee:35,rightKnee:18};
  if(!moving)return {...base};
