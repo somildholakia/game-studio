@@ -17,6 +17,24 @@ export function readShaderGraph(raw:unknown):ShaderGraph{
  throw Error('Invalid shader node parameters');
  })};
 }
+/** Drop only nodes unreachable from the output of a previously validated graph. */
+export function pruneShaderGraph(graph:ShaderGraph):ShaderGraph{
+ const used=new Set<number>();
+ const visit=(index:number)=>{
+  if(used.has(index))return;
+  used.add(index);const node=graph.nodes[index];
+  if('a' in node){visit(node.a);visit(node.b);}
+ };
+ visit(graph.nodes.length-1);
+ if(used.size===graph.nodes.length)return graph;
+ const indices=new Map<number,number>(),nodes:ShaderNode[]=[];
+ for(const [index,node] of graph.nodes.entries()){
+  if(!used.has(index))continue;
+  indices.set(index,nodes.length);
+  nodes.push('a' in node?{...node,a:indices.get(node.a)!,b:indices.get(node.b)!}:node);
+ }
+ return {...graph,nodes};
+}
 export const defaultShaderGraph:ShaderGraph={version:1,nodes:[{kind:'base'},{kind:'color',color:'#ffd56a'},{kind:'gradient',a:0,b:1,axis:'y',scale:1}]};
 const float=(n:number)=>n.toFixed(6);
 export function compileShaderGraph(raw:ShaderGraph):string{
