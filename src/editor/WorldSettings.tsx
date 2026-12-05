@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useId,useState} from 'react';
 import type {SceneData} from '../core/scenes';
 import {ImageTexturePanel} from './ImageTexturePanel';
 import {TexturePanel} from './TexturePanel';
@@ -8,12 +8,13 @@ const fields:[keyof PhysicsSettings,string,number,number][]=[['gravity','Gravity
 export function WorldSettings({value,onChange,disabled,otherLevels}:{value?:PhysicsSettings;onChange:(p:PhysicsSettings)=>void;disabled:boolean;otherLevels:SceneData[]}){
  const physics=value??defaults;
  const [sourceId,setSourceId]=useState('');
+ const sourceLabelId=useId();
  const source=otherLevels.find(level=>level.id===sourceId);
  const copied=source?readPhysics(source.physics):null;
  const unchanged=copied!==null&&[...fields.map(([key])=>key),'maxFallSpeed' as const].every(key=>(copied[key]??0)===(physics[key]??0));
  return <fieldset disabled={disabled}><legend>World physics</legend>
  {otherLevels.length>0&&<details><summary>Copy physics from another level</summary>
-  <label>Source level physics<select value={source?.id??''} onChange={e=>setSourceId(e.target.value)}>
+  <label><span id={sourceLabelId}>Source level physics</span><select aria-labelledby={sourceLabelId} value={source?.id??''} onChange={e=>setSourceId(e.target.value)}>
    <option value="">Choose a level</option>{otherLevels.map((level,index)=><option key={level.id} value={level.id}>{level.name} · source {index+1}{level.physics?'':' (default)'}</option>)}
   </select></label>
   <button type="button" disabled={!copied||unchanged} onClick={()=>{if(copied&&!unchanged)onChange(copied);}}>Copy physics into this level</button>

@@ -22,10 +22,11 @@ test('copy a level physics profile and verify descent in the editor and offline 
  await play.click();await expect(hud).toContainText('One second elapsed');await expect(hud).toContainText('Collectibles 1 / 1');await stop.click();
  const details=panel.getByText('Copy physics from another level',{exact:true});
  await details.click();
- const source=panel.getByLabel('Source level physics',{exact:true});
+ const source=panel.getByRole('combobox',{name:'Source level physics',exact:true});
  const copy=panel.getByRole('button',{name:'Copy physics into this level',exact:true});
- await expect(copy).toBeDisabled();
- await source.selectOption('source');await copy.click();await expect(copy).toBeDisabled();
+ await expect(source).toHaveValue('');await expect(copy).toBeDisabled();
+ await source.selectOption({label:'Physics library level · source 1'});await expect(source).toHaveValue('source');
+ await expect(copy).toBeEnabled();await copy.click();await expect(copy).toBeDisabled();
  await expect(cap).toHaveValue('2');
  await expect(panel.getByLabel('Movement speed',{exact:true})).toHaveValue('5.2');
  await expect(panel.getByLabel('Ledge jump grace (seconds)',{exact:true})).toHaveValue('0.12');
