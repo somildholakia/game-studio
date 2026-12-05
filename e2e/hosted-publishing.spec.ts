@@ -59,3 +59,43 @@ test('download and host a generated campaign, stream levels lazily, reject a cor
 
  }finally{await new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});}
 });
+
+test('retry a corrupt opening level in an actual generated hosted game without reloading the page',async({page})=>{
+ const player={...entity('box'),role:'player'};
+ const goal={...entity('box'),role:'goal',position:[5,.75,0]};
+ const fixture={version:1,name:'Opening retry fixture',entities:[player,goal]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'opening-retry.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ await expect(page.locator('header')).toContainText(fixture.name);
+ const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export hosted website ZIP',exact:true}).click();
+ const files=unzipStored(await readFile((await (await download).path())!));
+ let corrupt=true,requests=0,pages=0;
+ const server=createServer((req,res)=>{
+  const name=(req.url??'').replace(/^\/opening\//,'');
+  const data=files.get(name);if(!data){res.writeHead(404).end();return;}
+  if(name==='index.html')pages++;
+  const chunk=name==='levels/00.gstudio';
+  if(chunk)requests++;
+  const body=chunk&&corrupt?Buffer.from(data.map((b,i)=>i===20?b^1:b)):data;
+  res.writeHead(200,{'Content-Type':name.endsWith('.html')?'text/html':name.endsWith('.js')?'text/javascript':'application/octet-stream',
+   'Cache-Control':chunk?'public, max-age=600, immutable':'no-store'}).end(body);
+ });
+ await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+ try{
+  await page.goto('http://127.0.0.1:'+(server.address() as AddressInfo).port+'/opening/index.html');
+  const hud=page.locator('#hud'),retry=page.getByRole('button',{name:'Retry opening level',exact:true});
+  await expect(hud).toContainText('integrity mismatch');
+  await expect(retry).toBeFocused();
+  await expect(page.locator('#restart')).toBeDisabled();await expect(page.locator('#save-progress')).toBeDisabled();
+  expect(requests).toBe(1);
+  await page.keyboard.press('Enter');
+  await expect.poll(()=>requests).toBe(2);
+  await expect(retry).toBeFocused();await expect(hud).toContainText('integrity mismatch');
+  await expect(page.locator('#restart')).toBeDisabled();await expect(page.locator('#load-progress')).toBeDisabled();
+  corrupt=false;await page.keyboard.press('Enter');
+  await expect(hud).toContainText('Collectibles 0 / 0');
+  await expect(retry).toHaveCount(0);await expect(page.getByRole('button',{name:'Restart',exact:true})).toBeEnabled();
+  await expect(page.locator('#game')).toBeFocused();
+  expect(requests).toBe(3);expect(pages).toBe(1);
+ }finally{await new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});}
+});

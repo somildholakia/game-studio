@@ -5,6 +5,7 @@ import {bindTouchControls} from '../runtime/controls';
 import {parseProject,type Project} from '../core/project';
 import {readHostedManifest,hostedProgressProject,loadHostedLevel} from '../core/hostedCampaign';
 import {mountViewport} from '../engine/viewport';
+import {loadHostedOpeningLevel} from './hostedStartup';
 import {startPlayerRenderer} from './rendererRecovery';
 const canvas=document.querySelector<HTMLCanvasElement>('#game')!;
 const hud=document.querySelector<HTMLElement>('#hud')!;
@@ -30,8 +31,10 @@ async function main(){
  const levels=hosted?hosted.levels.map(l=>({sceneName:l.name})):offline!;
  const fingerprint=hosted?hosted.fingerprint:projectFingerprint(project);
  const getLevel=(i:number):Promise<Project>=>hosted?loadHostedLevel(hosted,i,location.href,life.signal):Promise.resolve(offline![i]);
- if(hosted)hud.textContent='Loading level: '+levels[0].sceneName;
- let current=await getLevel(0);if(life.signal.aborted)return;
+ const freshFetch:typeof fetch=(input,options)=>fetch(input,{...options,cache:'reload'});
+ let current=hosted?await loadHostedOpeningLevel(hosted.levels[0].name,hud,life.signal,(signal,refresh)=>
+  loadHostedLevel(hosted,0,location.href,signal,refresh?freshFetch:fetch)):await getLevel(0);
+ if(life.signal.aborted)return;
  let index=0,paused=false,generation=0,loading=false,finished=false;
  let progress:CampaignProgress={levelIndex:0,completed:false};
  const progressControls=document.querySelector<HTMLElement>('#progress-controls')!;
