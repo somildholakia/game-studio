@@ -97,6 +97,8 @@ test('collect a key to drive a counter-controlled hinge in editor and offline ex
  await warning.getByRole('button',{name:/Inspect object for Gate lever/}).click();
  await expect(page.getByRole('heading',{name:'Inspector',exact:true})).toBeFocused();
  await expect(motor.getByLabel('Hinge counter',{exact:true})).toHaveValue('brass_key');
+ const inspectorTabs=page.getByRole('toolbar',{name:'Inspector sections'});
+ await inspectorTabs.getByRole('button',{name:'Gameplay',exact:true}).click();
  await page.getByRole('button',{name:'+ Add event rule'}).click();
  const rule=page.getByRole('group',{name:'Rule 1',exact:true});
  await rule.getByLabel('When').selectOption('collect');
@@ -104,6 +106,7 @@ test('collect a key to drive a counter-controlled hinge in editor and offline ex
  await rule.getByLabel('Do').selectOption('counter');
  await rule.getByLabel('Counter name',{exact:true}).fill('brass_key');
  await expect(warning).toHaveCount(0);
+ await inspectorTabs.getByRole('button',{name:'Object',exact:true}).click();
  await expect(motor).toContainText('effective alternate target to 90°');
  await expect(page.locator('footer')).toContainText('Saved on this device');
  await page.reload();await lever.click();
