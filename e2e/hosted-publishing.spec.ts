@@ -199,3 +199,63 @@ test('restore the current hosted level after its replacement fails during real W
   await load.setInputFiles(replacement);await expect(hud).toContainText('Replacement stage');
  }finally{await new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});}
 });
+
+test('stalled hosted chunks release controls and allow a clean retry',async({page})=>{
+ const player={...entity('box'),id:'p',role:'player',position:[0,1,0]};
+ const ground={...entity('box'),id:'g',role:'solid',position:[0,-.5,0],scale:[20,1,20]};
+ const goal={...entity('box'),id:'goal',role:'goal',position:[5,1,0]};
+ const fixture={version:1,name:'Stalled download campaign',sceneId:'a',sceneName:'Opening stage',sceneOrder:['a','b'],
+  entities:[player,ground,goal],levels:[{id:'b',name:'Follow-up stage',entities:[player,ground,goal]}]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'stall-campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ await expect(page.locator('header')).toContainText(fixture.name);
+ const downloaded=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export hosted website ZIP',exact:true}).click();
+ const files=unzipStored(await readFile((await (await downloaded).path())!));
+ let stall='levels/00.gstudio',stallsClosed=0,indexLoads=0;
+ const requests:string[]=[];
+ const server=createServer((req,res)=>{
+  const name=(req.url??'').replace(/^\/stall\//,''),body=files.get(name);
+  if(!body){res.writeHead(404).end();return;}
+  if(name==='index.html')indexLoads++;
+  if(name.endsWith('.gstudio'))requests.push(name);
+  res.writeHead(200,{'Content-Type':name.endsWith('.html')?'text/html':name.endsWith('.js')?'application/javascript':'application/octet-stream','Cache-Control':'no-store','Content-Length':body.length});
+  if(name===stall){res.on('close',()=>{stallsClosed++;});res.write(body.subarray(0,17));}
+  else res.end(body);
+ });
+ await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+ try{
+  // Accelerate only the inactivity deadline. Keep real fetch, streams, aborts and WebGL.
+  await page.addInitScript(()=>{
+   const schedule=window.setTimeout.bind(window);
+   window.setTimeout=((handler:TimerHandler,delay?:number,...args:unknown[])=>schedule(handler,delay===45_000?1000:delay,...args)) as typeof window.setTimeout;
+  });
+  await page.goto('http://127.0.0.1:'+(server.address() as AddressInfo).port+'/stall/index.html');
+  const hud=page.locator('#hud'),retry=page.getByRole('button',{name:'Retry opening level',exact:true});
+  await expect(hud).toContainText('Hosted transfer stalled; retry loading this level.');
+  await expect.poll(()=>stallsClosed).toBe(1);
+  await expect(retry).toBeFocused();
+  stall='levels/01.gstudio';await retry.press('Enter');
+  await expect(hud).toContainText('Opening stage');
+  const pause=page.getByRole('button',{name:'Pause',exact:true}),save=page.getByRole('button',{name:'Save progress',exact:true}),load=page.getByLabel('Load progress');
+  await pause.click();
+  const saved=page.waitForEvent('download');await save.click();
+  const original=JSON.parse(await readFile((await (await saved).path())!,'utf8'));
+  expect(original).toMatchObject({levelId:'a',completed:false});
+  const replacement={name:'follow-up.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...original,levelId:'b'}))};
+  await load.setInputFiles(replacement);
+  await expect(hud).toContainText('Loading level: Follow-up stage');
+  await expect(save).toBeDisabled();
+  await expect(page.locator('#progress-notice')).toContainText('Hosted transfer stalled; retry loading this level.');
+  await expect.poll(()=>stallsClosed).toBe(2);
+  await expect(hud).toContainText('Opening stage');
+  await expect(page.getByRole('button',{name:'Resume',exact:true})).toBeEnabled();
+  const afterFailure=page.waitForEvent('download');await save.click();
+  expect(JSON.parse(await readFile((await (await afterFailure).path())!,'utf8'))).toEqual(original);
+  stall='';await load.setInputFiles(replacement);
+  await expect(hud).toContainText('Follow-up stage');
+  await expect(page.locator('#progress-notice')).toHaveText('Loaded level: Follow-up stage');
+  expect(requests).toEqual(['levels/00.gstudio','levels/00.gstudio','levels/01.gstudio','levels/01.gstudio']);
+  expect(indexLoads).toBe(1);
+ }finally{await new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});}
+});
