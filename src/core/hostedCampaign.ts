@@ -59,13 +59,36 @@ export async function createHostedCampaign(project:Project):Promise<{manifest:Ho
 async function fetchChunk(chunk:HostedChunk,base:string,signal:AbortSignal|undefined,fetcher:typeof fetch){
  const origin=new URL(base);if(!['http:','https:'].includes(origin.protocol))throw Error('Hosted packages require an HTTP(S) static server');
  const url=new URL(chunk.path,origin);if(url.origin!==origin.origin)throw Error('Cross-origin hosted chunk');
- const response=await fetcher(url,{signal,redirect:'error',credentials:'omit',cache:'default'});
- if(!response.ok||!response.body)throw Error('Hosted chunk unavailable: '+chunk.path);
- const bytes=new Uint8Array(chunk.size),reader=response.body.getReader();let offset=0;
- try{while(true){const {done,value}=await reader.read();if(done)break;if(value){if(offset+value.length>bytes.length)throw Error('Hosted chunk exceeds declared size');bytes.set(value,offset);offset+=value.length;}}}
- catch(e){await reader.cancel().catch(()=>{});throw e;}finally{reader.releaseLock();}
- if(offset!==chunk.size||await sha(bytes)!==chunk.sha256)throw Error('Hosted level integrity mismatch');
- return bytes;
+ const transfer=new AbortController(),cancel=()=>transfer.abort(signal?.reason);
+ if(signal?.aborted)throw signal.reason;
+ signal?.addEventListener('abort',cancel,{once:true});
+ let timeout:ReturnType<typeof setTimeout>|undefined;
+ function waiting(){
+  clearTimeout(timeout);
+  timeout=setTimeout(()=>transfer.abort(Error('Hosted transfer stalled; retry loading this level.')),45_000);
+ }
+ try{
+  waiting();
+  const response=await fetcher(url,{signal:transfer.signal,redirect:'error',credentials:'omit',cache:'default'});
+  if(!response.ok||!response.body)throw Error('Hosted chunk unavailable: '+chunk.path);
+  waiting();
+  const bytes=new Uint8Array(chunk.size),reader=response.body.getReader();let offset=0;
+  try{
+   while(true){
+    const {done,value}=await reader.read();if(done)break;
+    if(value?.byteLength){
+     if(offset+value.length>bytes.length)throw Error('Hosted chunk exceeds declared size');
+     bytes.set(value,offset);offset+=value.length;waiting();
+    }
+   }
+  }catch(error){await reader.cancel().catch(()=>{});throw error;}
+  finally{reader.releaseLock();clearTimeout(timeout);}
+  if(transfer.signal.aborted)throw transfer.signal.reason;
+  if(offset!==chunk.size||await sha(bytes)!==chunk.sha256)throw Error('Hosted level integrity mismatch');
+  return bytes;
+ }catch(error){throw transfer.signal.aborted?transfer.signal.reason:error;}
+ finally{clearTimeout(timeout);signal?.removeEventListener('abort',cancel);}
+
 }
 function base64(bytes:Uint8Array){let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(text);}
 export async function loadHostedLevel(m:HostedManifest,index:number,base:string,signal?:AbortSignal,fetcher:typeof fetch=fetch):Promise<Project>{
