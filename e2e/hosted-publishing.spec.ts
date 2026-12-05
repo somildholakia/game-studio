@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import type {AddressInfo} from 'node:net';
 import {createHash} from 'node:crypto';
 import {entity} from '../src/core/project';
+import {defaultPresentation} from '../src/core/presentation';
 import {meshToGlb} from '../src/core/glbExport';
 function unzipStored(bytes:Buffer):Map<string,Buffer>{
  const files=new Map<string,Buffer>();let offset=0;
@@ -97,5 +98,65 @@ test('retry a corrupt opening level in an actual generated hosted game without r
   await expect(retry).toHaveCount(0);await expect(page.getByRole('button',{name:'Restart',exact:true})).toBeEnabled();
   await expect(page.locator('#game')).toBeFocused();
   expect(requests).toBe(3);expect(pages).toBe(1);
+ }finally{await new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});}
+});
+
+test('restore the current hosted level after its replacement fails during real WebGL loss',async({page,browserName})=>{
+ const player={...entity('box'),id:'p1',role:'player',position:[0,1,0]};
+ const ground={...entity('box'),id:'ground',role:'solid',position:[0,-.5,0],scale:[20,1,20]};
+ const goal={...entity('box'),id:'goal',role:'goal',position:[5,1,0]};
+ const fixture={version:1,name:'Interrupted transfer fixture',sceneId:'a',sceneName:'Current stage',sceneOrder:['a','b'],
+  presentation:{...defaultPresentation,showTimer:true},entities:[player,ground,goal],
+  levels:[{id:'b',name:'Replacement stage',entities:[{...player,id:'p2'},ground,goal]}]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'transfer.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ await expect(page.locator('header')).toContainText(fixture.name);
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export hosted website ZIP',exact:true}).click();
+ const files=unzipStored(await readFile((await (await download).path())!));
+ const server=createServer((req,res)=>{
+  const name=(req.url??'').slice(1),body=files.get(name);
+  if(!body){res.writeHead(404).end();return;}
+  res.writeHead(200,{'Content-Type':name.endsWith('.html')?'text/html':name.endsWith('.js')?'text/javascript':'application/octet-stream','Cache-Control':'no-store'}).end(body);
+ });
+ await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+ try{
+  await page.goto('http://127.0.0.1:'+(server.address() as AddressInfo).port+'/index.html');
+  const canvas=page.locator('#game'),hud=page.locator('#hud'),timer=page.getByRole('timer');
+  const pause=page.locator('#pause'),load=page.getByLabel('Load progress'),save=page.getByRole('button',{name:'Save progress'});
+  const notice=page.locator('#progress-notice'),graphics=page.locator('#graphics-notice');
+  await expect(hud).toContainText('Current stage');await expect(timer).toBeVisible();
+  const supported=await canvas.evaluate(c=>{
+   const gl=(c as HTMLCanvasElement).getContext('webgl2')??(c as HTMLCanvasElement).getContext('webgl');
+   const ext=gl?.getExtension('WEBGL_lose_context');if(!ext)return false;Reflect.set(c,'testContextLoss',ext);return true;
+  });
+  if(browserName==='chromium')expect(supported,'Chromium software graphics must support hosted recovery test').toBe(true);
+  test.skip(!supported,'WEBGL_lose_context is unavailable in this browser configuration');
+
+  async function saveProgress(){
+   const pending=page.waitForEvent('download');await save.click();return JSON.parse(await readFile((await (await pending).path())!,'utf8'));
+  }
+  const original=await saveProgress();expect(original).toMatchObject({levelId:'a',completed:false});
+  const replacement={name:'replacement.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...original,levelId:'b'}))};
+  let release:(()=>void)|undefined;
+  await page.route('**/levels/01.gstudio',async route=>{await new Promise<void>(resolve=>{release=resolve;});await route.continue();});
+  for(const startPaused of [false,true]){
+   release=undefined;if(startPaused)await pause.click();
+   await load.setInputFiles(replacement);await expect(hud).toContainText('Loading level: Replacement stage');
+   await expect.poll(()=>typeof release).toBe('function');
+   await canvas.evaluate(c=>(Reflect.get(c,'testContextLoss') as WEBGL_lose_context).loseContext());
+   await expect(graphics).toBeVisible({timeout:15000});release!();
+   await expect(notice).toContainText('Graphics unavailable; retry after recovery');await expect(hud).toContainText('Current stage');
+   const frozen=(await timer.textContent())!;await save.focus();
+   await canvas.evaluate(c=>(Reflect.get(c,'testContextLoss') as WEBGL_lose_context).restoreContext());
+   await expect(graphics).toBeHidden({timeout:30000});await expect(save).toBeFocused();
+   if(startPaused){
+    await expect(pause).toHaveText('Resume');await page.waitForTimeout(1300);await expect(timer).toHaveText(frozen);await pause.click();
+   }
+   await expect(timer).not.toHaveText(frozen,{timeout:6000});
+   await expect(pause).toHaveText('Pause');expect(await saveProgress()).toEqual(original);
+  }
+  await page.unroute('**/levels/01.gstudio');
+  await load.setInputFiles(replacement);await expect(hud).toContainText('Replacement stage');
  }finally{await new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});}
 });
