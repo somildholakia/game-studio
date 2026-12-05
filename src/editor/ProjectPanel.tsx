@@ -1,0 +1,28 @@
+import {useEffect,useRef,useState} from 'react';
+import {listProjects,saveProjectCopy,openProjectCopy,deleteProjectCopy,renameProjectCopy,type SavedProject} from '../core/persistence';
+import {initialProject,type Project} from '../core/project';
+export function ProjectPanel({project,onOpen,disabled,refreshRevision=0}:{project:Project;onOpen:(p:Project)=>void;disabled:boolean;refreshRevision?:number}){
+ const [entries,setEntries]=useState<SavedProject[]>([]);const [name,setName]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);
+ const [rename,setRename]=useState<{id:string;name:string}|null>(null);
+ const panel=useRef<HTMLFieldSetElement>(null),renameInput=useRef<HTMLInputElement>(null),focusPanel=useRef(false);
+ const renameId=rename?.id;
+ useEffect(()=>{if(renameId)renameInput.current?.focus();},[renameId]);
+ useEffect(()=>{if(!busy&&focusPanel.current){focusPanel.current=false;panel.current?.focus({preventScroll:true});}},[busy]);
+ useEffect(()=>{let live=true;void listProjects().then(rows=>{if(live)setEntries(rows);}).catch(()=>{if(live)setError('Project library unavailable.');});return()=>{live=false;};},[refreshRevision]);
+ async function operation(fn:()=>Promise<void>){setBusy(true);setError('');try{await fn();setEntries(await listProjects());}catch(e){setError(String(e));}finally{setBusy(false);}}
+ return <fieldset ref={panel} tabIndex={-1} disabled={disabled||busy}><legend>Project library</legend><p className="hint">Save named copies independently from the active autosaved workspace.</p>
+ <label>Project name<input value={name} placeholder={project.name} maxLength={200} onChange={e=>setName(e.target.value)}/></label>
+ <button onClick={()=>void operation(async()=>{await saveProjectCopy(project,name.trim()||project.name);setName('');})}>Save project copy</button>
+ <button onClick={()=>{if(window.confirm('Start a new workspace? Save a copy of the current project first if needed.'))onOpen(initialProject());}}>New project</button>
+ {entries.map(entry=><div className="asset-item" key={entry.id}><span>{entry.name}</span><button onClick={()=>void operation(async()=>{const saved=await openProjectCopy(entry.id);if(window.confirm('Open this saved copy in the active workspace?'))onOpen(saved);})}>Open</button><button onClick={()=>void operation(async()=>{if(window.confirm('Replace this saved copy with the current project?'))await saveProjectCopy(project,entry.name,entry.id);})}>Update</button><button type="button" aria-label={'Rename saved copy '+entry.name} onClick={()=>{setError('');setRename({id:entry.id,name:entry.name});}}>Rename</button>{rename?.id===entry.id&&<form onSubmit={e=>{
+  e.preventDefault();
+  if(!rename.name.trim()||rename.name.trim()===entry.name)return;
+  void operation(async()=>{await renameProjectCopy(entry.id,rename.name);focusPanel.current=true;setRename(null);});
+ }}>
+  <label>New library label<input ref={renameInput} maxLength={200} required value={rename.name} onChange={e=>setRename({id:entry.id,name:e.target.value})}/></label>
+  <p className="hint">Only this library label changes. The saved game title and open workspace stay the same.</p>
+  <button type="submit" disabled={!rename.name.trim()||rename.name.trim()===entry.name}>Save library label</button>
+  <button type="button" onClick={()=>{setRename(null);panel.current?.focus({preventScroll:true});}}>Cancel rename</button>
+ </form>}<button onClick={()=>void operation(async()=>{if(window.confirm('Delete this saved copy?'))await deleteProjectCopy(entry.id);})}>Delete</button></div>)}
+ {error&&<p role="alert">{error}</p>}</fieldset>;
+}

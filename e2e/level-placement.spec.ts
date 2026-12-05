@@ -1,0 +1,45 @@
+import {expect,test} from '@playwright/test';
+import {copyFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+
+test('place the current level first in one undoable edit, save it and start the new campaign order',async({page},info)=>{
+ await page.goto('/');
+ await page.getByRole('button',{name:'Load Adventure Campaign',exact:true}).click();
+ const manager=page.getByRole('group',{name:'Level Manager',exact:true});
+ await manager.getByRole('button',{name:'Duplicate level 2',exact:true}).click();
+ const moved=manager.getByText('1. Meadow Explorer copy (editing)',{exact:true});
+ const original=manager.getByText('3. Meadow Explorer copy (editing)',{exact:true});
+ await expect(original).toBeVisible();
+
+ const placement=manager.getByRole('group',{name:'Reorder current level',exact:true});
+ const position=placement.getByRole('combobox',{name:'Position in campaign',exact:true});
+ const move=placement.getByRole('button',{name:'Move current level',exact:true});
+ await expect(position).toHaveValue('2');
+ await expect(move).toBeDisabled();
+ await position.selectOption({label:'1'});
+ // Choosing a position does not edit the project until the action is activated.
+ await expect(original).toBeVisible();
+ await move.focus();await page.keyboard.press('Enter');
+ await expect(moved).toBeVisible();
+ await expect(position).toBeFocused();
+ await expect(move).toBeDisabled();
+ await expect(manager.getByText('2. Treasure Run',{exact:true})).toBeVisible();
+ await expect(manager.getByText('3. Meadow Explorer',{exact:true})).toBeVisible();
+
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(original).toBeVisible();
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(moved).toBeVisible();
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await expect(moved).toBeVisible();
+ await page.getByRole('button',{name:'Play campaign',exact:true}).click();
+ await expect(page.locator('.game-hud')).toContainText('Meadow Explorer copy · 1/3');
+ await page.getByRole('button',{name:'■ Stop',exact:true}).click();
+ const pending=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export playable HTML',exact:true}).click();
+ const path=info.outputPath('reordered-campaign.html');
+ await copyFile((await (await pending).path())!,path);
+ await page.goto(pathToFileURL(path).href);
+ await expect(page.locator('#hud')).toContainText('Meadow Explorer copy');
+});

@@ -1,0 +1,31 @@
+import {expect,test} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+import {entity,type Project} from '../src/core/project';
+import type {Clip,Keyframe} from '../src/core/animation';
+
+test('reverse a clip without editing its object and keep the new direction on export',async({page})=>{
+ const frame=(time:number,x:number):Keyframe=>({time,position:[x,1,0],rotation:[x/10,0,0],scale:[1+x/10,1,1]});
+ const initial:Clip={loop:true,pingPong:true,interpolation:'smooth',keys:[frame(0,1),frame(.75,3),frame(4,8)]};
+ const target={...entity('box'),name:'Reversible prop',animation:initial};
+ const project:Project={version:1,name:'Reverse proof',entities:[target]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'reverse.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
+ const object=page.getByRole('button',{name:'Reversible prop',exact:true});await object.click();
+ const timeline=page.getByRole('group',{name:'Animation Studio · Transform timeline',exact:true});
+ await timeline.getByText('Reverse clip direction',{exact:true}).click({timeout:5000});
+ const reverse=timeline.getByRole('button',{name:'Reverse keyframe order',exact:true});await reverse.focus();await page.keyboard.press('Enter');
+ await expect(timeline.locator('.keyframe-list').getByText('3.25s',{exact:true})).toBeVisible();
+ await expect(timeline.getByRole('slider')).toHaveAttribute('max','4');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(timeline.locator('.keyframe-list').getByText('0.75s',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();await object.click();
+ await expect(timeline.locator('.keyframe-list').getByText('3.25s',{exact:true})).toBeVisible();
+ const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved:Project=JSON.parse(await readFile((await (await dl).path())!,'utf8'));
+ expect(saved.entities[0].position).toEqual(target.position);
+ expect(saved.entities[0].scale).toEqual(target.scale);
+ expect(saved.entities[0].animation).toEqual({...initial,keys:[frame(0,8),frame(3.25,3),frame(4,1)]});
+ await timeline.getByRole('button',{name:'Load pose',exact:true}).first().click();
+ await expect(page.getByRole('group',{name:'position',exact:true}).getByRole('spinbutton',{name:'X',exact:true})).toHaveValue('8');
+});
