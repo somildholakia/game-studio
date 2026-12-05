@@ -93,3 +93,32 @@ test('adjust texture placement in the real editor and preserve render and model 
  await expect.poll(()=>changedPixels(offline,offlineBefore),{timeout:15000}).toBeGreaterThan(100);
  expect(errors).toEqual([]);
 });
+
+test('mirror each texture axis without changing the mesh or its placement',async({page})=>{
+ const mesh={id:'mesh',name:'Mirrored label',kind:'mesh',position:[3,2,1],rotation:[0,0,0],scale:[2,2,2],color:'#ffffff',mesh:cubeMesh(),uvProjection:'xy'};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'mirror-label.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,name:'UV mirror',entities:[mesh]}))});
+ const object=page.getByRole('button',{name:mesh.name,exact:true});await object.click();
+ const panel=page.getByRole('group',{name:'Mesh texture placement',exact:true});
+ const horizontal=panel.getByRole('checkbox',{name:'Mirror texture horizontally',exact:true});
+ const vertical=panel.getByRole('checkbox',{name:'Mirror texture vertically',exact:true});
+ const apply=panel.getByRole('button',{name:'Apply UV placement',exact:true});
+ await horizontal.focus({timeout:5000});await page.keyboard.press('Space');
+ expect(await glbUv(page)).toEqual([0,1,1,1,1,0]);
+ await apply.focus();await page.keyboard.press('Enter');
+ expect(await glbUv(page)).toEqual([1,1,0,1,0,0]);
+ await vertical.check();await apply.click();
+ expect(await glbUv(page)).toEqual([1,0,0,0,0,1]);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(horizontal).toBeChecked();await expect(vertical).not.toBeChecked();
+ expect(await glbUv(page)).toEqual([1,1,0,1,0,0]);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();await object.click();
+ await expect(horizontal).toBeChecked();await expect(vertical).toBeChecked();
+ expect(await glbUv(page)).toEqual([1,0,0,0,0,1]);
+ const saved=JSON.parse(await readFile(await download(page,page.getByRole('button',{name:'Export project',exact:true})),'utf8'));
+ expect(saved.entities[0]).toMatchObject({...mesh,uvTransform:{scaleU:1,scaleV:1,offsetU:0,offsetV:0,rotation:0,flipU:true,flipV:true}});
+ await panel.getByRole('button',{name:'Reset UV placement',exact:true}).click();
+ await expect(horizontal).not.toBeChecked();await expect(vertical).not.toBeChecked();
+ expect(await glbUv(page)).toEqual([0,1,1,1,1,0]);
+});

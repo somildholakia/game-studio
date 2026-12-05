@@ -34,3 +34,13 @@ it('propagates placement and its reset to linked prefabs, not independent copies
  expect(updated.entities.find(e=>e.id===copy.id)?.uvTransform).toBeUndefined();
  expect(updatePrefab(updated,prefab.id,source).entities.find(e=>e.id===linked.id)?.uvTransform).toBeUndefined();
 });
+
+it('mirrors projected axes after scale and rotation but before offsets, without changing legacy data',()=>{
+ const cube=cubeMesh();
+ const read=(extra:Record<string,unknown>)=>readUvTransform({...placement,...extra});
+ expect(read({flipU:false,flipV:false})).toEqual(placement);
+ for(const extra of [{flipU:'true'},{flipV:1},{flipU:null}])expect(()=>read(extra)).toThrow('Invalid mesh UV placement');
+ expect(projectUV(cube,'xy',read({flipU:true}))[0]).toEqual([.5,-.625]);
+ expect(projectUV(cube,'xy',read({flipV:true}))[0]).toEqual([1,1.375]);
+ expect(projectUV(cube,'xy',read({flipU:true,flipV:true}))[0]).toEqual([.5,1.375]);
+});
