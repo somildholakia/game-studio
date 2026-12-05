@@ -47,7 +47,7 @@ async function main(){
  let current=hosted?await loadHostedOpeningLevel(hosted.levels[0].name,hud,life.signal,(signal,refresh)=>
   loadHostedLevel(hosted,0,location.href,signal,refresh?freshFetch:fetch)):await getLevel(0);
  if(life.signal.aborted)return;
- let index=0,paused=false,generation=0,loading=false,finished=false;
+ let index=0,paused=false,generation=0,loading=false,finished=false,progressSelection=0;
  let progress:CampaignProgress={levelIndex:0,completed:false};
  const progressControls=document.querySelector<HTMLElement>('#progress-controls')!;
  const replayLevel=document.createElement('select'),replay=document.createElement('button');
@@ -115,7 +115,18 @@ async function main(){
   catch(error){if(life.signal.aborted)return;progress=oldProgress;loading=false;hud.textContent=oldHud;progressNotice.textContent=String(error);if(!wasPaused){if(graphicsNotice.hidden)viewport.setPaused(false);else resumeAfterGraphics=true;}paused=wasPaused;updatePause();}
  }
  save.addEventListener('click',()=>{try{const url=URL.createObjectURL(new Blob([JSON.stringify(makeProgress(project,progress,fingerprint))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='game-studio-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);progressNotice.textContent=progress.completed?'Saved completed campaign.':'Saved level: '+levels[progress.levelIndex].sceneName;}catch(error){progressNotice.textContent=String(error);}});
- load.addEventListener('change',async()=>{const file=load.files?.[0];load.value='';if(!file)return;const before=generation;try{if(file.size>4096)throw Error('Save file exceeds size limit');const saved=readProgress(await file.text(),project,fingerprint);if(generation!==before||!graphicsNotice.hidden||loading)throw Error('Game changed during load; try again');await go(saved.levelIndex,saved);}catch(error){progressNotice.textContent=String(error);}});
+ load.addEventListener('change',async()=>{
+  const file=load.files?.[0];load.value='';if(!file)return;
+  const selection=++progressSelection,before=generation;
+  try{
+   if(file.size>4096)throw Error('Save file exceeds size limit');
+   const raw=await file.text();
+   if(selection!==progressSelection||life.signal.aborted)return;
+   const saved=readProgress(raw,project,fingerprint);
+   if(generation!==before||!graphicsNotice.hidden||loading)throw Error('Game changed during load; try again');
+   await go(saved.levelIndex,saved);
+  }catch(error){if(selection===progressSelection&&!life.signal.aborted)progressNotice.textContent=String(error);}
+ });
  progressControls.hidden=levels.length<2;
  replay.addEventListener('click',()=>{
   if(replay.disabled||!replayLevel.value)return;
