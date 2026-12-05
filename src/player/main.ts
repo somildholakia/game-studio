@@ -30,8 +30,20 @@ async function main(){
  const offline=hosted?null:campaign(project);
  const levels=hosted?hosted.levels.map(l=>({sceneName:l.name})):offline!;
  const fingerprint=hosted?hosted.fingerprint:projectFingerprint(project);
- const getLevel=(i:number):Promise<Project>=>hosted?loadHostedLevel(hosted,i,location.href,life.signal):Promise.resolve(offline![i]);
  const freshFetch:typeof fetch=(input,options)=>fetch(input,{...options,cache:'reload'});
+ // Retry only failed transfers, not every visit to a level. The set is bounded by manifest levels.
+ const failedLevels=new Set<number>();
+ async function getLevel(i:number):Promise<Project>{
+  if(!hosted)return offline![i];
+  if(life.signal.aborted)throw life.signal.reason;
+  const attempt=new AbortController(),cancel=()=>attempt.abort(life.signal.reason);
+  life.signal.addEventListener('abort',cancel,{once:true});
+  try{
+   const level=await loadHostedLevel(hosted,i,location.href,attempt.signal,failedLevels.has(i)?freshFetch:fetch);
+   failedLevels.delete(i);return level;
+  }catch(error){if(!life.signal.aborted)failedLevels.add(i);throw error;}
+  finally{life.signal.removeEventListener('abort',cancel);attempt.abort();}
+ }
  let current=hosted?await loadHostedOpeningLevel(hosted.levels[0].name,hud,life.signal,(signal,refresh)=>
   loadHostedLevel(hosted,0,location.href,signal,refresh?freshFetch:fetch)):await getLevel(0);
  if(life.signal.aborted)return;
