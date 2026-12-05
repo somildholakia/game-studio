@@ -1,4 +1,4 @@
-import {Engine,Scene,ArcRotateCamera,Vector3,Quaternion,Mesh,MeshBuilder,StandardMaterial,Color3,type AssetContainer} from '@babylonjs/core';
+import {Engine,EngineStore,Scene,ArcRotateCamera,Vector3,Quaternion,Mesh,MeshBuilder,StandardMaterial,Color3,type AssetContainer} from '@babylonjs/core';
 import {createShadows} from './shadows';
 import {frameEditorBounds} from './editorFraming';
 import {createRacePresentation} from './racePresentation';
@@ -24,10 +24,29 @@ import type {RaceSnapshot} from '../runtime/raceMatch';
 import type {Project,Vec3} from '../core/project';
 import {begin,advance,compileWorld,type GameState} from '../runtime/simulation';
 export type PlayStatus={collected:number;total:number;won:boolean;lost?:boolean;livesRemaining?:number;score:number;message:string;counters?:Record<string,number>;elapsedSeconds?:number};
+function createViewportEngine(canvas:HTMLCanvasElement,antialias:boolean):Engine{
+ // The synchronous Babylon constructor registers itself before requesting WebGL.
+ // If allocation throws, the caller otherwise never receives the instance to dispose.
+ const registration=EngineStore.Instances.length;
+ try{
+  // Only reduced startup retries request a different adapter.
+  return new Engine(canvas,antialias,antialias?undefined:{powerPreference:'low-power'});
+ }catch(error){
+  const partial=EngineStore.Instances[registration];
+  if(partial instanceof Engine){
+   try{partial.dispose();}
+   catch{
+    // Some disposal steps may themselves assume a context was created. Do not
+    // retain the half-built engine or replace the original allocation error.
+    const index=EngineStore.Instances.indexOf(partial);
+    if(index>=0)EngineStore.Instances.splice(index,1);
+   }
+  }
+  throw error;
+ }
+}
 export function mountViewport(canvas:HTMLCanvasElement,onSelect:(id:string)=>void,onError:(message:string)=>void=()=>{},onTransform?:(id:string,transform:Transform)=>void,onMetrics?:(m:RenderMetrics)=>void,onVertexPick?:(index:number)=>void,onContextStatus?:(lost:boolean)=>void,antialias=true) {
- // Babylon defaults to high-performance even when antialiasing is off.
- // Only reduced startup retries request a different adapter; normal rendering is unchanged.
- const engine=new Engine(canvas,antialias,antialias?undefined:{powerPreference:'low-power'});const scene=new Scene(engine);
+ const engine=createViewportEngine(canvas,antialias);const scene=new Scene(engine);
  const camera=new ArcRotateCamera('camera',-Math.PI/2,Math.PI/3,12,new Vector3(0,1,0),scene);
  const editorFar=camera.maxZ;camera.attachControl(canvas,true);
  function settleOrbit(){camera.inertialAlphaOffset=camera.inertialBetaOffset=camera.inertialRadiusOffset=camera.inertialPanningX=camera.inertialPanningY=0;}
