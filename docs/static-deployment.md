@@ -21,11 +21,13 @@ For CI builds the manifest records the checkout commit (including a PR merge com
 Validate uploads the exact dist directory after successful Chromium E2E, as static-editor-<checkout SHA>. Use the artifact from the intended successful run; separately confirm its browser matrix and required release gates. Artifacts expire after 14 days; keep an approved copy in controlled versioned storage before expiry.
 
 ## Deploy or upgrade
-1. Download and extract the successful artifact. Run the verifier from the corresponding source revision against the extracted directory. Do not regenerate its manifest to make verification pass.
+1. Download and extract the successful artifact. Run the verifier from the corresponding source revision against the extracted directory. Pin the exact checkout SHA from successful CI using `node scripts/static-release.mjs verify staged-directory EXPECTED_FULL_SHA`. Before any rollout, verify both complete artifacts across different revisions: `node scripts/static-release.mjs verify-pair staged-directory CANDIDATE_SHA rollback-directory PREVIOUS_SHA`. An intact package from the wrong revision fails. Do not regenerate a manifest to make verification pass.
 2. Publish the entire directory to a new staging release at the root of an HTTPS origin (the current build assumes root-relative assets). Serve .js as JavaScript, .css as CSS, .html as HTML and the player-source .txt asset as text/plain. Do not publish source files, node_modules, environment files or development server endpoints.
 3. Use no-cache/revalidation for index.html and immutable caching for hashed assets. Keep the previous release assets available during rollout. Switch the origin atomically to the complete staged version after testing; do not overwrite individual files in place.
 4. Test loading, adding and editing a mesh, local save/reload, project export, playable HTML export, and offline game launch in the target browsers. Before upgrading an existing workspace, export its project JSON. Local data is browser/origin scoped; changing hostname does not migrate IndexedDB. Keep a backup before changing versions.
 5. If staging or production smoke checks fail, atomically point the origin back to the previous verified complete release. Recheck the smoke tests and restore an exported project if required. Do not assume an older editor can read projects created by newer schema versions.
+
+A controlled browser rehearsal switches between two verified, independently identified fixture packages of the built editor on a single loopback origin, saves edits across the switch, rolls back, reopens the workspace exports its project and opens the downloaded game offline. It exercises artifact pinning, whole-release selection and compatible workspace retention. The fixtures run the same editor code, so this does not certify cross-version schema migration, publisher identity, real-host cache/HTTPS behavior or production rollback.
 
 ## Publishing a game
 
