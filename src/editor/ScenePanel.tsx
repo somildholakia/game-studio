@@ -11,18 +11,26 @@ export function ScenePanel({project,onChange,disabled}:{project:Project;onChange
   const destination=focusDestination.current;
   focusDestination.current=null;
   if(destination===active)currentLevelHeading.current?.focus();
- },[active]);
+ },[active,name]);
  const problems=useMemo(()=>showReadiness&&scenes.length>1?campaignReadiness(project):[],[showReadiness,project,scenes.length]);
  const [placement,setPlacement]=useState<{active:string;from:number;count:number;to:number}|null>(null);
  const positionInput=useRef<HTMLSelectElement>(null);
  const position=placement?.active===active&&placement.from===currentIndex&&placement.count===scenes.length?placement.to:currentIndex;
  function apply(fn:()=>Project){try{onChange(fn());setError('');}catch(e){setError(String(e));}}
+ function focusLevelAfterEdit(event:MouseEvent<HTMLButtonElement>,next:Project){
+  if(event.detail===0||document.activeElement===event.currentTarget)focusDestination.current=next.sceneId??MAIN_SCENE;
+  return next;
+ }
  function editLevel(event:MouseEvent<HTMLButtonElement>,id:string){
   if(disabled||id===active)return;
+  apply(()=>focusLevelAfterEdit(event,switchScene(project,id)));
+ }
+ function saveLevelName(event:MouseEvent<HTMLButtonElement>,create:boolean){
+  if(disabled||!name.trim()||(create&&scenes.length>=MAX_SCENES))return;
   apply(()=>{
-   const next=switchScene(project,id);
-   if(event.detail===0||document.activeElement===event.currentTarget)focusDestination.current=id;
-   return next;
+   const next=create?addScene(project,name):renameScene(project,name);
+   setName('');
+   return focusLevelAfterEdit(event,next);
   });
  }
  return <fieldset disabled={disabled}><legend>Level Manager</legend><p className="hint">Levels play in this order. Assets and prefabs are shared across the game.</p>
@@ -53,5 +61,5 @@ export function ScenePanel({project,onChange,disabled}:{project:Project;onChange
   </div>
  </>}
  <label>Level name<input maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label>
- <button disabled={!name.trim()||scenes.length>=MAX_SCENES} onClick={()=>{apply(()=>addScene(project,name));setName('');}}>Add level</button><button disabled={!name.trim()} onClick={()=>{apply(()=>renameScene(project,name));setName('');}}>Rename current level</button>{error&&<p role="alert">{error}</p>}</fieldset>;
+ <button disabled={!name.trim()||scenes.length>=MAX_SCENES} onClick={event=>saveLevelName(event,true)}>Add level</button><button disabled={!name.trim()} onClick={event=>saveLevelName(event,false)}>Rename current level</button>{error&&<p role="alert">{error}</p>}</fieldset>;
 }

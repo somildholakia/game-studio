@@ -47,3 +47,48 @@ test('keyboard level selection retains a clear destination and a useful next Tab
  expect(byId.get('tower')).toEqual(main.entities.map(entity=>entity.id));
  expect(saved.entities.map(entity=>entity.id)).toEqual(fixture.levels?.[1].entities.map(entity=>entity.id));
 });
+
+test('adding or renaming a level by keyboard leads back to the affected row',async({page})=>{
+ const fixture:Project={...treasureTemplate(),name:'Level name keyboard campaign',sceneId:'yard',sceneName:'Yard'};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'level-name-keyboard.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const manager=page.getByRole('group',{name:'Level Manager',exact:true});
+ await expect(manager.getByRole('heading',{name:'1. Yard (editing)',exact:true})).toBeVisible();
+ const field=manager.getByRole('textbox',{name:'Level name',exact:true});
+ const add=manager.getByRole('button',{name:'Add level',exact:true});
+ const rename=manager.getByRole('button',{name:'Rename current level',exact:true});
+ await field.fill('Workshop');
+ await page.keyboard.press('Tab');
+ await expect(add).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(add).toBeDisabled();
+ await expect(field).toHaveValue('');
+ await expect(manager.getByRole('heading',{name:'2. Workshop (editing)',exact:true})).toBeFocused();
+ await page.keyboard.press('Tab');
+ await expect(manager.getByRole('button',{name:'Move level 2 up',exact:true})).toBeFocused();
+
+ for(let index=0;index<2;index++){
+  await field.fill('Studio');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(rename).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(rename).toBeDisabled();
+  await expect(field).toHaveValue('');
+  await expect(manager.getByRole('heading',{name:'2. Studio (editing)',exact:true})).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(manager.getByRole('button',{name:'Move level 2 up',exact:true})).toBeFocused();
+ }
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ const restored=manager.getByRole('heading',{name:'2. Studio (editing)',exact:true});
+ await expect(restored).toBeVisible();
+ await expect(restored).not.toBeFocused();
+ await expect(manager.getByRole('heading',{name:'1. Yard',exact:true})).toBeVisible();
+ const downloaded=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved:Project=JSON.parse(await readFile((await (await downloaded).path())!,'utf8'));
+ expect(saved.sceneName).toBe('Studio');
+ expect(saved.sceneOrder).toEqual(['yard',saved.sceneId]);
+ expect(saved.levels?.find(level=>level.id==='yard')?.entities.map(entity=>entity.id)).toEqual(fixture.entities.map(entity=>entity.id));
+});
