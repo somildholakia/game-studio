@@ -49,3 +49,5 @@ The angle drive is torque-limited rather than a teleport or a guaranteed arrival
 ### Switch targets during play
 
 Enable **Switch target using a counter** under **Target angle**. The regular angle is used while the condition is false; otherwise the hinge aims for the alternate angle. For example, in Gameplay Studio create a **collect** rule for the key object, choose **Change named counter**, and add 1 to `keys`. Set the hinge's regular angle to 0°, its alternate angle to 90°, and its condition to **keys, At least, 1**. A later event that resets the counter switches back. Both targets respect the same torque/speed settings and travel stops. This uses the current level's existing counters, including their reset on restart or respawn; the result is not persisted to a saved project.
+
+Project diagnostics can open a counter-driven hinge whose own level has no compatible event rule capable of writing a nonzero value to that counter. The note explains which target the default value zero selects. This is advisory: a rule being present does not prove the player can trigger it or that a torque-limited hinge will reach its target.

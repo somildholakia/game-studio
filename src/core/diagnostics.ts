@@ -13,7 +13,13 @@ export function diagnose(p:Project):Diagnostic[]{
  if(!player)add('error','Add a player spawn.');
  if(level.entities.filter(e=>e.role==='player').length>1)add('error','Only one player is allowed per level.');
  if(bodies.length>MAX_BODIES)add('error','Maximum 64 dynamic objects per level.');
- for(const [i,rule] of (level.logic?.rules??[]).entries()){if(rule.sourceId!==undefined&&!level.entities.some(e=>e.id===rule.sourceId&&e.role===eventSourceRole(rule.event)))add('warning','Rule '+(i+1)+' references a missing or incompatible event object.');}
+ const counterWriters=new Set<string>(),roles=new Map(level.entities.map(e=>[e.id,e.role]));
+ for(const [i,rule] of (level.logic?.rules??[]).entries()){
+  if(rule.sourceId!==undefined&&(!roles.has(rule.sourceId)||roles.get(rule.sourceId)!==eventSourceRole(rule.event))){
+   add('warning','Rule '+(i+1)+' references a missing or incompatible event object.');continue;
+  }
+  if(rule.action.kind==='counter'&&rule.action.amount!==0)counterWriters.add(rule.action.key);
+ }
  const win=(level.logic?.autoWin??true)&&level.entities.some(e=>e.role==='goal')||level.logic?.rules.some(r=>r.action.kind==='win');
  if(!win)add(scenes.length>1?'error':'warning','No configured goal or win rule.');
  if(!level.entities.some(e=>e.kind==='ground'||e.kind==='terrain'))add('warning','No floor mesh; runtime uses an invisible default floor.');
@@ -23,7 +29,14 @@ export function diagnose(p:Project):Diagnostic[]{
  for(const e of level.entities.filter(e=>e.role==='hazard')){if(overlaps(b.center,b.half,bounds(e)))add('warning','Player spawn overlaps hazard '+e.name,player.id);}
  }
  for(const e of level.entities){if(e.scale.some(n=>Math.abs(n)<.00001))add('warning','Object has a zero or near-zero scale: '+e.name,e.id);}
- for(const e of bodies){const b=bounds(e);if(solids.some(o=>overlaps(b.center,b.half,o.b)))add('warning','Dynamic object starts inside a solid: '+e.name,e.id);}
+ for(const e of bodies){
+  const b=bounds(e);if(solids.some(o=>overlaps(b.center,b.half,o.b)))add('warning','Dynamic object starts inside a solid: '+e.name,e.id);
+  const angular=e.body?.angular,motor=angular?.motor,target=motor&&'targetDegrees' in motor?motor.counterTarget:undefined;
+  if(angular?.pin&&angular.hingeAxis!==undefined&&target&&!counterWriters.has(target.condition.key)){
+   const atZero=matchesCounter({score:0,message:'',won:false},target.condition)?'alternate':'regular';
+   add('warning',`${e.name}: no compatible event rule in this level can set hinge counter "${target.condition.key}" to a nonzero value. At zero, the hinge uses its ${atZero} target.`,e.id);
+  }
+ }
  }
  return result;
 }
