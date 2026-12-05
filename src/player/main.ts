@@ -58,20 +58,29 @@ async function main(){
   if(reset)replayLevel.value=String(index);
   replay.disabled=replayLevel.disabled=loading||!graphicsNotice.hidden;
  }
- const retryGraphics=document.querySelector<HTMLButtonElement>('#retry-renderer')!;let refreshControls=()=>{};
- const viewport=await startPlayerRenderer(canvas,hud,retryGraphics,life.signal,(target,antialias)=>mountViewport(target,()=>{},message=>{const error=document.createElement('p');error.setAttribute('role','alert');error.textContent=message;hud.after(error);},undefined,undefined,undefined,lost=>{graphicsNotice.hidden=!lost;restart.disabled=lost||loading;load.disabled=lost||loading;refreshControls();},antialias));
+ const retryGraphics=document.querySelector<HTMLButtonElement>('#retry-renderer')!;let onGraphicsChange=(_lost:boolean)=>{};
+ const viewport=await startPlayerRenderer(canvas,hud,retryGraphics,life.signal,(target,antialias)=>mountViewport(target,()=>{},message=>{const error=document.createElement('p');error.setAttribute('role','alert');error.textContent=message;hud.after(error);},undefined,undefined,undefined,lost=>{graphicsNotice.hidden=!lost;onGraphicsChange(lost);},antialias));
  if(life.signal.aborted){viewport.dispose();return;}
  const gameControls=controls?bindTouchControls(controls,(c,a)=>viewport.setControl(c,a),viewport.requestVirtualJump):undefined;
  dispose=()=>{gameControls?.dispose();viewport.dispose();};
  const settings=current.presentation??defaultPresentation,backdrop=hudBackdrop(settings)??'';hud.style.color=settings.hudColor;hud.style.backgroundColor=backdrop;
  const timer=document.querySelector<HTMLElement>('#timer')!;timer.hidden=!settings.showTimer;timer.style.color=settings.hudColor;timer.style.backgroundColor=backdrop;
- refreshControls=()=>{updateReplay();if(controls){const hidden=paused||loading||!graphicsNotice.hidden;if(hidden)gameControls?.reset();controls.hidden=hidden;}};
+ let resumeAfterGraphics=false;
+ const refreshControls=()=>{
+  const blocked=loading||!graphicsNotice.hidden;
+  restart.disabled=load.disabled=next.disabled=blocked;save.disabled=loading;pause.disabled=finished||blocked;
+  updateReplay();if(controls){const hidden=paused||blocked;if(hidden)gameControls?.reset();controls.hidden=hidden;}
+ };
+ onGraphicsChange=lost=>{
+  if(!lost&&resumeAfterGraphics){resumeAfterGraphics=false;viewport.setPaused(false,{focus:false});}
+  refreshControls();
+ };
  const updatePause=()=>{pause.textContent=paused?'Resume':'Pause';pauseNotice.hidden=!paused;refreshControls();};
  pause.addEventListener('click',()=>{if(!loading&&viewport.setPaused(!paused)){paused=!paused;updatePause();}});
  const play=()=>{
   if(!graphicsNotice.hidden||loading)return;
-  gameControls?.reset();generation++;paused=false;finished=false;pause.disabled=false;restart.disabled=save.disabled=load.disabled=false;
-  updatePause();updateReplay(true);next.hidden=true;next.disabled=false;timer.textContent=timerText();
+  gameControls?.reset();generation++;paused=false;finished=false;resumeAfterGraphics=false;
+  updatePause();updateReplay(true);next.hidden=true;timer.textContent=timerText();
   viewport.start(current,s=>{
    const final=index===levels.length-1;
    if(s.won&&!final&&index+1>progress.levelIndex){progress={...progress,levelIndex:index+1};updateReplay();}
@@ -83,15 +92,15 @@ async function main(){
    const message=(levels.length>1?levels[index].sceneName+' · ':'')+lines.join(' · ');
    if(!loading&&hud.textContent!==message)hud.textContent=message;
    if(settings.showTimer)timer.textContent=timerText(s.elapsedSeconds);
-   finished=!!(s.won||s.lost);next.hidden=!s.won||final;pause.disabled=finished||loading;
+   finished=!!(s.won||s.lost);next.hidden=!s.won||final;pause.disabled=finished||loading||!graphicsNotice.hidden;
   });
  };
  async function go(target:number,restored?:CampaignProgress){
   if(loading||!graphicsNotice.hidden||life.signal.aborted)return;
-  const wasPaused=paused,oldHud=hud.textContent,oldProgress=progress;loading=true;generation++;viewport.setPaused(true);restart.disabled=pause.disabled=next.disabled=save.disabled=load.disabled=true;refreshControls();
+  const wasPaused=paused,oldHud=hud.textContent,oldProgress=progress;loading=true;generation++;viewport.setPaused(true);refreshControls();
   if(hosted)hud.textContent='Loading level: '+levels[target].sceneName;
   try{const candidate=target===index?current:await getLevel(target);if(life.signal.aborted)return;if(!graphicsNotice.hidden)throw Error('Graphics unavailable; retry after recovery');current=candidate;index=target;if(restored)progress=restored;loading=false;play();if(restored)progressNotice.textContent=(restored.completed?'Loaded completed campaign. Replay: ':'Loaded level: ')+levels[index].sceneName;}
-  catch(error){if(life.signal.aborted)return;progress=oldProgress;loading=false;hud.textContent=oldHud;progressNotice.textContent=String(error);if(!wasPaused)viewport.setPaused(false);paused=wasPaused;updatePause();restart.disabled=load.disabled=!graphicsNotice.hidden;save.disabled=next.disabled=false;pause.disabled=finished;}
+  catch(error){if(life.signal.aborted)return;progress=oldProgress;loading=false;hud.textContent=oldHud;progressNotice.textContent=String(error);if(!wasPaused){if(graphicsNotice.hidden)viewport.setPaused(false);else resumeAfterGraphics=true;}paused=wasPaused;updatePause();}
  }
  save.addEventListener('click',()=>{try{const url=URL.createObjectURL(new Blob([JSON.stringify(makeProgress(project,progress,fingerprint))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='game-studio-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);progressNotice.textContent=progress.completed?'Saved completed campaign.':'Saved level: '+levels[progress.levelIndex].sceneName;}catch(error){progressNotice.textContent=String(error);}});
  load.addEventListener('change',async()=>{const file=load.files?.[0];load.value='';if(!file)return;const before=generation;try{if(file.size>4096)throw Error('Save file exceeds size limit');const saved=readProgress(await file.text(),project,fingerprint);if(generation!==before||!graphicsNotice.hidden||loading)throw Error('Game changed during load; try again');await go(saved.levelIndex,saved);}catch(error){progressNotice.textContent=String(error);}});
