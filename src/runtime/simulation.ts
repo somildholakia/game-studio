@@ -1,5 +1,5 @@
 import type {Project,Vec3} from '../core/project';
-import {bounds,overlaps,moveAxis,indexBounds,combineBounds,type Bounds} from './collision';
+import {bounds,overlaps,moveAxis,indexBounds,combineBounds,checkpointSpawnPosition,type Bounds} from './collision';
 import {defaultLogic,trigger,matchesCounter,type LogicState,type CounterCondition} from './rules';
 import {compileTerrain} from '../core/terrain';
 import {compileBodies,initialBodies,advanceBodies,bodyBounds,type BodyStates} from './bodies';
@@ -78,7 +78,7 @@ function integrate(world:World,state:GameState,input:Input,dt:number,jump:boolea
  const logic=trigger(world.logic,{score:saved?.score??0,message:'',won:false,...(saved?.counters?{counters:{...saved.counters}}:{})},'respawn',undefined,undefined,sounds);
  return {...state,position:[...state.respawnPosition],velocityY:0,grounded:false,platformId:null,coyoteRemaining:0,bufferRemaining:0,collected:new Set(saved?.collected),respawns:deaths,bodies,elapsed,logic,won:logic.won,insideGoal:false,insideGoalIds:new Set(),insideZoneIds:new Set(),openGates:updateGates(world,logic,state.openGates,{center:state.respawnPosition,half},bodies)};}
  const collected=new Set(state.collected);let logic=state.logic;if(jumped)logic=trigger(world.logic,logic,'jump',undefined,undefined,sounds);if(Math.floor(elapsed+1e-9)>Math.floor(state.elapsed+1e-9))logic=trigger(world.logic,logic,'second',undefined,Math.floor(elapsed+1e-9),sounds);let checkpointId=state.checkpointId;let respawnPosition=state.respawnPosition;
- const checkpoint=world.checkpoints.find(c=>overlaps(p,half,c.bounds));if(checkpoint&&checkpoint.id!==checkpointId){checkpointId=checkpoint.id;respawnPosition=[checkpoint.bounds.center[0],checkpoint.bounds.center[1]+checkpoint.bounds.half[1]+half[1]+.05,checkpoint.bounds.center[2]];logic=trigger(world.logic,logic,'checkpoint',checkpoint.id,undefined,sounds);}
+ const checkpoint=world.checkpoints.find(c=>overlaps(p,half,c.bounds));if(checkpoint&&checkpoint.id!==checkpointId){checkpointId=checkpoint.id;respawnPosition=checkpointSpawnPosition(checkpoint.bounds,half[1]);logic=trigger(world.logic,logic,'checkpoint',checkpoint.id,undefined,sounds);}
  for(const item of world.pickups)if(!collected.has(item.id)&&overlaps(p,half,triggerBounds(item,elapsed))){collected.add(item.id);logic=trigger(world.logic,logic,'collect',item.id,undefined,sounds);}
  const insideGoalIds=new Set(world.goals.filter(g=>overlaps(p,half,g.bounds)).map(g=>g.id));const insideGoal=insideGoalIds.size>0;
  for(const id of insideGoalIds)if(!state.insideGoalIds.has(id))logic=trigger(world.logic,logic,'goal',id,undefined,sounds);

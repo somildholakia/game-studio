@@ -22,6 +22,10 @@ export function bounds(e:Entity):Bounds{
  Math.abs(cx*sz)*x+Math.abs(cx*cz)*y+Math.abs(sx)*z,
  Math.abs(-sy*cz+cy*sx*sz)*x+Math.abs(sy*sz+cy*sx*cz)*y+Math.abs(cy*cx)*z]};
 }
+export function checkpointSpawnPosition(checkpoint:Bounds,playerHalfHeight:number):Vec3{
+ const [x,y,z]=checkpoint.center;
+ return [x,y+checkpoint.half[1]+Math.max(.05,playerHalfHeight)+.05,z];
+}
 const EPS=1e-6;
 export function overlaps(a:Vec3,ah:Vec3,b:Bounds,axes:readonly number[]=[0,1,2]):boolean{
  return axes.every(i=>Math.abs(a[i]-b.center[i])<ah[i]+b.half[i]-EPS);
