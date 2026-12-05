@@ -241,3 +241,5 @@ In a campaign, expand **Copy physics from another level** under **World physics*
 When you use the keyboard to **Edit level** in Level Manager or to open a level from **Campaign readiness**, focus moves to the newly active level’s heading. Tab continues to the first available action for that level instead of restarting page navigation. Reloading or switching through Undo does not automatically take focus. This is keyboard authoring coverage, not physical-device or assistive-technology signoff.
 
 After using the keyboard to **Add level** or **Rename current level**, Level Manager clears the name field and focuses the affected level heading. The next Tab lands on that level’s first available action. This also works when submitting the same name; a reload does not move focus.
+
+If two campaign save files are selected before a load starts, the published player reads only the newest selection into the game. A superseded read cannot load a different level or overwrite the current status. Once a level transition starts, progress controls remain locked until it completes.
