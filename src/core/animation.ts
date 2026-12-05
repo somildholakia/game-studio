@@ -49,6 +49,19 @@ export function scaleClipDuration(clip:Clip,duration:number):Clip{
  });
  return readClip({...clip,keys});
 }
+/** Mirror authored key times without changing interpolation or loop configuration. */
+export function reverseClip(clip:Clip):Clip{
+ const duration=clip.keys.at(-1)?.time??0;
+ if(duration<=0)throw Error('Add another keyframe before reversing the clip.');
+ let last=-1;
+ const keys=[...clip.keys].reverse().map(key=>{
+  const time=duration-key.time;
+  if(time<=last)throw Error('These keyframes are too close to reverse without losing a pose.');
+  last=time;
+  return {...key,time};
+ });
+ return readClip({...clip,keys});
+}
 export function sample(clip:Clip,time:number):Pose{
  const keys=clip.keys;const duration=keys[keys.length-1].time;
  const safeTime=Number.isFinite(time)?time:0;

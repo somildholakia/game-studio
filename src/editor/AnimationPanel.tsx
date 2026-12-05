@@ -1,5 +1,5 @@
 import {useRef,useState} from 'react';
-import {capture,copyKeyframe,retimeKeyframe,scaleClipDuration,type Clip,type Pose,type Interpolation} from '../core/animation';
+import {capture,copyKeyframe,retimeKeyframe,scaleClipDuration,reverseClip,type Clip,type Pose,type Interpolation} from '../core/animation';
 import type {Entity} from '../core/project';
 export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entity:Entity;onChange:(clip:Clip|undefined)=>void;onPose:(pose:Pose)=>void;preview:number|null;onPreview:(time:number|null)=>void}){
  const [time,setTime]=useState(1);const clip=entity.animation;
@@ -9,6 +9,7 @@ export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entit
  const [durationDraft,setDurationDraft]=useState(''),[durationError,setDurationError]=useState('');
  const [chosenCopy,setChosenCopy]=useState<number|null>(null),[copyDestination,setCopyDestination]=useState(''),[copyError,setCopyError]=useState('');
  const copyInput=useRef<HTMLInputElement>(null);
+ const [reverseError,setReverseError]=useState('');
  const copyFrom=clip?.keys.find(key=>key.time===chosenCopy)?.time??clip?.keys[0]?.time;
  function commitCopy(){
   if(!clip||copyFrom===undefined)return;
@@ -80,6 +81,16 @@ export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entit
    onChange={event=>{setDurationDraft(event.target.value);setDurationError('');}}/></label>
   <button type="button" disabled={!durationDraft||Number(durationDraft)===duration} onClick={commitDuration}>Scale clip</button>
   {durationError&&<p role="alert">{durationError}</p>}
+ </details>}
+ {duration>0&&<details><summary>Reverse clip direction</summary>
+  <p className="hint">Swap the start and end poses and reflect all keyframe times. Duration, interpolation, loop, and object placement stay the same.</p>
+  <button type="button" onClick={()=>{
+   try{
+    const next=reverseClip(clip);
+    onChange(next);setChosen(null);setChosenCopy(null);setDestination('');setCopyDestination('');setRetimeError('');setCopyError('');setReverseError('');
+   }catch(error){setReverseError(error instanceof Error?error.message:String(error));}
+  }}>Reverse keyframe order</button>
+  {reverseError&&<p role="alert">{reverseError}</p>}
  </details>}
  <label>Preview · {(preview??0).toFixed(2)}s<input type="range" min="0" max={Math.max(.01,duration)} step=".01" value={Math.min(preview??0,duration)} onChange={e=>onPreview(e.target.valueAsNumber)}/></label>
  <button onClick={()=>onPreview(preview===null?0:null)}>{preview===null?'Preview pose':'Stop preview'}</button>
