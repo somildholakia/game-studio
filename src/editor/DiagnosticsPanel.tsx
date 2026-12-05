@@ -26,7 +26,7 @@ export function DiagnosticsPanel({project,disabled,onOpenObject}:{project:Projec
  <label>Diagnostic severity<select value={severity} onChange={e=>{setSeverity(e.target.value as typeof severity);setPage(0);}}>
   <option value="">Errors and warnings</option><option value="error">Errors only</option><option value="warning">Warnings only</option>
  </select></label>
- <p ref={resultCount} role="status" tabIndex={-1}>{issues.length===0?'No structural issues detected.':matched.length===0?'No matching diagnostics.':`Showing ${start+1}–${end} of ${matched.length} matching issues.`}</p>
+ <p ref={resultCount} aria-live="polite" aria-atomic="true" tabIndex={-1}>{issues.length===0?'No structural issues detected.':matched.length===0?'No matching diagnostics.':`Showing ${start+1}–${end} of ${matched.length} matching issues.`}</p>
  {matched.length>PAGE_SIZE&&<div className="tools">
   <button type="button" disabled={page===0} onClick={()=>navigate(page-1)}>Previous diagnostics page</button>
   <button type="button" disabled={page===last} onClick={()=>navigate(page+1)}>Next diagnostics page</button>

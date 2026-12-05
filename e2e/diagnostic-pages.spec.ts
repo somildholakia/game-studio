@@ -13,7 +13,7 @@ test('find and repair a warning hidden beyond the first diagnostics page',async(
  await page.locator('header input[type=file]').setInputFiles({name:'diagnostics.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Project diagnostics',exact:true});
  const next=panel.getByRole('button',{name:'Next diagnostics page',exact:true});
- const result=panel.getByRole('status');
+ const result=panel.locator('[aria-live=polite]');
  await next.focus({timeout:5000});
  await expect(panel.getByRole('listitem')).toHaveCount(100);
  const inspect=panel.getByRole('button',{name:'Inspect object for Object has a zero or near-zero scale: Later object',exact:true});
