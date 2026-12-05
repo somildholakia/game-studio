@@ -243,3 +243,5 @@ When you use the keyboard to **Edit level** in Level Manager or to open a level 
 After using the keyboard to **Add level** or **Rename current level**, Level Manager clears the name field and focuses the affected level heading. The next Tab lands on that level’s first available action. This also works when submitting the same name; a reload does not move focus.
 
 If two campaign save files are selected before a load starts, the published player reads only the newest selection into the game. A superseded read cannot load a different level or overwrite the current status. Once a level transition starts, progress controls remain locked until it completes.
+
+Hosted level and model requests stop after 45 seconds without transfer progress, including when a server sends headers or a partial response and then stalls. Each received chunk restarts the timer, so a continuously progressing transfer has no total deadline. The opening level offers Retry; a stalled later transfer leaves the current level and progress intact so the player can try again.
