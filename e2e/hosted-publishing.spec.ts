@@ -67,6 +67,36 @@ test('download and host a generated campaign, then recover corrupt cached level 
   await expect(page.locator('#progress-notice')).toHaveText('Loaded completed campaign. Replay: Second stage');
   await expect(page.locator('#hud')).toContainText('Second stage');
 
+  // Preserve real file-input, validation, download and game code; control only read order.
+  await page.evaluate(()=>{
+   const text=File.prototype.text;
+   File.prototype.text=function(this:File){
+    const name=this.name;if(!name.startsWith('delayed-'))return text.call(this);
+    return new Promise<void>(resolve=>{
+     document.addEventListener('release:'+name,()=>resolve(),{once:true});
+     document.documentElement.setAttribute('data-reading-'+name,'true');
+    }).then(()=>text.call(this)).finally(()=>setTimeout(()=>{
+     document.documentElement.setAttribute('data-read-'+name,'true');
+    },0));
+   };
+  });
+  const load=page.getByLabel('Load progress'),root=page.locator('html');
+  const opening={name:'delayed-older',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...JSON.parse(progress.toString()),levelId:'a',completed:false}))};
+  await load.setInputFiles(opening);
+  await expect(root).toHaveAttribute('data-reading-delayed-older','true');
+  await load.setInputFiles({...progressFile,name:'delayed-newer'});
+  await expect(root).toHaveAttribute('data-reading-delayed-newer','true');
+  await page.evaluate(()=>document.dispatchEvent(new Event('release:delayed-older')));
+  await expect(root).toHaveAttribute('data-read-delayed-older','true');
+  await expect(page.locator('#hud')).toContainText('Second stage');
+  await expect(notice).toHaveText('Loaded completed campaign. Replay: Second stage');
+  await page.evaluate(()=>document.dispatchEvent(new Event('release:delayed-newer')));
+  await expect(root).toHaveAttribute('data-read-delayed-newer','true');
+  await expect(notice).toHaveText('Loaded completed campaign. Replay: Second stage');
+  const retained=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Save progress',exact:true}).click();
+  expect(JSON.parse(await readFile((await (await retained).path())!,'utf8'))).toEqual(JSON.parse(progress.toString()));
+
  }finally{await new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});}
 });
 
