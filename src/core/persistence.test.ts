@@ -1,6 +1,6 @@
 import {beforeEach,afterEach,describe,it,expect,vi} from 'vitest';
 import {IDBFactory,IDBKeyRange} from 'fake-indexeddb';
-import {restore,persist,createWorkspaceSession,WorkspaceConflictError,listProjects,openProjectCopy,saveProjectCopy,archiveProjectCopy} from './persistence';
+import {restore,persist,createWorkspaceSession,WorkspaceConflictError,listProjects,openProjectCopy,saveProjectCopy,archiveProjectCopy,renameProjectCopy,deleteProjectCopy} from './persistence';
 import {initialProject,parseProject} from './project';
 beforeEach(()=>{vi.stubGlobal('indexedDB',new IDBFactory());vi.stubGlobal('IDBKeyRange',IDBKeyRange);vi.stubGlobal('localStorage',{getItem:vi.fn(()=>null)});});
 afterEach(()=>vi.unstubAllGlobals());
@@ -99,4 +99,19 @@ describe('verified local library archives',()=>{
   expect(await listProjects()).toEqual([existing]);
   expect((await openProjectCopy(existing.id)).name).toBe('Existing library entry');
  });
+});
+
+it('renames only snapshot metadata, preserves the active workspace, and does not recreate missing copies',async()=>{
+ const active={...initialProject(),name:'Live'},original={...initialProject(),name:'Original saved title'};
+ await persist(active);
+ const copy=await archiveProjectCopy(original,'Old label');
+ const project=await openProjectCopy(copy.id);
+ await expect(renameProjectCopy(copy.id,'   ')).rejects.toThrow('library label');
+ await renameProjectCopy(copy.id,'  New label  ');
+ expect(await listProjects()).toEqual([{...copy,name:'New label'}]);
+ expect(await openProjectCopy(copy.id)).toEqual(project);
+ expect((await restore())?.name).toBe(active.name);
+ await deleteProjectCopy(copy.id);
+ await expect(renameProjectCopy(copy.id,'Cannot resurrect')).rejects.toThrow('Saved project not found');
+ expect(await listProjects()).toEqual([]);
 });
