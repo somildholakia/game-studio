@@ -16,7 +16,7 @@ function unzipStored(bytes:Buffer):Map<string,Buffer>{
  }
  return files;
 }
-test('download and host a generated campaign, stream levels lazily, reject a corrupt level and retry',async({page})=>{
+test('download and host a generated campaign, then recover corrupt cached level and model chunks',async({page})=>{
  const player=(id:string)=>({id,name:'Player',kind:'box',position:[0,1,0],rotation:[0,0,0],scale:[1,1,1],color:'#6688bb',role:'player'});
  const logic={autoWin:false,rules:[{id:'win',event:'start',minScore:0,action:{kind:'win'}}]};
  const asset=(name:string,color:string)=>{const bytes=meshToGlb({...entity('mesh'),color});const hash=createHash('sha256').update(bytes).digest('hex');return {id:'sha256:'+hash,name,format:'glb',data:Buffer.from(bytes).toString('base64')};};
@@ -28,12 +28,13 @@ test('download and host a generated campaign, stream levels lazily, reject a cor
  const files=unzipStored(await readFile((await archive.path())!));
  const assetA='assets/'+a.id.slice(7)+'.gstudio',assetB='assets/'+b.id.slice(7)+'.gstudio';
  expect([...files.keys()]).toEqual(['index.html','player.js',assetA,assetB,'levels/00.gstudio','levels/01.gstudio']);
- const requests:string[]=[];let corrupt=true;
+ const requests:string[]=[];let corruptLevel=true,corruptAsset=false;
  const server=createServer((req,res)=>{
   const name=(req.url??'').replace(/^\/game\//,'');const bytes=files.get(name);
   if(!bytes){res.writeHead(404);res.end();return;}
-  requests.push(name);const body=corrupt&&name==='levels/01.gstudio'?Buffer.from(bytes.map((b,i)=>i===20?b^1:b)):bytes;
-  res.writeHead(200,{'Content-Type':name.endsWith('.html')?'text/html':name.endsWith('.js')?'application/javascript':'application/octet-stream','Cache-Control':'no-store'});res.end(body);
+  requests.push(name);const bad=corruptLevel&&name==='levels/01.gstudio'||corruptAsset&&name===assetB;
+  const body=bad?Buffer.from(bytes.map((b,i)=>i===20?b^1:b)):bytes;
+  res.writeHead(200,{'Content-Type':name.endsWith('.html')?'text/html':name.endsWith('.js')?'application/javascript':'application/octet-stream','Cache-Control':name.endsWith('.gstudio')?'public, max-age=600, immutable':'no-store'});res.end(body);
  });
  await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
  try{
@@ -41,20 +42,28 @@ test('download and host a generated campaign, stream levels lazily, reject a cor
   await expect(page.locator('#hud')).toContainText('First stage');
   await expect(page.getByRole('button',{name:'Next level'})).toBeVisible();expect(requests.filter(x=>x.endsWith('.gstudio'))).toEqual(['levels/00.gstudio',assetA]);
   await page.getByRole('button',{name:'Next level'}).click();
-  await expect(page.locator('#progress-notice')).toContainText('integrity mismatch');await expect(page.locator('#hud')).toContainText('First stage');
-  corrupt=false;await page.getByRole('button',{name:'Next level'}).click();await expect(page.locator('#hud')).toContainText('Game complete!');
-  expect(requests.filter(x=>x.endsWith('.gstudio'))).toEqual(['levels/00.gstudio',assetA,'levels/01.gstudio','levels/01.gstudio',assetB]);
+  const notice=page.locator('#progress-notice'),second='levels/01.gstudio';
+  await expect(notice).toContainText('integrity mismatch');await expect(page.locator('#hud')).toContainText('First stage');
+  corruptLevel=false;corruptAsset=true;await page.getByRole('button',{name:'Next level'}).click();
+  await expect.poll(()=>requests.filter(x=>x===second).length).toBe(2);
+  await expect.poll(()=>requests.filter(x=>x===assetB).length).toBe(1);
+  await expect(notice).toContainText('integrity mismatch');await expect(page.locator('#hud')).toContainText('First stage');
+  corruptAsset=false;await page.getByRole('button',{name:'Next level'}).click();await expect(page.locator('#hud')).toContainText('Game complete!');
+  expect(requests.filter(x=>x.endsWith('.gstudio'))).toEqual(['levels/00.gstudio',assetA,second,second,assetB,second,assetB]);
+  expect(requests.filter(x=>x==='index.html')).toHaveLength(1);
   const saved=page.waitForEvent('download');await page.getByRole('button',{name:'Save progress',exact:true}).click();
   const progress=await readFile((await (await saved).path())!);
   expect(JSON.parse(progress.toString())).toMatchObject({version:2,levelId:'b',completed:true});
+  // This independent save-import check should not reuse the successful immutable cache above.
+  await page.route('**/*.gstudio',route=>route.continue());
   await page.reload();await expect(page.locator('#hud')).toContainText('First stage');
   const progressFile={name:'campaign-progress.json',mimeType:'application/json',buffer:progress};
-  corrupt=true;await page.getByLabel('Load progress').setInputFiles(progressFile);
+  corruptLevel=true;await page.getByLabel('Load progress').setInputFiles(progressFile);
   await expect(page.locator('#progress-notice')).toContainText('integrity mismatch');
   await expect(page.locator('#hud')).toContainText('First stage');
   const afterFailure=page.waitForEvent('download');await page.getByRole('button',{name:'Save progress',exact:true}).click();
   expect(JSON.parse(await readFile((await (await afterFailure).path())!,'utf8'))).toMatchObject({completed:false});
-  corrupt=false;await page.getByLabel('Load progress').setInputFiles(progressFile);
+  corruptLevel=false;await page.getByLabel('Load progress').setInputFiles(progressFile);
   await expect(page.locator('#progress-notice')).toHaveText('Loaded completed campaign. Replay: Second stage');
   await expect(page.locator('#hud')).toContainText('Second stage');
 
