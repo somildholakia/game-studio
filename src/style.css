@@ -40,3 +40,5 @@ textarea{display:block;width:100%;min-width:0;resize:vertical;background:#101620
 footer{flex-wrap:wrap}.recovery-note{min-width:0;overflow-wrap:anywhere}.recovery-note:empty{position:absolute;width:1px;height:1px;overflow:hidden}
 
 .workspace>article:focus-visible .viewport-label{outline:2px solid #9bc3ff;outline-offset:2px}
+
+.level-row-heading{width:100%;margin:0;overflow-wrap:anywhere;font:inherit}.level-row-heading:focus-visible{outline:2px solid #9bc3ff;outline-offset:2px}
