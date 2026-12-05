@@ -18,3 +18,15 @@ it('holds a patrol at the origin once, then follows its unchanged repeating path
  expect(readPatrol({...base,startDelay:120}).startDelay).toBe(120);
  for(const startDelay of [-.1,120.1,NaN,Infinity,'3',null])expect(()=>readPatrol({...base,startDelay})).toThrow('Invalid patrol start delay');
 });
+
+it('holds a one-way patrol at the source during delay and at the destination after arrival',()=>{
+ const origin:[number,number,number]=[2,1,3];
+ const one=readPatrol({offset:[4,0,-2],period:2,startDelay:1,mode:'once'});
+ expect(one.mode).toBe('once');
+ expect(patrolPosition(origin,one,-1)).toEqual(origin);
+ expect(patrolPosition(origin,one,.99)).toEqual(origin);
+ expect(patrolPosition(origin,one,2)).toEqual([4,1,2]);
+ expect(patrolPosition(origin,one,3)).toEqual([6,1,1]);
+ expect(patrolPosition(origin,one,40)).toEqual([6,1,1]);
+ for(const mode of ['loop',null,1])expect(()=>readPatrol({...one,mode})).toThrow('Invalid patrol mode');
+});
