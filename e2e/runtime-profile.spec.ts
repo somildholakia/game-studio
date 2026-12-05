@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {spawnSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 import {deviceProfileFixture} from '../src/core/performanceFixtures';
 test('profile actual gameplay in desktop and compact software-device configurations',async({page,browserName},testInfo)=>{
@@ -29,7 +30,13 @@ test('profile actual gameplay in desktop and compact software-device configurati
    const reportButton=page.getByRole('button',{name:'Export device timing report'});
    await expect(reportButton).toBeEnabled();
    const [download]=await Promise.all([page.waitForEvent('download'),reportButton.click()]);
-   const report=JSON.parse(await readFile(await download.path(),'utf8'));
+   const path=await download.path();
+   const report=JSON.parse(await readFile(path,'utf8'));
+   const preflight=spawnSync(process.execPath,['scripts/device-profile-preflight.mjs',expectedScale===1?'desktop':'compact',path],{encoding:'utf8'});
+   expect(preflight.status,preflight.stderr).toBe(1);
+   expect(JSON.parse(preflight.stdout)).toMatchObject({status:'not-comparable',reasons:[
+    ...(source==='custom'?['not-the-pinned-reference-workload']:[]),'under-five-active-minutes'
+   ]});
    expect(download.suggestedFilename()).toBe('game-studio-device-profile.json');
    expect(report.version).toBe(2);expect(report.scope).toContain('not attested');expect(report.fiveMinuteWindow).toBe(false);
    expect(report.workload).toMatchObject({source,mode:'solo-playtest',entities:source==='reference-v1'?126:expect.any(Number)});

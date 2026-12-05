@@ -30,3 +30,10 @@ The Graphics and performance panel offers Download device benchmark scene. It do
 ### Reproducible device timing reports
 
 The editor's version 2 timing report is captured from the current uninterrupted solo playtest, not a previously displayed timing sample or the project title in the editor. It contains a SHA-256 fingerprint of the normalized running scene and the measured render configuration (scale, shadows, shadow resolution and buffer). Graphics settings and the editor-only material library are excluded from the workload fingerprint, so the same scene can be compared in full and compact profiles. Reports contain a scene fingerprint and entity count, not source project JSON. A byte-equivalent normalized workload is tagged `reference-v1`; other runs are tagged `custom` and must not be substituted for the reference fixture. The report's five-minute flag concerns the timing window only, not device authenticity or a passing performance threshold. Device model, OS/browser, GPU/driver, thermal/memory checks and physical operator signoff remain required.
+
+Before handing off a physical-device run, check the editor's original downloaded report, without editing it:
+```sh
+node scripts/device-profile-preflight.mjs desktop desktop-report.json
+node scripts/device-profile-preflight.mjs compact mobile-report.json
+```
+The preflight pins the reference scene fingerprint, checks the full- or half-resolution profile (shadows off, 1024 shadow map setting), verifies a consistent five-minute active timing window, and applies the thresholds above. Exit 0 means the reported desktop or mobile timing meets the target; exit 1 means the profile or window is not comparable, or the timing target was missed; exit 2 indicates a malformed report or command. This is numeric preflight, not device, browser or source revision attestation. Record the exact source revision and physical observations separately; an edited JSON file or synthetic run is never hardware signoff.
