@@ -1,11 +1,36 @@
-import {useMemo} from 'react';
-import {diagnose} from '../core/diagnostics';
+import {useMemo,useRef,useState} from 'react';
+import {diagnose,type Diagnostic} from '../core/diagnostics';
+import {orderedScenes} from '../core/scenes';
 import type {Project} from '../core/project';
+
+const PAGE_SIZE=100;
 export function DiagnosticsPanel({project,disabled,onOpenObject}:{project:Project;disabled:boolean;onOpenObject:(levelId:string,entityId:string)=>void}){
  const issues=useMemo(()=>diagnose(project),[project]);
- const errors=issues.filter(i=>i.severity==='error').length;
+ const levels=useMemo(()=>orderedScenes(project),[project]);
+ const [requestedLevel,setLevel]=useState(''),[severity,setSeverity]=useState<''|Diagnostic['severity']>(''),[requestedPage,setPage]=useState(0);
+ const resultCount=useRef<HTMLParagraphElement>(null);
+ const levelId=levels.some(level=>level.id===requestedLevel)?requestedLevel:'';
+ const errors=useMemo(()=>issues.reduce((n,i)=>n+Number(i.severity==='error'),0),[issues]);
+ const matched=useMemo(()=>!levelId&&!severity?issues:issues.filter(i=>(!levelId||i.levelId===levelId)&&(!severity||i.severity===severity)),[issues,levelId,severity]);
+ const last=Math.max(0,Math.ceil(matched.length/PAGE_SIZE)-1);
+ const page=Math.min(requestedPage,last),start=page*PAGE_SIZE,end=Math.min(start+PAGE_SIZE,matched.length);
+ function navigate(index:number){
+  if(index===0||index===last)resultCount.current?.focus({preventScroll:true});
+  setPage(index);
+ }
  return <fieldset><legend>Project diagnostics</legend><p className="hint">Structural and initial collision checks across all levels. Does not prove that a game is solvable or performant.</p>
  <p>{errors} errors · {issues.length-errors} warnings</p>
- {issues.length===0?<p>No structural issues detected.</p>:<ul>{issues.slice(0,100).map((issue,i)=><li key={i}><strong>{issue.severity==='error'?'Error':'Warning'} · {issue.level}</strong>: {issue.message}{issue.entityId&&<> <button type="button" disabled={disabled} aria-label={'Inspect object for '+issue.message} onClick={()=>onOpenObject(issue.levelId,issue.entityId!)}>Inspect object</button></>}</li>)}</ul>}
- {issues.length>100&&<p>Showing the first 100 issues.</p>}</fieldset>;
+ <label>Diagnostic level<select value={levelId} onChange={e=>{setLevel(e.target.value);setPage(0);}}>
+  <option value="">All levels</option>{levels.map((level,index)=><option key={level.id} value={level.id}>Level {index+1} · {level.name}</option>)}
+ </select></label>
+ <label>Diagnostic severity<select value={severity} onChange={e=>{setSeverity(e.target.value as typeof severity);setPage(0);}}>
+  <option value="">Errors and warnings</option><option value="error">Errors only</option><option value="warning">Warnings only</option>
+ </select></label>
+ <p ref={resultCount} aria-live="polite" aria-atomic="true" tabIndex={-1}>{issues.length===0?'No structural issues detected.':matched.length===0?'No matching diagnostics.':`Showing ${start+1}–${end} of ${matched.length} matching issues.`}</p>
+ {matched.length>PAGE_SIZE&&<div className="tools">
+  <button type="button" disabled={page===0} onClick={()=>navigate(page-1)}>Previous diagnostics page</button>
+  <button type="button" disabled={page===last} onClick={()=>navigate(page+1)}>Next diagnostics page</button>
+ </div>}
+ {matched.length>0&&<ul>{matched.slice(start,end).map((issue,i)=><li key={start+i}><strong>{issue.severity==='error'?'Error':'Warning'} · {issue.level}</strong>: {issue.message}{issue.entityId&&<> <button type="button" disabled={disabled} aria-label={'Inspect object for '+issue.message} onClick={()=>onOpenObject(issue.levelId,issue.entityId!)}>Inspect object</button></>}</li>)}</ul>}
+</fieldset>;
 }

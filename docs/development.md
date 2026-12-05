@@ -66,6 +66,8 @@ The gateways are loopback and same-origin only, intended for local development. 
 In **Game UI and camera**, enable **Use solid contrast backdrop** to choose black or white automatically behind the authored HUD color. The stronger pairing provides at least 4.5:1 contrast for the HUD and timer text in editor Play and exported games. It does not change controls or the game canvas. Older projects keep their existing HUD appearance.
 
 ## Project diagnostics
+
+Filter by level and severity, or use the previous and next diagnostics pages to reach every result. The total error/warning counts stay project-wide, while the result range describes the filtered list. At most 100 rows are shown at a time. Browsing and filtering do not edit the project or its Undo history.
 The Projects workspace lists structural issues across all levels, including missing player/win rules, initial solid or hazard overlap, near-zero scales and dynamic body limits. For an object-specific warning, use **Inspect object** to open the exact object in the Inspector, including in an inactive level. Level and object names do not have to be unique; navigation follows their saved IDs. This does not repair the object automatically. Checks are heuristic, not a proof of playability, security or performance.
 
 ## Verification
