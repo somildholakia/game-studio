@@ -1,18 +1,31 @@
-import {useMemo,useState} from 'react';
+import {useMemo,useRef,useState} from 'react';
 import {importGlb,type ModelAsset} from '../core/assets';
-import {instantiatePrefab,removeModel,savePrefab,indexPrefabUsage,updatePrefab,removePrefab,detachPrefab} from '../core/prefabs';
+import {instantiatePrefab,removeModel,savePrefab,indexPrefabUsage,updatePrefab,removePrefab,detachPrefab,linkExistingPrefab} from '../core/prefabs';
 import {entity,type Entity,type Project} from '../core/project';
 type Props={project:Project;selected?:Entity;disabled:boolean;onChange:(project:Project)=>void;onSelect:(id:string)=>void;onImport:(asset:ModelAsset)=>void;onError:(message:string)=>void};
 export function AssetPanel({project,selected,disabled,onChange,onSelect,onImport,onError}:Props){
  const [busy,setBusy]=useState(false),[inspected,setInspected]=useState<string|null>(null);
+ const [linkChoice,setLinkChoice]=useState<{object:string;prefab:string}|null>(null);
+ const prefabPanel=useRef<HTMLFieldSetElement>(null);
+ const compatible=selected&&!selected.prefabId?(project.prefabs??[]).filter(f=>f.source.kind===selected.kind):[];
+ const chosen=linkChoice&&linkChoice.object===selected?.id?compatible.find(f=>f.id===linkChoice.prefab):undefined;
  const usage=useMemo(()=>indexPrefabUsage(project),[project]);
  function insert(e:Entity){if(project.entities.length>=10000){onError('Scene entity limit reached');return;}onChange({...project,entities:[...project.entities,e]});onSelect(e.id);}
  return <section className="asset-panel" aria-label="Asset library"><h2>Asset library</h2>
  <fieldset disabled={disabled||busy}><legend>3D models</legend><label className="button">{busy?'Importing…':'Import GLB'}<input hidden type="file" accept=".glb" onChange={async e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value='';if(!f)return;setBusy(true);try{onImport(await importGlb(f));}catch(err){onError(String(err));}finally{setBusy(false);}}}/></label>
  <p className="hint">Embedded, uncompressed GLB · 2 MiB per file.</p>
  {(project.assets??[]).map(a=><div className="asset-item" key={a.id}><span>{a.name}</span><button onClick={()=>insert({...entity('model'),name:a.name,assetId:a.id})}>Place</button><button aria-label={'Remove '+a.name} onClick={()=>{try{onChange(removeModel(project,a.id));}catch(err){onError(String(err));}}}>Remove</button></div>)}</fieldset>
- <fieldset disabled={disabled}><legend>Reusable prefabs</legend><button disabled={!selected||(project.prefabs?.length??0)>=1000} onClick={()=>{if(selected)onChange(savePrefab(project,selected));}}>Save selected as prefab</button>
+ <fieldset ref={prefabPanel} tabIndex={-1} disabled={disabled}><legend>Reusable prefabs</legend><button disabled={!selected||(project.prefabs?.length??0)>=1000} onClick={()=>{if(selected)onChange(savePrefab(project,selected));}}>Save selected as prefab</button>
  <p className="hint">Place a snapshot or linked copy. Update a prefab explicitly to propagate appearance across levels; local transforms and roles stay unchanged.</p>
+ {selected&&compatible.length>0&&<details><summary>Link existing object</summary>
+  <label>Prefab for selected object<select value={chosen?.id??''} onChange={e=>setLinkChoice({object:selected.id,prefab:e.target.value})}>
+   <option value="">Choose a compatible prefab</option>{compatible.map((f,i)=><option key={f.id} value={f.id}>{f.name} · prefab {i+1}</option>)}
+  </select></label>
+  <p className="hint">Apply prefab appearance to {selected.name} and link future updates. Its name, placement and gameplay setup stay unchanged.</p>
+  <button type="button" disabled={!chosen} onClick={()=>{if(chosen)try{
+   const next=linkExistingPrefab(project,chosen.id,selected.id);prefabPanel.current?.focus({preventScroll:true});setLinkChoice(null);onChange(next);
+  }catch(error){onError(error instanceof Error?error.message:String(error));}}}>Apply appearance and link object</button>
+ </details>}
  {(project.prefabs??[]).map(f=>{
   const entry=usage.get(f.id),total=entry?.total??0,levels=entry?.levels.length??0,isOpen=inspected===f.id;
   const impact=total===0?'no linked instances':`${total} linked ${total===1?'instance':'instances'} across ${levels} ${levels===1?'level':'levels'}`;

@@ -36,11 +36,20 @@ export function indexPrefabUsage(project:Project):Map<string,{total:number;level
  return usage;
 }
 export function countInstances(p:Project,id:string):number{return [...p.entities,...(p.levels??[]).flatMap(l=>l.entities)].filter(e=>e.prefabId===id).length;}
+// Appearance propagation leaves each scene object's name, transform and gameplay data intact.
+function withPrefabAppearance(e:Entity,source:Entity):Entity{return {...e,color:source.color,material:structuredClone(source.material),shader:structuredClone(source.shader),character:structuredClone(source.character),rig:structuredClone(source.rig),mesh:structuredClone(source.mesh),meshModifiers:structuredClone(source.meshModifiers),uvProjection:source.uvProjection,uvTransform:structuredClone(source.uvTransform),smoothNormals:source.smoothNormals,creaseDegrees:source.creaseDegrees,terrain:structuredClone(source.terrain),assetId:source.assetId};}
+export function linkExistingPrefab(p:Project,prefabId:string,entityId:string):Project{
+ const prefab=p.prefabs?.find(f=>f.id===prefabId);
+ const current=p.entities.find(e=>e.id===entityId);
+ if(!prefab||!current||current.kind!==prefab.source.kind)throw Error('Select a compatible object and prefab.');
+ if(current.prefabId)throw Error('Detach the existing prefab link first.');
+ const linked={...withPrefabAppearance(current,prefab.source),prefabId};
+ return parseProject(JSON.stringify({...p,entities:p.entities.map(e=>e.id===entityId?linked:e)}));
+}
 export function updatePrefab(p:Project,id:string,selected:Entity):Project{
  const old=p.prefabs?.find(f=>f.id===id);if(!old||selected.kind!==old.source.kind)throw Error('Select an object of the same kind as the prefab');
  const source=structuredClone(selected);delete source.prefabId;if(source.role==='player')source.role='decoration';
- // Explicit propagation updates reusable appearance, while preserving local gameplay and placement.
- const apply=(e:Entity):Entity=>e.prefabId!==id?e:{...e,color:source.color,material:structuredClone(source.material),shader:structuredClone(source.shader),character:structuredClone(source.character),rig:structuredClone(source.rig),mesh:structuredClone(source.mesh),meshModifiers:structuredClone(source.meshModifiers),uvProjection:source.uvProjection,uvTransform:structuredClone(source.uvTransform),smoothNormals:source.smoothNormals,creaseDegrees:source.creaseDegrees,terrain:structuredClone(source.terrain),assetId:source.assetId};
+ const apply=(e:Entity):Entity=>e.prefabId!==id?e:withPrefabAppearance(e,source);
  return parseProject(JSON.stringify({...p,prefabs:p.prefabs!.map(f=>f.id===id?{...f,source}:f),entities:p.entities.map(apply),levels:p.levels?.map(l=>({...l,entities:l.entities.map(apply)}))}));
 }
 export function detachPrefab(e:Entity):Entity{const next={...e};delete next.prefabId;return next;}
