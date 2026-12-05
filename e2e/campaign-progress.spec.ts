@@ -180,8 +180,11 @@ test('campaign readiness lists all missing requirements and clears as levels are
 
  const edit=readiness.getByRole('button',{name:'Edit level 2 to resolve campaign checks',exact:true});
  await edit.focus();await page.keyboard.press('Enter');
- await expect(panel.getByLabel('Level name',{exact:true})).toBeFocused();
- await expect(panel.getByText('2. Final hill (editing)',{exact:true})).toBeVisible();
+ const finalHill=panel.getByRole('heading',{name:'2. Final hill (editing)',exact:true});
+ await expect(finalHill).toBeVisible();
+ await expect(finalHill).toBeFocused();
+ await page.keyboard.press('Tab');
+ await expect(panel.getByRole('button',{name:'Move level 2 up',exact:true})).toBeFocused();
  const objects=page.getByRole('toolbar',{name:'Scene objects',exact:true});
  const role=page.getByRole('complementary',{name:'Inspector',exact:true}).getByRole('combobox',{name:'Gameplay role',exact:true});
  await objects.getByRole('button',{name:'Final player',exact:true}).click();
