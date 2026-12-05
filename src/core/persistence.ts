@@ -143,6 +143,23 @@ export async function archiveProjectCopy(project:Project,label:string):Promise<S
  await transaction('readwrite',store=>store.add(entry,libraryKey(copy.id)));
  return copy;
 }
+/** Change only the library label, using the latest saved record in one transaction. */
+export async function renameProjectCopy(id:string,label:string):Promise<void>{
+ const name=label.trim();if(!name||name.length>200)throw Error('Enter a library label up to 200 characters.');
+ const key=libraryKey(id),db=await open();
+ try{await new Promise<void>((resolve,reject)=>{
+  const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE),request=store.get(key);
+  let missing=false;
+  request.onsuccess=()=>{
+   const entry=request.result as Entry|undefined;
+   if(!entry){missing=true;tx.abort();return;}
+   if(entry.name!==name)store.put({...entry,name},key);
+  };
+  tx.oncomplete=()=>resolve();
+  tx.onerror=()=>reject(tx.error??Error('Could not rename saved copy.'));
+  tx.onabort=()=>reject(missing?Error('Saved project not found'):tx.error??Error('Rename aborted.'));
+ });}finally{db.close();}
+}
 export async function openProjectCopy(id:string):Promise<Project>{
  const entry=await transaction('readonly',store=>store.get(libraryKey(id))) as Entry|undefined;
  if(!entry)throw Error('Saved project not found');return parseProject(JSON.stringify(entry.project));
