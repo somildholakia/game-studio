@@ -77,7 +77,14 @@ async function main(){
  dispose=()=>{gameControls?.dispose();viewport.dispose();};
  const settings=current.presentation??defaultPresentation,backdrop=hudBackdrop(settings)??'';hud.style.color=settings.hudColor;hud.style.backgroundColor=backdrop;
  const timer=document.querySelector<HTMLElement>('#timer')!;timer.hidden=!settings.showTimer;timer.style.color=settings.hudColor;timer.style.backgroundColor=backdrop;
- let resumeAfterGraphics=false;
+ let resumeAfterGraphics=false,deferredTransferFocus:HTMLButtonElement|HTMLInputElement|null=null;
+ const canReturnFocus=(control:HTMLElement)=>{
+  const focus=document.activeElement;
+  return focus===control||focus===document.body||focus===document.documentElement;
+ };
+ const returnTransferFocus=(control:HTMLButtonElement|HTMLInputElement|null)=>{
+  if(control?.isConnected&&!control.disabled&&canReturnFocus(control))control.focus({preventScroll:true});
+ };
  const refreshControls=()=>{
   const blocked=loading||!graphicsNotice.hidden;
   restart.disabled=load.disabled=next.disabled=blocked;save.disabled=loading;pause.disabled=finished||blocked;
@@ -86,12 +93,13 @@ async function main(){
  onGraphicsChange=lost=>{
   if(!lost&&resumeAfterGraphics){resumeAfterGraphics=false;viewport.setPaused(false,{focus:false});}
   refreshControls();
+  if(!lost){returnTransferFocus(deferredTransferFocus);deferredTransferFocus=null;}
  };
  const updatePause=()=>{pause.textContent=paused?'Resume':'Pause';pauseNotice.hidden=!paused;refreshControls();};
  pause.addEventListener('click',()=>{if(!loading&&viewport.setPaused(!paused)){paused=!paused;updatePause();}});
  const play=()=>{
   if(!graphicsNotice.hidden||loading)return;
-  gameControls?.reset();generation++;paused=false;finished=false;resumeAfterGraphics=false;
+  gameControls?.reset();generation++;paused=false;finished=false;resumeAfterGraphics=false;deferredTransferFocus=null;
   updatePause();updateReplay(true);next.hidden=true;timer.textContent=timerText();
   viewport.start(current,s=>{
    const final=index===levels.length-1;
@@ -107,12 +115,20 @@ async function main(){
    finished=!!(s.won||s.lost);next.hidden=!s.won||final;pause.disabled=finished||loading||!graphicsNotice.hidden;
   });
  };
- async function go(target:number,restored?:CampaignProgress){
+ async function go(target:number,trigger:HTMLButtonElement|HTMLInputElement,restored?:CampaignProgress){
   if(loading||!graphicsNotice.hidden||life.signal.aborted)return;
+  const origin=document.activeElement===trigger?trigger:null;
   const wasPaused=paused,oldHud=hud.textContent,oldProgress=progress;loading=true;generation++;viewport.setPaused(true);refreshControls();
   if(hosted)hud.textContent='Loading level: '+levels[target].sceneName;
   try{const candidate=target===index?current:await getLevel(target);if(life.signal.aborted)return;if(!graphicsNotice.hidden)throw Error('Graphics unavailable; retry after recovery');current=candidate;index=target;if(restored)progress=restored;loading=false;play();if(restored)progressNotice.textContent=(restored.completed?'Loaded completed campaign. Replay: ':'Loaded level: ')+levels[index].sceneName;}
-  catch(error){if(life.signal.aborted)return;progress=oldProgress;loading=false;hud.textContent=oldHud;progressNotice.textContent=String(error);if(!wasPaused){if(graphicsNotice.hidden)viewport.setPaused(false);else resumeAfterGraphics=true;}paused=wasPaused;updatePause();}
+  catch(error){
+   if(life.signal.aborted)return;
+   progress=oldProgress;loading=false;hud.textContent=oldHud;progressNotice.textContent=String(error);
+   if(!wasPaused){if(graphicsNotice.hidden)viewport.setPaused(false,{focus:false});else resumeAfterGraphics=true;}
+   paused=wasPaused;updatePause();
+   if(graphicsNotice.hidden)returnTransferFocus(origin);
+   else if(origin&&canReturnFocus(origin))deferredTransferFocus=origin;
+  }
  }
  save.addEventListener('click',()=>{try{const url=URL.createObjectURL(new Blob([JSON.stringify(makeProgress(project,progress,fingerprint))],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='game-studio-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);progressNotice.textContent=progress.completed?'Saved completed campaign.':'Saved level: '+levels[progress.levelIndex].sceneName;}catch(error){progressNotice.textContent=String(error);}});
  load.addEventListener('change',async()=>{
@@ -124,16 +140,16 @@ async function main(){
    if(selection!==progressSelection||life.signal.aborted)return;
    const saved=readProgress(raw,project,fingerprint);
    if(generation!==before||!graphicsNotice.hidden||loading)throw Error('Game changed during load; try again');
-   await go(saved.levelIndex,saved);
+   await go(saved.levelIndex,load,saved);
   }catch(error){if(selection===progressSelection&&!life.signal.aborted)progressNotice.textContent=String(error);}
  });
  progressControls.hidden=levels.length<2;
  replay.addEventListener('click',()=>{
   if(replay.disabled||!replayLevel.value)return;
   const target=Number(replayLevel.value);
-  if(Number.isInteger(target)&&target>=0&&target<=progress.levelIndex&&target<levels.length)void go(target);
+  if(Number.isInteger(target)&&target>=0&&target<=progress.levelIndex&&target<levels.length)void go(target,replay);
  });
- next.addEventListener('click',()=>{if(!graphicsNotice.hidden||next.hidden||index>=levels.length-1)return;void go(index+1);});
+ next.addEventListener('click',()=>{if(!graphicsNotice.hidden||next.hidden||index>=levels.length-1)return;void go(index+1,next);});
  window.addEventListener('pointerdown',viewport.unlockAudio,{once:true});restart.addEventListener('click',play);play();
  }catch(error){if(life.signal.aborted)return;dispose();hud.textContent=String(error);restart.disabled=pause.disabled=save.disabled=load.disabled=true;}
 }
