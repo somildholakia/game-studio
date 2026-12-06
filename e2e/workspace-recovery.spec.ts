@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
 
 test('recovering a stale tab preserves both sets of edits and keeps the current saved revision',async({page,context})=>{
  await page.goto('/');
@@ -65,4 +66,54 @@ test('the editor saves and reloads with IndexedDB while the old storage read is 
  await expect(page.getByRole('button',{name:'cylinder',exact:true})).toBeVisible();
  await expect(footer).toContainText('Saved on this device');
  await expect(page.locator('html')).not.toHaveAttribute('data-legacy-read-denied','true');
+});
+
+test('download a named saved copy without disturbing the active workspace or its undo history',async({page,browser})=>{
+ await page.goto('/');
+ const footer=page.locator('footer');
+ await expect(footer).toContainText('Saved on this device');
+ const library=page.getByRole('group',{name:'Project library',exact:true});
+ const object=(name:string)=>page.getByRole('button',{name,exact:true});
+ await object('+ cylinder').click();
+ await library.getByRole('textbox',{name:'Project name',exact:true}).fill('Saved workshop');
+ await library.getByRole('button',{name:'Save project copy',exact:true}).click();
+ const rename=library.getByRole('button',{name:'Rename saved copy Saved workshop',exact:true});
+ await rename.click();
+ await library.getByRole('textbox',{name:'New library label',exact:true}).fill('Blueprint archive');
+ await library.getByRole('button',{name:'Save library label',exact:true}).click();
+ const action=library.getByRole('button',{name:'Download saved copy Blueprint archive as JSON',exact:true});
+ await expect(action).toBeVisible();
+
+ await object('+ sphere').click();
+ await expect(object('sphere')).toBeVisible();
+ await expect(footer).toContainText('Saved on this device');
+ const pending=page.waitForEvent('download');
+ await action.focus();await page.keyboard.press('Enter');
+ const downloaded=await pending;
+ expect(downloaded.suggestedFilename()).toBe('Blueprint-archive.game-studio.json');
+ const bytes=await readFile((await downloaded.path())!);
+ const saved=JSON.parse(bytes.toString());
+ expect(saved.name).toBe('Saved workshop');
+ expect(saved.entities.some((entity:{name:string})=>entity.name==='cylinder')).toBe(true);
+ expect(saved.entities.some((entity:{name:string})=>entity.name==='sphere')).toBe(false);
+ await expect(action).toBeFocused();
+ await expect(page.locator('header')).toContainText('Untitled world');
+ await expect(object('sphere')).toBeVisible();
+ await object('Undo').click();
+ await expect(object('sphere')).toHaveCount(0);
+ await expect(object('cylinder')).toBeVisible();
+ await object('Redo').click();
+ await expect(footer).toContainText('Saved on this device');
+ await page.reload();
+ await expect(object('sphere')).toBeVisible();
+
+ const fresh=await browser.newContext();
+ try{
+  const other=await fresh.newPage();
+  await other.goto(new URL('/',page.url()).href);
+  await other.locator('header input[type=file]').setInputFiles({name:'saved.game-studio.json',mimeType:'application/json',buffer:bytes});
+  await expect(other.locator('header')).toContainText('Saved workshop');
+  await expect(other.getByRole('button',{name:'cylinder',exact:true})).toBeVisible();
+  await expect(other.getByRole('button',{name:'sphere',exact:true})).toHaveCount(0);
+ }finally{await fresh.close();}
 });
