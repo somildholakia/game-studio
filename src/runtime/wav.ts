@@ -32,6 +32,17 @@ export function importWav(name:string,bytes:Uint8Array):SoundSample{
  let binary='';for(let i=0;i<out.length;i+=8192)binary+=String.fromCharCode(...out.subarray(i,i+8192));
  return readSoundSample({name:name.slice(0,200),data:btoa(binary)});
 }
+/** Wrap the stored mono PCM16 unchanged in a standard WAV container. */
+export function exportNormalizedWav(sample:SoundSample):Uint8Array<ArrayBuffer>{
+ const pcm=atob(readSoundSample(sample).data),out=new Uint8Array(44+pcm.length),header=new DataView(out.buffer);
+ const tag=(offset:number,value:string)=>{for(let i=0;i<value.length;i++)out[offset+i]=value.charCodeAt(i);};
+ tag(0,'RIFF');header.setUint32(4,out.length-8,true);tag(8,'WAVE');tag(12,'fmt ');
+ header.setUint32(16,16,true);header.setUint16(20,1,true);header.setUint16(22,1,true);
+ header.setUint32(24,SOUND_RATE,true);header.setUint32(28,SOUND_RATE*2,true);
+ header.setUint16(32,2,true);header.setUint16(34,16,true);tag(36,'data');header.setUint32(40,pcm.length,true);
+ for(let i=0;i<pcm.length;i++)out[44+i]=pcm.charCodeAt(i);
+ return out;
+}
 export function decodeSoundSample(s:SoundSample):Float32Array<ArrayBuffer>{
  const binary=atob(s.data),out=new Float32Array(binary.length/2);
  for(let i=0;i<out.length;i++){const n=binary.charCodeAt(i*2)|(binary.charCodeAt(i*2+1)<<8);out[i]=(n>=32768?n-65536:n)/32768;}
