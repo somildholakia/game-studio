@@ -35,6 +35,19 @@ export function indexPrefabUsage(project:Project):Map<string,{total:number;level
  }
  return usage;
 }
+export function indexModelUsage(project:Project):Map<string,{levels:LinkedPrefabLevel[];prefabs:{id:string;name:string}[]}>{
+ const usage=new Map<string,{levels:LinkedPrefabLevel[];prefabs:{id:string;name:string}[]}>();
+ function entry(id:string){
+  let found=usage.get(id);if(!found){found={levels:[],prefabs:[]};usage.set(id,found);}return found;
+ }
+ for(const level of orderedScenes(project)){
+  const counts=new Map<string,number>();
+  for(const entity of level.entities)if(entity.assetId)counts.set(entity.assetId,(counts.get(entity.assetId)??0)+1);
+  for(const [id,count] of counts)entry(id).levels.push({id:level.id,name:level.name,count});
+ }
+ for(const prefab of project.prefabs??[])if(prefab.source.assetId)entry(prefab.source.assetId).prefabs.push({id:prefab.id,name:prefab.name});
+ return usage;
+}
 export function countInstances(p:Project,id:string):number{return [...p.entities,...(p.levels??[]).flatMap(l=>l.entities)].filter(e=>e.prefabId===id).length;}
 // Appearance propagation leaves each scene object's name, transform and gameplay data intact.
 function withPrefabAppearance(e:Entity,source:Entity):Entity{return {...e,color:source.color,material:structuredClone(source.material),shader:structuredClone(source.shader),character:structuredClone(source.character),rig:structuredClone(source.rig),mesh:structuredClone(source.mesh),meshModifiers:structuredClone(source.meshModifiers),uvProjection:source.uvProjection,uvTransform:structuredClone(source.uvTransform),smoothNormals:source.smoothNormals,creaseDegrees:source.creaseDegrees,terrain:structuredClone(source.terrain),assetId:source.assetId};}

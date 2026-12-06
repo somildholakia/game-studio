@@ -1,20 +1,34 @@
 import {useMemo,useRef,useState} from 'react';
 import {importGlb,type ModelAsset} from '../core/assets';
-import {instantiatePrefab,removeModel,savePrefab,indexPrefabUsage,updatePrefab,removePrefab,detachPrefab,linkExistingPrefab} from '../core/prefabs';
+import {instantiatePrefab,removeModel,savePrefab,indexModelUsage,indexPrefabUsage,updatePrefab,removePrefab,detachPrefab,linkExistingPrefab} from '../core/prefabs';
 import {entity,type Entity,type Project} from '../core/project';
 type Props={project:Project;selected?:Entity;disabled:boolean;onChange:(project:Project)=>void;onSelect:(id:string)=>void;onImport:(asset:ModelAsset)=>void;onError:(message:string)=>void};
 export function AssetPanel({project,selected,disabled,onChange,onSelect,onImport,onError}:Props){
  const [busy,setBusy]=useState(false),[inspected,setInspected]=useState<string|null>(null);
+ const [inspectedModel,setInspectedModel]=useState<string|null>(null);
  const [linkChoice,setLinkChoice]=useState<{object:string;prefab:string}|null>(null);
  const prefabPanel=useRef<HTMLFieldSetElement>(null);
  const compatible=selected&&!selected.prefabId?(project.prefabs??[]).filter(f=>f.source.kind===selected.kind):[];
  const chosen=linkChoice&&linkChoice.object===selected?.id?compatible.find(f=>f.id===linkChoice.prefab):undefined;
  const usage=useMemo(()=>indexPrefabUsage(project),[project]);
+ const modelUsage=useMemo(()=>indexModelUsage(project),[project]);
  function insert(e:Entity){if(project.entities.length>=10000){onError('Scene entity limit reached');return;}onChange({...project,entities:[...project.entities,e]});onSelect(e.id);}
  return <section className="asset-panel" aria-label="Asset library"><h2>Asset library</h2>
  <fieldset disabled={disabled||busy}><legend>3D models</legend><label className="button">{busy?'Importing…':'Import GLB'}<input hidden type="file" accept=".glb" onChange={async e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value='';if(!f)return;setBusy(true);try{onImport(await importGlb(f));}catch(err){onError(String(err));}finally{setBusy(false);}}}/></label>
  <p className="hint">Embedded, uncompressed GLB · 2 MiB per file.</p>
- {(project.assets??[]).map(a=><div className="asset-item" key={a.id}><span>{a.name}</span><button onClick={()=>insert({...entity('model'),name:a.name,assetId:a.id})}>Place</button><button aria-label={'Remove '+a.name} onClick={()=>{try{onChange(removeModel(project,a.id));}catch(err){onError(String(err));}}}>Remove</button></div>)}</fieldset>
+ {(project.assets??[]).map(a=>{
+  const uses=modelUsage.get(a.id),isOpen=inspectedModel===a.id;
+  return <div className="asset-item" key={a.id}>
+   <span>{a.name}</span><button onClick={()=>insert({...entity('model'),name:a.name,assetId:a.id})}>Place</button>
+   {uses&&<button type="button" aria-expanded={isOpen} onClick={()=>setInspectedModel(isOpen?null:a.id)}>{isOpen?'Hide':'Show'} usage for {a.name}</button>}
+   <button aria-label={'Remove '+a.name} disabled={!!uses} onClick={()=>{try{onChange(removeModel(project,a.id));}catch(err){onError(String(err));}}}>Remove</button>
+   {uses&&isOpen&&<><p className="hint">This model cannot be removed while any object or prefab uses it.</p>
+    <ul aria-label={'Model usage for '+a.name}>
+     {uses.levels.map(level=><li key={'level:'+level.id}>{level.name}{level.id===(project.sceneId??'main')?' (current)':''}: {level.count} {level.count===1?'object':'objects'}</li>)}
+     {uses.prefabs.map(prefab=><li key={'prefab:'+prefab.id}>Prefab: {prefab.name}</li>)}
+    </ul></>}
+  </div>;
+ })}</fieldset>
  <fieldset ref={prefabPanel} tabIndex={-1} disabled={disabled}><legend>Reusable prefabs</legend><button disabled={!selected||(project.prefabs?.length??0)>=1000} onClick={()=>{if(selected)onChange(savePrefab(project,selected));}}>Save selected as prefab</button>
  <p className="hint">Place a snapshot or linked copy. Update a prefab explicitly to propagate appearance across levels; local transforms and roles stay unchanged.</p>
  {selected&&compatible.length>0&&<details><summary>Link existing object</summary>
