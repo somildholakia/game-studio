@@ -1,0 +1,28 @@
+import {describe,it,expect} from 'vitest';
+import {diagnose} from './diagnostics';import {initialProject,entity} from './project';import {physicsTemplate,adventureCampaign} from './templates';
+import {defaultBody} from '../runtime/bodies';
+import type {Rule} from '../runtime/rules';
+describe('project diagnostics',()=>{it('detects a missing spawn and warns about missing win conditions',()=>{const d=diagnose(initialProject());expect(d.some(i=>i.severity==='error'&&i.message.includes('player'))).toBe(true);expect(d.some(i=>i.message.includes('win rule'))).toBe(true);});it('reports likely initial collision problems',()=>{const p=initialProject();p.entities.push({...entity('box'),role:'player'},{...entity('box'),role:'solid'});expect(diagnose(p).some(i=>i.message.includes('overlaps solid'))).toBe(true);});it('recognizes the built-in games as structurally playable',()=>{expect(diagnose(physicsTemplate()).filter(i=>i.severity==='error')).toEqual([]);expect(diagnose(adventureCampaign()).filter(i=>i.severity==='error')).toEqual([]);});});
+
+it('warns about missing or role-mismatched rule event objects',()=>{
+ const p=initialProject();p.logic={autoWin:false,rules:[{id:'a',event:'collect',sourceId:p.entities[0].id,minScore:0,action:{kind:'win'}}]};
+ expect(diagnose(p).some(i=>i.message.includes('incompatible event object'))).toBe(true);
+});
+
+it('does not flag an initially open gate as a blocking spawn overlap',()=>{const p=initialProject();p.entities.push({...entity('box'),role:'player'},{...entity('box'),role:'solid',gate:{key:'keys',comparison:'eq',value:0}});expect(diagnose(p).some(i=>i.message.includes('overlaps solid'))).toBe(false);});
+
+
+it('checks hinge counter writers only in the same level and only with a compatible event source',()=>{
+ const p=physicsTemplate(),key={...entity('box'),role:'collectible' as const};p.entities.push(key);
+ const lever={...entity('box'),name:'Lever',role:'dynamic' as const,body:{...defaultBody,angular:{
+  velocity:[0,0,0] as [number,number,number],damping:.1,pin:[0,0,0] as [number,number,number],hingeAxis:2 as const,
+  motor:{targetDegrees:0,maxSpeed:2,maxTorque:20,counterTarget:{condition:{key:'lever_key',comparison:'eq' as const,value:0},targetDegrees:60}}
+ }}};p.entities.push(lever);
+ const writer:Rule={id:'write',event:'collect',sourceId:key.id,minScore:0,action:{kind:'counter',key:'lever_key',mode:'add',amount:1}};
+ p.levels=[{id:'other',name:'Other',entities:[],logic:{autoWin:true,rules:[{...writer,sourceId:undefined}]}}];
+ const warnings=()=>diagnose(p).filter(i=>i.message.includes('hinge counter'));
+ expect(warnings()).toMatchObject([{severity:'warning',entityId:lever.id,message:expect.stringContaining('uses its alternate target')}]);
+ p.logic={autoWin:true,rules:[{...writer,sourceId:lever.id},{...writer,id:'no_op',action:{kind:'counter',key:'lever_key',mode:'add',amount:0}}]};
+ expect(warnings()).toHaveLength(1);
+ p.logic.rules=[writer];expect(warnings()).toHaveLength(0);
+});
