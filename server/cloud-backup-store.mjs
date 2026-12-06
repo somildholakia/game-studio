@@ -105,3 +105,22 @@ export async function replicateCloudTenant(source,destination,tenant,config={}){
  if(!finalIndex||finalIndex.version!==verified.version||!finalIndex.bytes.equals(manifest))fail(409,'Destination changed during replication verification');
  return {projects:snapshot.projects.size,revisions,bytes,indexSha:sha(manifest)};
 }
+
+/** Operator audit of existing recovery data: only get() is required or used. */
+export async function verifyCloudTenant(objects,tenant,{expectedIndexSha,...config}={}){
+ if(expectedIndexSha!==undefined&&(typeof expectedIndexSha!=='string'||!shaPattern.test(expectedIndexSha)))fail(400,'Invalid expected index digest');
+ const limits=options(config),key=indexKey(tenant);
+ const initial=await objects.get(key,MAX_INDEX);
+ if(!initial)fail(404,'Backup history not found');
+ const bytes=Buffer.from(initial.bytes),generation=initial.version,projects=parseIndex(bytes,limits),indexSha=sha(bytes);
+ if(!projects.size)fail(404,'Backup history not found');
+ if(expectedIndexSha!==undefined&&indexSha!==expectedIndexSha)fail(409,'Backup history differs from the expected index digest');
+ let revisions=0,total=0;
+ for(const [project,history] of projects)for(const record of history){
+  const verified=await readBlob(objects,tenant,project,record,limits);
+  revisions++;total+=verified.length;
+ }
+ const current=await objects.get(key,MAX_INDEX);
+ if(!current||current.version!==generation||!current.bytes.equals(bytes))fail(409,'Backup index changed during verification');
+ return {projects:projects.size,revisions,bytes:total,indexSha};
+}
