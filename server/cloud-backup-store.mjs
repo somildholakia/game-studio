@@ -9,6 +9,7 @@ function validRevision(v){if(!Number.isSafeInteger(v)||v<1)fail(400,'Invalid rev
 const indexKey=tenant=>'studio/'+id(tenant)+'/index.json';
 const blobKey=(tenant,project,hash)=>'studio/'+id(tenant)+'/'+id(project)+'/blobs/'+hash+'.json';
 const MAX_INDEX=128000;
+function validateIndexDigest(value){if(value!==undefined&&(typeof value!=='string'||!shaPattern.test(value)))fail(400,'Invalid expected index digest');}
 function options({maxBytes=10_000_000,maxProjects=16,maxVersions=16}={}){
  if(!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>10_000_000||!Number.isSafeInteger(maxProjects)||maxProjects<1||maxProjects>16||!Number.isSafeInteger(maxVersions)||maxVersions<1||maxVersions>16)throw Error('Invalid cloud backup quotas');return {maxBytes,maxProjects,maxVersions};
 }
@@ -80,17 +81,21 @@ export function createCloudBackupStore(objects,config={}){
 }
 /** Operator-only separate-storage copy of one consistent source tenant index.
  * Never overwrites divergent history; destination is published only after every referenced blob verifies. */
-export async function replicateCloudTenant(source,destination,tenant,config={}){
+export async function replicateCloudTenant(source,destination,tenant,{expectedSourceIndexSha,...config}={}){
+ validateIndexDigest(expectedSourceIndexSha);
  if(source===destination)throw Error('Separate object stores are required');
- const limits=options(config),snapshot=await index(source,tenant,limits);
+ const limits=options(config),sourceIndex=await source.get(indexKey(tenant),MAX_INDEX);
+ const snapshot=sourceIndex?parseIndex(sourceIndex.bytes,limits):new Map();
  // A missing/empty index is not evidence of a recoverable tenant. Fail closed
  // before reading or mutating the destination rather than certify an empty copy.
- if(snapshot.version===null||snapshot.projects.size===0)fail(404,'Source backup history not found');
+ if(!sourceIndex||snapshot.size===0)fail(404,'Source backup history not found');
+ // Bind recovery to the exact audited manifest before even reading the target.
+ if(expectedSourceIndexSha!==undefined&&sha(sourceIndex.bytes)!==expectedSourceIndexSha)fail(409,'Source backup differs from the expected index digest');
  const target=await index(destination,tenant,limits);
- for(const [project,history] of target.projects){const original=snapshot.projects.get(project);if(!original||history.length>original.length||history.some((r,i)=>r.sha!==original[i].sha||r.size!==original[i].size))fail(409,'Destination backup history diverged');}
+ for(const [project,history] of target.projects){const original=snapshot.get(project);if(!original||history.length>original.length||history.some((r,i)=>r.sha!==original[i].sha||r.size!==original[i].size))fail(409,'Destination backup history diverged');}
  let revisions=0,bytes=0;
- for(const [project,history] of snapshot.projects)for(const r of history){const data=await readBlob(source,tenant,project,r,limits);await ensureBlob(destination,tenant,project,r,data,limits);revisions++;bytes+=data.length;}
- const manifest=encode(snapshot.projects);
+ for(const [project,history] of snapshot)for(const r of history){const data=await readBlob(source,tenant,project,r,limits);await ensureBlob(destination,tenant,project,r,data,limits);revisions++;bytes+=data.length;}
+ const manifest=encode(snapshot);
  if(!await destination.put(indexKey(tenant),manifest,target.version))fail(409,'Destination changed during replication');
  // Verify the published index, not merely the storage API's acknowledgement.
  // A concurrent update is conservatively reported as an unverified copy.
@@ -98,17 +103,17 @@ export async function replicateCloudTenant(source,destination,tenant,config={}){
  if(!verified||!verified.bytes.equals(manifest))fail(409,'Destination changed or could not be verified after replication');
  // Re-read destination content after publication, not only the bytes staged
  // beforehand. A successful receipt means the copy survived a cold read.
- for(const [project,history] of snapshot.projects)for(const record of history){
+ for(const [project,history] of snapshot)for(const record of history){
   await readBlob(destination,tenant,project,record,limits);
  }
  const finalIndex=await destination.get(indexKey(tenant),MAX_INDEX);
  if(!finalIndex||finalIndex.version!==verified.version||!finalIndex.bytes.equals(manifest))fail(409,'Destination changed during replication verification');
- return {projects:snapshot.projects.size,revisions,bytes,indexSha:sha(manifest)};
+ return {projects:snapshot.size,revisions,bytes,indexSha:sha(manifest)};
 }
 
 /** Operator audit of existing recovery data: only get() is required or used. */
 export async function verifyCloudTenant(objects,tenant,{expectedIndexSha,...config}={}){
- if(expectedIndexSha!==undefined&&(typeof expectedIndexSha!=='string'||!shaPattern.test(expectedIndexSha)))fail(400,'Invalid expected index digest');
+ validateIndexDigest(expectedIndexSha);
  const limits=options(config),key=indexKey(tenant);
  const initial=await objects.get(key,MAX_INDEX);
  if(!initial)fail(404,'Backup history not found');

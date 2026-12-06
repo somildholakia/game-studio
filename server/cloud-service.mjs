@@ -39,9 +39,9 @@ async function main(){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(()=>{console.error('Cloud backup service startup failed; check private configuration and identity provider');process.exitCode=1;});
 /** Explicit operator operation; never exposed to a tenant HTTP client. */
-export async function replicateConfiguredTenant(cfg,tenant){
+export async function replicateConfiguredTenant(cfg,tenant,expectedSourceIndexSha){
  if(cfg.sourceBucket===cfg.destinationBucket)throw Error('Source and recovery buckets must be distinct');
  const source=createGcsObjectStore({bucket:cfg.sourceBucket,accessToken:tokenFileSupplier(cfg.sourceTokenFile)});
  const destination=createGcsObjectStore({bucket:cfg.destinationBucket,accessToken:tokenFileSupplier(cfg.destinationTokenFile)});
- return replicateCloudTenant(source,destination,tenant);
+ return replicateCloudTenant(source,destination,tenant,{expectedSourceIndexSha});
 }
