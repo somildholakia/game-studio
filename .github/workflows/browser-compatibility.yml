@@ -20,7 +20,7 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     # Leave independent time for a slow runner package mirror and real browser tests.
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.browser == 'firefox' && 55 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -44,7 +44,8 @@ jobs:
             sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
           fi
       - name: Run full browser suite
-        timeout-minutes: 15
+        # Firefox uses one software-rendered worker. Keep individual test limits unchanged.
+        timeout-minutes: ${{ matrix.browser == 'firefox' && 22 || 15 }}
         run: |
           if [[ "${GAME_STUDIO_BROWSER}" == "firefox" ]]; then
             # Keep real Web Audio enabled with disposable software output in headless Firefox.
