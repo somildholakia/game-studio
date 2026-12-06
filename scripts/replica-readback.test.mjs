@@ -72,3 +72,16 @@ test('read-only audit rejects missing content even when the manifest digest matc
  const replica={get:(key,max)=>key.includes('/blobs/')?null:dest.provider.get(key,max)};
  await assert.rejects(verifyCloudTenant(replica,'tenant',{expectedIndexSha:receipt.indexSha}),{status:500,message:'Cloud backup integrity check failed'});
 });
+
+test('a pinned recovery restores the audited snapshot and refuses a changed source before using the destination',async()=>{
+ const primary=await source(),copy=storage();
+ const receipt=await verifyCloudTenant(primary,'tenant');
+ assert.deepEqual(await replicateCloudTenant(primary,copy.provider,'tenant',{expectedSourceIndexSha:receipt.indexSha}),receipt);
+ assert.equal((await createCloudBackupStore(copy.provider).read('tenant','road',2)).bytes.toString(),'second');
+ await createCloudBackupStore(primary).append('tenant','road',2,Buffer.from('third'));
+ let destinationAccess=0;
+ const replacement={async get(){destinationAccess++;throw Error('unexpected get');},async put(){destinationAccess++;throw Error('unexpected put');}};
+ await assert.rejects(replicateCloudTenant(primary,replacement,'tenant',{expectedSourceIndexSha:receipt.indexSha}),{status:409,message:'Source backup differs from the expected index digest'});
+ await assert.rejects(replicateCloudTenant(primary,replacement,'tenant',{expectedSourceIndexSha:'incorrect'}),{status:400,message:'Invalid expected index digest'});
+ assert.equal(destinationAccess,0);
+});
