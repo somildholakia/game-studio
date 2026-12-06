@@ -5,6 +5,9 @@ import {readMesh,deleteVertex,subdivideFace,subdivideMesh,MAX_VERTICES,MAX_TRIAN
 import type {Vec3} from '../core/project';
 export function MeshPanel({mesh,onChange,onError,selected,onSelect,picking,onPicking}:{mesh:MeshData;onChange:(m:MeshData)=>void;onError:(message:string)=>void;selected:number;onSelect:(i:number)=>void;picking:boolean;onPicking:(v:boolean)=>void}){
  const latest=useRef(mesh);latest.current=mesh;const alive=useRef(true);useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+ const objInput=useRef<HTMLInputElement>(null),importing=useRef(false);
+ const [importBusy,setImportBusy]=useState(false);
+ const latestChange=useRef(onChange);latestChange.current=onChange;
  const [windingNote,setWindingNote]=useState<{mesh:MeshData;text:string;error?:true}|null>(null);
  const [fitSize,setFitSize]=useState('1');
  const dimensions=meshSurfaceDimensions(mesh).size;
@@ -12,6 +15,19 @@ export function MeshPanel({mesh,onChange,onError,selected,onSelect,picking,onPic
  const setSelected=onSelect;const [face,setFace]=useState(0);const [indices,setIndices]=useState<[number,number,number]>([0,1,2]);
  const index=Math.min(selected,mesh.vertices.length-1);const fi=Math.min(face,mesh.triangles.length-1);const v=mesh.vertices[index];
  function apply(operation:()=>MeshData){try{onChange(readMesh(operation()));}catch(e){onError(String(e));}}
+ async function importObj(input:HTMLInputElement){
+  const file=input.files?.[0];input.value='';
+  if(!file||importing.current)return;
+  importing.current=true;setImportBusy(true);
+  try{
+   if(file.size>2_000_000)throw Error('OBJ exceeds 2 MB');
+   const next=meshFromObj(await file.text());
+   if(!alive.current)return;
+   if(latest.current!==mesh||input.matches(':disabled'))throw Error('Mesh changed during import. Try again.');
+   latestChange.current(next);setSelected(0);setFace(0);
+  }catch(err){if(alive.current)onError(String(err));}
+  finally{importing.current=false;if(alive.current)setImportBusy(false);}
+ }
  return <fieldset><legend>Model Studio · Mesh topology</legend><p className="hint" data-testid="mesh-topology-stats">{mesh.vertices.length} vertices · {mesh.triangles.length} triangles. Select a vertex in the viewport or edit local coordinates.</p><button type="button" aria-pressed={picking} onClick={()=>onPicking(!picking)}>{picking?'Exit vertex picking':'Pick vertex in viewport'}</button>
  <label>Vertex<select value={index} onChange={e=>setSelected(Number(e.target.value))}>{mesh.vertices.map((_,i)=><option key={i} value={i}>Vertex {i}</option>)}</select></label>
  {v.map((n,i)=><label key={i}>{['X','Y','Z'][i]}<input type="number" min="-1000" max="1000" step=".05" value={n} onChange={e=>{const value=e.target.valueAsNumber;if(!Number.isFinite(value)||Math.abs(value)>1000)return;const vertices=[...mesh.vertices];const next=[...v] as Vec3;next[i]=value;vertices[index]=next;apply(()=>({...mesh,vertices}));}}/></label>)}
@@ -30,6 +46,6 @@ export function MeshPanel({mesh,onChange,onError,selected,onSelect,picking,onPic
    else setWindingNote({mesh,text:'Shared edges already have consistent winding.'});}
   catch(error){setWindingNote({mesh,text:error instanceof Error?error.message:String(error),error:true});}
  }}>Make face winding consistent</button><p className="hint">Align adjacent triangles using each connected surface’s first face. This does not decide which side is outward.</p>
- {windingNote?.mesh===mesh&&<p role={windingNote.error?'alert':'status'}>{windingNote.text}</p>}<p className="hint">Clean mesh removes unused vertices, duplicate triangles and near-zero-area triangles; it keeps the first surviving face winding.</p><label className="button">Import mesh OBJ<input hidden type="file" accept=".obj" onChange={async e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(!file)return;try{if(file.size>2_000_000)throw Error('OBJ exceeds 2 MB');const next=meshFromObj(await file.text());if(!alive.current)return;if(latest.current!==mesh)throw Error('Mesh changed during import. Try again.');onChange(next);setSelected(0);setFace(0);}catch(err){if(alive.current)onError(String(err));}}}/></label><button onClick={()=>{try{const url=URL.createObjectURL(new Blob([meshToObj(mesh)],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download='model.obj';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){onError(String(e));}}}>Export mesh OBJ</button></fieldset><p className="hint">Add a face using three vertex indices.</p>{indices.map((n,i)=><label key={i}>Index {i+1}<input type="number" min="0" max={mesh.vertices.length-1} value={n} onChange={e=>{const next=[...indices] as [number,number,number];const value=e.target.valueAsNumber;if(Number.isInteger(value)){next[i]=value;setIndices(next);}}}/></label>)}
+ {windingNote?.mesh===mesh&&<p role={windingNote.error?'alert':'status'}>{windingNote.text}</p>}<p className="hint">Clean mesh removes unused vertices, duplicate triangles and near-zero-area triangles; it keeps the first surviving face winding.</p><button type="button" aria-disabled={importBusy} onClick={()=>{if(!importing.current)objInput.current?.click();}}>Import mesh OBJ</button><input ref={objInput} hidden type="file" accept=".obj" onChange={e=>void importObj(e.currentTarget)}/><button onClick={()=>{try{const url=URL.createObjectURL(new Blob([meshToObj(mesh)],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download='model.obj';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){onError(String(e));}}}>Export mesh OBJ</button></fieldset><p className="hint">Add a face using three vertex indices.</p>{indices.map((n,i)=><label key={i}>Index {i+1}<input type="number" min="0" max={mesh.vertices.length-1} value={n} onChange={e=>{const next=[...indices] as [number,number,number];const value=e.target.valueAsNumber;if(Number.isInteger(value)){next[i]=value;setIndices(next);}}}/></label>)}
  <button disabled={mesh.triangles.length>=MAX_TRIANGLES} onClick={()=>apply(()=>({...mesh,triangles:[...mesh.triangles,indices]}))}>Add triangle</button></fieldset>;
 }
