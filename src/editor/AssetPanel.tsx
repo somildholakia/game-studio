@@ -18,7 +18,7 @@ export function AssetPanel({project,selected,disabled,onChange,onSelect,onImport
    const bytes=decodeAsset(asset.data);validateGlb(bytes);
    // Report the contained GLB, never an import path or an alternate extension.
    const stem=(asset.name.split(/[\\/]/).at(-1)??'').replace(/\.glb$/i,'')
-    .replace(/[^a-zA-Z0-9 _.-]/g,'_').trim().slice(0,120).replace(/[. ]+$/g,'')||'model';
+    .replace(/[^a-zA-Z0-9 _.-]/g,'_').trim().replace(/ +/g,'_').slice(0,120).replace(/[. ]+$/g,'')||'model';
    const url=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}));
    try{const link=document.createElement('a');link.href=url;link.download=stem+'.glb';link.click();}
    finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}

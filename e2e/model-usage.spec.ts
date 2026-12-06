@@ -58,7 +58,7 @@ test('download the original imported GLB and reimport it into a separate workspa
  await expect(action).toBeVisible();
  const pending=page.waitForEvent('download');
  await action.focus();await page.keyboard.press('Enter');await expect(action).toBeFocused();
- const saved=await pending;expect(saved.suggestedFilename()).toBe(modelFile.name);
+ const saved=await pending,filename=saved.suggestedFilename();expect(filename).toBe('Signal_arch.glb');
  const result=await readFile((await saved.path())!);expect(result).toEqual(original);
  expect(await currentExport()).toBe(before);
  const url=page.url();await page.close();
@@ -66,12 +66,12 @@ test('download the original imported GLB and reimport it into a separate workspa
  try{
   await separate.goto(url);
   const library=separate.getByRole('group',{name:'3D models',exact:true});
-  await library.locator('input[type=file]').setInputFiles({...modelFile,buffer:result});
-  await expect(library.getByText(modelFile.name,{exact:true})).toBeVisible();
+  await library.locator('input[type=file]').setInputFiles({...modelFile,name:filename,buffer:result});
+  await expect(library.getByText(filename,{exact:true})).toBeVisible();
   const exported=separate.waitForEvent('download');
   await separate.getByRole('button',{name:'Export project',exact:true}).click();
   const reimported:Project=JSON.parse(await readFile((await (await exported).path())!,'utf8'));
   const previous:Project=JSON.parse(before);
-  expect(reimported.assets).toEqual(previous.assets);
+  expect(reimported.assets).toEqual(previous.assets?.map(asset=>({...asset,name:filename})));
  }finally{await separate.close();}
 });
