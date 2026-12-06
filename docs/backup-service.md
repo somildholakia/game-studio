@@ -68,3 +68,9 @@ After an uncertain write the editor keeps just the expected revision and digest 
 ### Transaction deadline and disconnects
 
 The private HTTP endpoint passes one storage deadline across all provider requests for a save, restore or read. By default storage has 20 seconds after request authentication/body handling; `storageTimeoutMs` may set an integer from 1 to 25,000 milliseconds. This is in addition to independent HTTP/body and per-provider controls, not an end-to-end internet SLO. The cloud adapter also stops initiating requests when a client disconnects. If a disconnect or deadline lands after a conditional write, the remote outcome can still be uncertain: refresh verified history rather than repeating the write. Private backup REST API and simulated GCS tests cover server-slot recovery, interrupted readback and the no-duplicate-write behavior. No live cloud evidence or deployment.
+
+### Read-only replica audit during an incident
+
+Run `node scripts/verify-cloud-tenant.mjs /private/replica-audit.json tenant-id [expected-index-sha]` against the existing replica. Its private config is `{ "bucket": "...", "tokenFile": "..." }`; the identity only needs permission to read objects. Save the output of a verified replication and pass its `indexSha` as the optional digest if you need to verify that specific snapshot. Omitting it verifies the currently observed snapshot, not equivalence to a former primary.
+
+The audit requests no writes, doesn't contact the primary, checks the length and SHA-256 of every referenced revision, and rejects a missing or changing index. It prints only aggregate counts and the verified index digest. A passing audit is useful before starting a restore, but is not a live-cloud restore drill or proof of RPO/RTO.
