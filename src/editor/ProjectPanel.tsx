@@ -5,11 +5,17 @@ import {downloadProjectJson} from './projectDownload';
 export function ProjectPanel({project,onOpen,disabled,refreshRevision=0}:{project:Project;onOpen:(p:Project)=>void;disabled:boolean;refreshRevision?:number}){
  const [entries,setEntries]=useState<SavedProject[]>([]);const [name,setName]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);
  const [rename,setRename]=useState<{id:string;name:string}|null>(null);
- const panel=useRef<HTMLFieldSetElement>(null),renameInput=useRef<HTMLInputElement>(null),focusPanel=useRef(false);
+ const panel=useRef<HTMLFieldSetElement>(null),renameInput=useRef<HTMLInputElement>(null),focusRename=useRef<string|null>(null),renameButtons=useRef(new Map<string,HTMLButtonElement>());
  const exporting=useRef(false),[downloading,setDownloading]=useState(false);
  const renameId=rename?.id;
  useEffect(()=>{if(renameId)renameInput.current?.focus();},[renameId]);
- useEffect(()=>{if(!busy&&focusPanel.current){focusPanel.current=false;panel.current?.focus({preventScroll:true});}},[busy]);
+ useEffect(()=>{
+  if(disabled||busy||renameId||!focusRename.current)return;
+  const target=renameButtons.current.get(focusRename.current)??panel.current;
+  focusRename.current=null;
+  target?.focus({preventScroll:true});
+ },[disabled,busy,renameId]);
+ function closeRename(id:string){focusRename.current=id;setRename(null);}
  useEffect(()=>{let live=true;void listProjects().then(rows=>{if(live)setEntries(rows);}).catch(()=>{if(live)setError('Project library unavailable.');});return()=>{live=false;};},[refreshRevision]);
  async function operation(fn:()=>Promise<void>){setBusy(true);setError('');try{await fn();setEntries(await listProjects());}catch(e){setError(String(e));}finally{setBusy(false);}}
  async function downloadCopy(entry:SavedProject){
@@ -26,15 +32,15 @@ export function ProjectPanel({project,onOpen,disabled,refreshRevision=0}:{projec
  <label>Project name<input value={name} placeholder={project.name} maxLength={200} onChange={e=>setName(e.target.value)}/></label>
  <button onClick={()=>void operation(async()=>{await saveProjectCopy(project,name.trim()||project.name);setName('');})}>Save project copy</button>
  <button onClick={()=>{if(window.confirm('Start a new workspace? Save a copy of the current project first if needed.'))onOpen(initialProject());}}>New project</button>
- {entries.map(entry=><div className="asset-item" key={entry.id}><span>{entry.name}</span><button onClick={()=>void operation(async()=>{const saved=await openProjectCopy(entry.id);if(window.confirm('Open this saved copy in the active workspace?'))onOpen(saved);})}>Open</button><button type="button" aria-label={'Download saved copy '+entry.name+' as JSON'} aria-disabled={downloading} onClick={()=>void downloadCopy(entry)}>Download JSON</button><button onClick={()=>void operation(async()=>{if(window.confirm('Replace this saved copy with the current project?'))await saveProjectCopy(project,entry.name,entry.id);})}>Update</button><button type="button" aria-label={'Rename saved copy '+entry.name} onClick={()=>{setError('');setRename({id:entry.id,name:entry.name});}}>Rename</button>{rename?.id===entry.id&&<form onSubmit={e=>{
+ {entries.map(entry=><div className="asset-item" key={entry.id}><span>{entry.name}</span><button onClick={()=>void operation(async()=>{const saved=await openProjectCopy(entry.id);if(window.confirm('Open this saved copy in the active workspace?'))onOpen(saved);})}>Open</button><button type="button" aria-label={'Download saved copy '+entry.name+' as JSON'} aria-disabled={downloading} onClick={()=>void downloadCopy(entry)}>Download JSON</button><button onClick={()=>void operation(async()=>{if(window.confirm('Replace this saved copy with the current project?'))await saveProjectCopy(project,entry.name,entry.id);})}>Update</button><button type="button" ref={button=>{if(button)renameButtons.current.set(entry.id,button);else renameButtons.current.delete(entry.id);}} aria-label={'Rename saved copy '+entry.name} onClick={()=>{setError('');setRename({id:entry.id,name:entry.name});}}>Rename</button>{rename?.id===entry.id&&<form onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeRename(entry.id);}}} onSubmit={e=>{
   e.preventDefault();
   if(!rename.name.trim()||rename.name.trim()===entry.name)return;
-  void operation(async()=>{await renameProjectCopy(entry.id,rename.name);focusPanel.current=true;setRename(null);});
+  void operation(async()=>{await renameProjectCopy(entry.id,rename.name);closeRename(entry.id);});
  }}>
   <label>New library label<input ref={renameInput} maxLength={200} required value={rename.name} onChange={e=>setRename({id:entry.id,name:e.target.value})}/></label>
   <p className="hint">Only this library label changes. The saved game title and open workspace stay the same.</p>
   <button type="submit" disabled={!rename.name.trim()||rename.name.trim()===entry.name}>Save library label</button>
-  <button type="button" onClick={()=>{setRename(null);panel.current?.focus({preventScroll:true});}}>Cancel rename</button>
+  <button type="button" onClick={()=>closeRename(entry.id)}>Cancel rename</button>
  </form>}<button onClick={()=>void operation(async()=>{if(window.confirm('Delete this saved copy?'))await deleteProjectCopy(entry.id);})}>Delete</button></div>)}
  {error&&<p role="alert">{error}</p>}</fieldset>;
 }
