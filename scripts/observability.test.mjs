@@ -55,3 +55,26 @@ test('private telemetry releases an interrupted HTTP stream exactly once and con
  await (await fetch(base+'/healthy')).arrayBuffer();
  assert.equal(metrics.snapshot().ok,1);assert.equal(metrics.snapshot().aborted,1);assert.equal(metrics.snapshot().requests,2);
 });
+
+test('opt-in operator reports sample actual process resources and stop when the service closes',async t=>{
+ t.mock.timers.enable({apis:['setInterval']});
+ const server=createServer((_req,res)=>{res.writeHead(204);res.end();});
+ const metrics=attachPrivateObservability(server,'matchmaking'),reports=[];
+ server.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+ const close=()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
+ t.after(async()=>{if(server.listening)await close();});
+ startPrivateMetrics(server,metrics,0,row=>reports.push(row));
+ t.mock.timers.tick(10000);assert.equal(reports.length,0);
+ startPrivateMetrics(server,metrics,10000,row=>reports.push(row));
+ await (await fetch('http://127.0.0.1:'+server.address().port+'/example?private-identifier')).arrayBuffer();
+ for(let tick=0;tick<4;tick++)await new Promise(resolve=>setTimeout(resolve,25));
+ t.mock.timers.tick(10000);assert.equal(reports.length,1);
+ const row=reports[0],sample=row.process;
+ assert.equal(row.service,'matchmaking');assert.equal(row.ok,1);assert.equal(row.requests,1);
+ assert.ok(sample.rssBytes>0);assert.ok(sample.windowMs>0);
+ assert.ok(Number.isFinite(sample.cpuPercentOfOneCore)&&sample.cpuPercentOfOneCore>=0);
+ assert.ok(sample.eventLoopUtilization>=0&&sample.eventLoopUtilization<=1);
+ assert.ok(Number.isFinite(sample.eventLoopDelayP95Ms)&&sample.eventLoopDelayP95Ms>0);
+ assert.ok(!JSON.stringify(row).includes('private-identifier'));
+ await close();t.mock.timers.tick(30000);assert.equal(reports.length,1);
+});
