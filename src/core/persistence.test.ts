@@ -8,6 +8,19 @@ describe('local project database',()=>{
  it('returns null for an empty database and restores committed data',async()=>{expect(await restore()).toBeNull();const p=initialProject();await persist(p);expect((await restore())?.entities).toEqual(p.entities);});
  it('orders overlapping saves',async()=>{const p=initialProject();await Promise.all([persist({...p,name:'First'}),persist({...p,name:'Last'})]);expect((await restore())?.name).toBe('Last');});
  it('migrates legacy data without deleting the backup',async()=>{const p={...initialProject(),name:'Legacy'};vi.stubGlobal('localStorage',{getItem:vi.fn(()=>JSON.stringify(p))});expect((await restore())?.name).toBe('Legacy');vi.stubGlobal('localStorage',{getItem:vi.fn(()=>null)});expect((await restore())?.name).toBe('Legacy');});
+ it('keeps IndexedDB autosave usable when policy denies only the old store',async()=>{
+  const read=vi.fn(()=>{throw new DOMException('Legacy storage denied','SecurityError');});
+  vi.stubGlobal('localStorage',{getItem:read});
+  const session=createWorkspaceSession();expect(await session.restore()).toBeNull();
+  const project={...initialProject(),name:'New IndexedDB workspace'};
+  await session.persist(project);
+  expect((await createWorkspaceSession().restore())?.name).toBe(project.name);
+  expect(read).toHaveBeenCalledTimes(1);
+ });
+ it('does not hide unexpected legacy storage failures',async()=>{
+  vi.stubGlobal('localStorage',{getItem:()=>{throw Error('Unexpected storage failure');}});
+  await expect(restore()).rejects.toThrow('Unexpected storage failure');
+ });
  it('does not silently accept malformed legacy data',async()=>{vi.stubGlobal('localStorage',{getItem:vi.fn(()=>'{bad json')});await expect(restore()).rejects.toThrow();});
 });
 
