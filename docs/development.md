@@ -251,3 +251,5 @@ If the browser allows IndexedDB but denies access to the old localStorage migrat
 In Project library, **Download JSON** exports that saved copy without opening it, changing the current workspace, or creating an Undo step. The filename uses the library label; the JSON preserves the game's own title and content. Use the normal project import control to open it later.
 
 The **3D models** library can **Show usage** for a shared GLB before removal. It lists counts of placed objects across all levels in campaign order and names any prefab definitions that use the asset. Inspecting usage is read-only and does not switch levels. Removal remains unavailable while any references are present, including inactive levels and prefabs.
+
+Use **Download GLB** beside an imported model to save the original embedded bytes as a local .glb file. It checks the existing GLB format and size limits, does not run a mesh conversion, and does not include object transforms, prefab relationships or scene data. Downloading does not edit the project or require a network request.

@@ -41,3 +41,37 @@ test('find model dependencies across inactive levels and prefab definitions with
  await expect(usage.getByRole('listitem')).toHaveText(['Warehouse: 2 objects','Shop (current): 1 object','Prefab: Reusable display']);
  expect(await exportBytes()).toBe(before);
 });
+
+test('download the original imported GLB and reimport it into a separate workspace',async({page,browser})=>{
+ const original=Buffer.from(meshToGlb({...entity('mesh'),color:'#2c889e'}));
+ const modelFile={name:'Signal arch.glb',mimeType:'model/gltf-binary',buffer:original};
+ await page.goto('/');
+ const models=page.getByRole('group',{name:'3D models',exact:true});
+ await models.locator('input[type=file]').setInputFiles(modelFile);
+ await expect(models.getByText(modelFile.name,{exact:true})).toBeVisible();
+ const currentExport=async()=>{
+  const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+  return readFile((await (await pending).path())!,'utf8');
+ };
+ const before=await currentExport();
+ const action=models.getByRole('button',{name:'Download original GLB for Signal arch.glb',exact:true});
+ await expect(action).toBeVisible();
+ const pending=page.waitForEvent('download');
+ await action.focus();await page.keyboard.press('Enter');await expect(action).toBeFocused();
+ const saved=await pending;expect(saved.suggestedFilename()).toBe(modelFile.name);
+ const result=await readFile((await saved.path())!);expect(result).toEqual(original);
+ expect(await currentExport()).toBe(before);
+ const url=page.url();await page.close();
+ const separate=await browser.newPage();
+ try{
+  await separate.goto(url);
+  const library=separate.getByRole('group',{name:'3D models',exact:true});
+  await library.locator('input[type=file]').setInputFiles({...modelFile,buffer:result});
+  await expect(library.getByText(modelFile.name,{exact:true})).toBeVisible();
+  const exported=separate.waitForEvent('download');
+  await separate.getByRole('button',{name:'Export project',exact:true}).click();
+  const reimported:Project=JSON.parse(await readFile((await (await exported).path())!,'utf8'));
+  const previous:Project=JSON.parse(before);
+  expect(reimported.assets).toEqual(previous.assets);
+ }finally{await separate.close();}
+});
