@@ -47,7 +47,17 @@ test('download the original imported GLB and reimport it into a separate workspa
  const modelFile={name:'Signal arch.glb',mimeType:'model/gltf-binary',buffer:original};
  await page.goto('/');
  const models=page.getByRole('group',{name:'3D models',exact:true});
- await models.locator('input[type=file]').setInputFiles(modelFile);
+ const importButton=models.getByRole('button',{name:'Import GLB',exact:true});
+ await expect(importButton).toBeVisible();
+ await importButton.focus();
+ const rejectedChooser=page.waitForEvent('filechooser');await page.keyboard.press('Enter');
+ await (await rejectedChooser).setFiles({...modelFile,name:'Invalid fixture.glb',buffer:Buffer.from('not a GLB')});
+ await expect(page.getByRole('alert').filter({hasText:'Unsupported or malformed GLB'})).toBeVisible();
+ await expect(models.getByText('Invalid fixture.glb',{exact:true})).toHaveCount(0);
+ await expect(importButton).toBeFocused();
+ const chooser=page.waitForEvent('filechooser');await page.keyboard.press('Space');
+ await (await chooser).setFiles(modelFile);
+ await expect(importButton).toBeFocused();
  await expect(models.getByText(modelFile.name,{exact:true})).toBeVisible();
  const currentExport=async()=>{
   const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();

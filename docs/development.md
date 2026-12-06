@@ -253,3 +253,5 @@ In Project library, **Download JSON** exports that saved copy without opening it
 The **3D models** library can **Show usage** for a shared GLB before removal. It lists counts of placed objects across all levels in campaign order and names any prefab definitions that use the asset. Inspecting usage is read-only and does not switch levels. Removal remains unavailable while any references are present, including inactive levels and prefabs.
 
 Use **Download GLB** beside an imported model to save the original embedded bytes as a local .glb file, with a browser-safe name. It checks the existing GLB format and size limits, does not run a mesh conversion, and does not include object transforms, prefab relationships or scene data. Downloading does not edit the project or require a network request.
+
+In **3D models**, Tab to **Import GLB** and use Enter or Space to open the file chooser. The button stays focused while the file is checked so a rejected file can be retried immediately. Existing model format, size and project limits are unchanged.
