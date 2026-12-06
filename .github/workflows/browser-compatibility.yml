@@ -5,6 +5,7 @@ on:
     paths:
       - 'src/**'
       - 'e2e/**'
+      - 'server/**'
       - 'package*.json'
       - 'playwright.config.ts'
       - 'vite*.ts'
