@@ -117,3 +117,35 @@ test('download a named saved copy without disturbing the active workspace or its
   await expect(other.getByRole('button',{name:'sphere',exact:true})).toHaveCount(0);
  }finally{await fresh.close();}
 });
+
+test('saved copy rename restores the exact row focus after Escape, Cancel and keyboard save',async({page})=>{
+ await page.goto('/');
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ const library=page.getByRole('group',{name:'Project library',exact:true});
+ const name=library.getByRole('textbox',{name:'Project name',exact:true});
+ const save=library.getByRole('button',{name:'Save project copy',exact:true});
+ for(const label of ['First copy','Second copy']){await name.fill(label);await save.click();}
+ const first=library.getByRole('button',{name:'Rename saved copy First copy',exact:true});
+ const second=library.getByRole('button',{name:'Rename saved copy Second copy',exact:true});
+ const input=library.getByRole('textbox',{name:'New library label',exact:true});
+ await second.focus();await page.keyboard.press('Enter');
+ await expect(input).toBeFocused();
+ await input.fill('Uncommitted label');await input.press('Escape');
+ await expect(input).toHaveCount(0);
+ await expect(second).toBeFocused();
+ await expect(first).toBeVisible();
+
+ await page.keyboard.press('Enter');
+ await expect(input).toBeFocused();
+ await library.getByRole('button',{name:'Cancel rename',exact:true}).click();
+ await expect(second).toBeFocused();
+
+ await page.keyboard.press('Enter');await input.fill('Renamed second copy');await input.press('Enter');
+ const renamed=library.getByRole('button',{name:'Rename saved copy Renamed second copy',exact:true});
+ await expect(renamed).toBeFocused();
+ await expect(first).toBeVisible();
+ await expect(page.locator('header')).toContainText('Untitled world');
+ await page.reload();
+ await expect(renamed).toBeVisible();
+ await expect(first).toBeVisible();
+});

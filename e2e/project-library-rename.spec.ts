@@ -25,7 +25,7 @@ test('rename a stored label without replacing the active workspace or saved game
  await label.fill('  Review copy  ');await page.keyboard.press('Enter');
  const renamed=library.getByRole('button',{name:'Rename saved copy Review copy',exact:true});
  await expect(renamed).toBeVisible();
- await expect(library).toBeFocused();
+ await expect(renamed).toBeFocused();
  await expect(page.locator('header')).toContainText('Current workshop');
  await page.reload();
  await expect(page.locator('header')).toContainText('Current workshop');
