@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createCloudBackupStore,replicateCloudTenant} from '../server/cloud-backup-store.mjs';
+import {createCloudBackupStore,replicateCloudTenant,verifyCloudTenant} from '../server/cloud-backup-store.mjs';
 
 function storage(fault){
  const values=new Map();let version=0,published=false,checks=0;
@@ -55,4 +55,20 @@ test('replication denies certification if the index generation changes during po
  const dest=storage('index-changed');
  await assert.rejects(replicateCloudTenant(await source(),dest.provider,'tenant'),{status:409,message:'Destination changed during replication verification'});
  assert.equal(dest.checks(),2);
+});
+
+test('the replica can be audited with a read-only adapter after the primary is unavailable',async()=>{
+ const dest=storage();
+ const receipt=await replicateCloudTenant(await source(),dest.provider,'tenant');
+ const replica={get:dest.provider.get};
+ assert.deepEqual(await verifyCloudTenant(replica,'tenant',{expectedIndexSha:receipt.indexSha}),receipt);
+ await assert.rejects(verifyCloudTenant(replica,'tenant',{expectedIndexSha:'0'.repeat(64)}),{status:409});
+ await assert.rejects(verifyCloudTenant(replica,'absent'),{status:404});
+});
+
+test('read-only audit rejects missing content even when the manifest digest matches',async()=>{
+ const dest=storage();
+ const receipt=await replicateCloudTenant(await source(),dest.provider,'tenant');
+ const replica={get:(key,max)=>key.includes('/blobs/')?null:dest.provider.get(key,max)};
+ await assert.rejects(verifyCloudTenant(replica,'tenant',{expectedIndexSha:receipt.indexSha}),{status:500,message:'Cloud backup integrity check failed'});
 });
