@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createCloudBackupStore,replicateCloudTenant} from '../server/cloud-backup-store.mjs';
+
+function storage(fault){
+ const values=new Map();let version=0,published=false,checks=0;
+ const provider={
+  async put(key,bytes,expected){
+   if((values.get(key)?.version??null)!==expected)return false;
+   values.set(key,{bytes:Buffer.from(bytes),version:String(++version)});
+   if(key.endsWith('/index.json'))published=true;
+   return true;
+  },
+  async get(key,max){
+   const found=values.get(key);if(!found)return null;
+   assert.ok(found.bytes.length<=max);
+   if(published&&key.includes('/blobs/')){
+    checks++;
+    if(fault==='bad-payload')return {...found,bytes:Buffer.alloc(found.bytes.length,88)};
+    if(fault==='index-changed'){
+     const index='studio/tenant/index.json';
+     const current=values.get(index);
+     values.set(index,{...current,version:String(++version)});
+    }
+   }
+   return {...found,bytes:Buffer.from(found.bytes)};
+  }
+ };
+ return {provider,checks:()=>checks};
+}
+
+async function source(){
+ const {provider}=storage();
+ const cloud=createCloudBackupStore(provider);
+ await cloud.append('tenant','road',0,Buffer.from('first'));
+ await cloud.append('tenant','road',1,Buffer.from('second'));
+ return provider;
+}
+
+test('replication certifies target bytes only after publishing and reading every revision',async()=>{
+ const dest=storage();
+ const result=await replicateCloudTenant(await source(),dest.provider,'tenant');
+ assert.deepEqual([result.projects,result.revisions,result.bytes,dest.checks()],[1,2,11,2]);
+ assert.match(result.indexSha,/^[a-f0-9]{64}$/);
+ assert.equal((await createCloudBackupStore(dest.provider).read('tenant','road',2)).bytes.toString(),'second');
+});
+
+test('replication with correct preflight bytes denies certification when post-publish reads are damaged',async()=>{
+ const dest=storage('bad-payload');
+ await assert.rejects(replicateCloudTenant(await source(),dest.provider,'tenant'),{status:500,message:'Cloud backup integrity check failed'});
+ assert.equal(dest.checks(),1);
+});
+
+test('replication denies certification if the index generation changes during post-publish verification',async()=>{
+ const dest=storage('index-changed');
+ await assert.rejects(replicateCloudTenant(await source(),dest.provider,'tenant'),{status:409,message:'Destination changed during replication verification'});
+ assert.equal(dest.checks(),2);
+});
