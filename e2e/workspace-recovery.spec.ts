@@ -42,3 +42,27 @@ test('recovering a stale tab preserves both sets of edits and keeps the current 
   await expect(stale.locator('header')).toContainText('Untitled world');
  }finally{await stale.close();}
 });
+
+test('the editor saves and reloads with IndexedDB while the old storage read is denied',async({page})=>{
+ await page.addInitScript(()=>{
+  const getItem=Storage.prototype.getItem;
+  Storage.prototype.getItem=function(this:Storage,key:string){
+   if(key==='game-studio:project:v1'){
+    document.documentElement.setAttribute('data-legacy-read-denied','true');
+    throw new DOMException('Legacy storage denied','SecurityError');
+   }
+   return getItem.call(this,key);
+  };
+ });
+ await page.goto('/');
+ await expect(page.locator('html')).toHaveAttribute('data-legacy-read-denied','true');
+ const footer=page.locator('footer');
+ await expect(footer).toContainText('Saved on this device');
+ await page.getByRole('button',{name:'+ cylinder',exact:true}).click();
+ await expect(page.getByRole('button',{name:'cylinder',exact:true})).toBeVisible();
+ await expect(footer).toContainText('Saved on this device');
+ await page.reload();
+ await expect(page.getByRole('button',{name:'cylinder',exact:true})).toBeVisible();
+ await expect(footer).toContainText('Saved on this device');
+ await expect(page.locator('html')).not.toHaveAttribute('data-legacy-read-denied','true');
+});
