@@ -40,15 +40,18 @@ test('download and host a generated campaign, then recover corrupt cached level 
  try{
   await page.goto('http://127.0.0.1:'+(server.address() as AddressInfo).port+'/game/index.html');
   await expect(page.locator('#hud')).toContainText('First stage');
-  await expect(page.getByRole('button',{name:'Next level'})).toBeVisible();expect(requests.filter(x=>x.endsWith('.gstudio'))).toEqual(['levels/00.gstudio',assetA]);
-  await page.getByRole('button',{name:'Next level'}).click();
+  const next=page.getByRole('button',{name:'Next level'});
+  await expect(next).toBeVisible();expect(requests.filter(x=>x.endsWith('.gstudio'))).toEqual(['levels/00.gstudio',assetA]);
+  await next.focus();await page.keyboard.press('Enter');
   const notice=page.locator('#progress-notice'),second='levels/01.gstudio';
   await expect(notice).toContainText('integrity mismatch');await expect(page.locator('#hud')).toContainText('First stage');
-  corruptLevel=false;corruptAsset=true;await page.getByRole('button',{name:'Next level'}).click();
+  await expect(next).toBeFocused();
+  corruptLevel=false;corruptAsset=true;await page.keyboard.press('Enter');
   await expect.poll(()=>requests.filter(x=>x===second).length).toBe(2);
   await expect.poll(()=>requests.filter(x=>x===assetB).length).toBe(1);
   await expect(notice).toContainText('integrity mismatch');await expect(page.locator('#hud')).toContainText('First stage');
-  corruptAsset=false;await page.getByRole('button',{name:'Next level'}).click();await expect(page.locator('#hud')).toContainText('Game complete!');
+  await expect(next).toBeFocused();
+  corruptAsset=false;await page.keyboard.press('Enter');await expect(page.locator('#hud')).toContainText('Game complete!');
   expect(requests.filter(x=>x.endsWith('.gstudio'))).toEqual(['levels/00.gstudio',assetA,second,second,assetB,second,assetB]);
   expect(requests.filter(x=>x==='index.html')).toHaveLength(1);
   const saved=page.waitForEvent('download');await page.getByRole('button',{name:'Save progress',exact:true}).click();
@@ -243,13 +246,14 @@ test('stalled hosted chunks release controls and allow a clean retry',async({pag
   const original=JSON.parse(await readFile((await (await saved).path())!,'utf8'));
   expect(original).toMatchObject({levelId:'a',completed:false});
   const replacement={name:'follow-up.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...original,levelId:'b'}))};
-  await load.setInputFiles(replacement);
+  await load.focus();await load.setInputFiles(replacement);
   await expect(hud).toContainText('Loading level: Follow-up stage');
   await expect(save).toBeDisabled();
   await expect(page.locator('#progress-notice')).toContainText('Hosted transfer stalled; retry loading this level.');
   await expect.poll(()=>stallsClosed).toBe(2);
   await expect(hud).toContainText('Opening stage');
   await expect(page.getByRole('button',{name:'Resume',exact:true})).toBeEnabled();
+  await expect(load).toBeFocused();
   const afterFailure=page.waitForEvent('download');await save.click();
   expect(JSON.parse(await readFile((await (await afterFailure).path())!,'utf8'))).toEqual(original);
   stall='';await load.setInputFiles(replacement);
