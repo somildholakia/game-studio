@@ -247,3 +247,5 @@ If two campaign save files are selected before a load starts, the published play
 Hosted level and model requests stop after 45 seconds without transfer progress, including when a server sends headers or a partial response and then stalls. Each received chunk restarts the timer, so a continuously progressing transfer has no total deadline. The opening level offers Retry; a stalled later transfer leaves the current level and progress intact so the player can try again.
 
 If the browser allows IndexedDB but denies access to the old localStorage migration key, the editor can save a new workspace to IndexedDB. It does not modify the legacy data. If existing workspace data is malformed or the primary storage read fails, the original protection still prevents automatic replacement.
+
+In Project library, **Download JSON** exports that saved copy without opening it, changing the current workspace, or creating an Undo step. The filename uses the library label; the JSON preserves the game's own title and content. Use the normal project import control to open it later.
