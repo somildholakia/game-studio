@@ -1,4 +1,4 @@
-import {performance} from 'node:perf_hooks';
+import {monitorEventLoopDelay,performance} from 'node:perf_hooks';
 import {localJsonError} from './local-policy.mjs';
 const routes=['/api/ai/plan','/api/github/project','/api/rooms','/api/race'];
 const limit=256;
@@ -58,5 +58,21 @@ export function attachPrivateObservability(server,service,{now=()=>performance.n
 export function validateMetricsInterval(interval=0){if(!Number.isSafeInteger(interval)||(interval!==0&&(interval<10000||interval>3600000)))throw Error('Invalid private metrics interval');return interval;}
 export function startPrivateMetrics(server,metrics,interval=0,emit=value=>console.log(JSON.stringify(value))){
  validateMetricsInterval(interval);if(!interval)return;
- const timer=setInterval(()=>emit(metrics.snapshot()),interval);timer.unref();server.once('close',()=>clearInterval(timer));
+ const delay=monitorEventLoopDelay({resolution:20});delay.enable();
+ let started=performance.now(),cpu=process.cpuUsage(),loop=performance.eventLoopUtilization();
+ const timer=setInterval(()=>{
+  const now=performance.now(),nextCpu=process.cpuUsage(),nextLoop=performance.eventLoopUtilization();
+  const windowMs=now-started,cpuMicros=nextCpu.user-cpu.user+nextCpu.system-cpu.system;
+  const sample={
+   windowMs:Math.round(windowMs),
+   rssBytes:process.memoryUsage.rss(),
+   cpuPercentOfOneCore:windowMs>0?Math.round(cpuMicros/windowMs)/10:null,
+   eventLoopUtilization:Math.round(performance.eventLoopUtilization(nextLoop,loop).utilization*10000)/10000,
+   eventLoopDelayP95Ms:delay.count?Math.round(delay.percentile(95)/10000)/100:null
+  };
+  started=now;cpu=nextCpu;loop=nextLoop;delay.reset();
+  emit({...metrics.snapshot(),process:sample});
+ },interval);
+ timer.unref?.();
+ server.once('close',()=>{clearInterval(timer);delay.disable();});
 }
