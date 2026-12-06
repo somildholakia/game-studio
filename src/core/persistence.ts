@@ -42,7 +42,14 @@ async function write(project:Project,expected?:string|null):Promise<string>{
 async function loadWorkspace():Promise<{project:Project|null;revision:string|null}>{
  let {value,revision}=await readWorkspace();
  if(value!==undefined)return {project:parseProject(JSON.stringify(value)),revision};
- const legacy=localStorage.getItem(LEGACY);if(!legacy)return {project:null,revision};
+ let legacy:string|null;
+ try{legacy=localStorage.getItem(LEGACY);}
+ catch(error){
+  // Policy can withhold the legacy store while allowing the authoritative IndexedDB.
+  if(!(error instanceof DOMException)||error.name!=='SecurityError')throw error;
+  return {project:null,revision};
+ }
+ if(!legacy)return {project:null,revision};
  // Retain the legacy backup; do not delete a user's only previous copy.
  const project=parseProject(legacy);
  try{revision=await write(project,revision);return {project,revision};}
