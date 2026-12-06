@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {Project} from '../core/project';
 import {archiveProjectCopy} from '../core/persistence';
 import {BackupRequestError,createBackupClient,validBackupTarget,type BackupRevision} from '../runtime/backupClient';
+import {downloadProjectJson} from './projectDownload';
 export function CloudBackupPanel({project,onOpen,onLibraryChange,disabled}:{project:Project;onOpen:(project:Project)=>void;onLibraryChange:()=>void;disabled:boolean}){
  const [id,setId]=useState('game'),[token,setToken]=useState(''),[history,setHistory]=useState<BackupRevision[]|null>(null),[selected,setSelected]=useState(0),[review,setReview]=useState<{record:BackupRevision;project:Project;base:Project}|null>(null);
  const [busy,setBusy]=useState(false),[copying,setCopying]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
@@ -60,6 +61,12 @@ export function CloudBackupPanel({project,onOpen,onLibraryChange,disabled}:{proj
    if(alive.current)setError('Could not save this verified backup locally. Your current workspace and cloud history are unchanged. Check browser storage and try again.');
   }finally{copyInFlight.current=false;if(alive.current)setCopying(false);}
  }
+ function downloadVerifiedBackup(){
+  if(!review||request.current||copyInFlight.current||latest.current.disabled)return;
+  setError('');setMessage('');
+  try{downloadProjectJson(review.project,id+'-backup-r'+review.record.revision+'.game-studio.json');setMessage('Download started for verified backup revision '+review.record.revision+'.');}
+  catch{setError('Could not download this verified backup. Your local project and cloud history are unchanged.');}
+ }
  const head=history?.length??0,record=history?.find(r=>r.revision===selected);
  return <fieldset disabled={disabled}><legend>Cloud backups</legend><details><summary>Connect private backup service</summary>
  <p className="hint">Requires a configured same-origin backup service. The access token stays in this panel's memory and is never saved in the project. Inspect history before saving. Backup data is sent only after explicit confirmation.</p>
@@ -73,6 +80,7 @@ export function CloudBackupPanel({project,onOpen,onLibraryChange,disabled}:{proj
  <button disabled={!record} onClick={()=>{if(!record)return;void operation(async(client,signal)=>{const candidate=await client.read(record,signal);if(signal.aborted)return;setReview({record,project:candidate,base:project});setMessage('Verified revision '+record.revision+': '+candidate.name);});}}>Inspect backup revision</button>
  {review&&<><p>Verified project: {review.project.name} · {review.project.entities.length} objects</p>
  <p className="hint">A library copy stays in this browser without replacing your workspace or writing remote history. Clearing credentials does not delete local copies.</p>
+ <button type="button" onClick={downloadVerifiedBackup}>Download verified backup JSON</button>
  <button aria-busy={copying} onClick={()=>void copyVerifiedBackup()}>{copying?'Saving verified backup locally…':'Save verified backup in Project library'}</button>
  <button disabled={review.base!==project} onClick={()=>{if(latest.current.disabled||latest.current.project!==review.base)return;if(window.confirm('Open verified backup locally? The remote history will not change.')){onOpen(review.project);setReview(null);setMessage('Backup opened locally.');}}}>Open verified backup</button>
  <button disabled={head>=16||review.record.revision===head} onClick={()=>{if(!window.confirm('Restore revision '+review.record.revision+' as a new remote backup revision? Your local project will not change.'))return;void operation(async(client,signal,beforeWrite)=>{const saved=await client.restore(review.record,head,signal,beforeWrite);if(signal.aborted)return;setHistory([...history,saved]);setSelected(saved.revision);setReview(null);setMessage('Restored as backup revision '+saved.revision+'.');},true);}}>Restore as new backup</button></>}
