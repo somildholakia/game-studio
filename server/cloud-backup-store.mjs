@@ -96,5 +96,12 @@ export async function replicateCloudTenant(source,destination,tenant,config={}){
  // A concurrent update is conservatively reported as an unverified copy.
  const verified=await destination.get(indexKey(tenant),MAX_INDEX);
  if(!verified||!verified.bytes.equals(manifest))fail(409,'Destination changed or could not be verified after replication');
+ // Re-read destination content after publication, not only the bytes staged
+ // beforehand. A successful receipt means the copy survived a cold read.
+ for(const [project,history] of snapshot.projects)for(const record of history){
+  await readBlob(destination,tenant,project,record,limits);
+ }
+ const finalIndex=await destination.get(indexKey(tenant),MAX_INDEX);
+ if(!finalIndex||finalIndex.version!==verified.version||!finalIndex.bytes.equals(manifest))fail(409,'Destination changed during replication verification');
  return {projects:snapshot.projects.size,revisions,bytes,indexSha:sha(manifest)};
 }
