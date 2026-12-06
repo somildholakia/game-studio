@@ -33,3 +33,52 @@ test('inspect a historical Git project, restore locally, and save to the current
  page.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'Commit current project'}).click();await expect(panel.getByRole('status')).toContainText('Committed:');
  expect(actions.map(a=>[a.action,a.branch])).toEqual([['inspect',old],['inspect','main'],['save','main']]);expect(actions[2].expectedSha).toBe(current);expect(JSON.parse(actions[2].project!).name).toBe('Historical game');
 });
+
+test('cancel a stalled GitHub read with keyboard and ignore its late response',async({page})=>{
+ const old='a'.repeat(40),current='b'.repeat(40);
+ const calls:{action:string;branch:string}[]=[];
+ let signalEntry!:()=>void,release!:()=>void,signalFinished!:()=>void;
+ let entered=new Promise<void>(resolve=>{signalEntry=resolve;});
+ let released=new Promise<void>(resolve=>{release=resolve;});
+ let finished=new Promise<void>(resolve=>{signalFinished=resolve;});
+ let stall=true;
+ await page.route('**/api/github/project',async route=>{
+  const {action,branch}=route.request().postDataJSON();calls.push({action,branch});
+  const late=stall,completed=signalFinished;
+  if(late){signalEntry();await released;}
+  await route.fulfill({json:{exists:true,sha:branch===old?old:current,project:JSON.stringify({
+   version:1,name:late?'Late ignored project':'Reviewed replacement',entities:[]
+  })}}).catch(error=>{if(!late)throw error;}).finally(()=>{if(late)completed();});
+ });
+ await page.goto('/');const panel=page.getByRole('group',{name:'GitHub · Project version control'});
+ await panel.getByText('Connect a repository',{exact:true}).click();
+ await panel.getByLabel('Repository (owner/repo)').fill('example/game');
+ await panel.getByLabel('GitHub token').fill('synthetic-test-token');
+ const cancel=panel.getByRole('button',{name:'Cancel GitHub inspection',exact:true});
+ const inspect=panel.getByRole('button',{name:'Inspect remote project',exact:true});
+ const commit=panel.getByRole('button',{name:'Commit current project',exact:true});
+ try{
+ await inspect.click();await entered;
+ await expect(cancel).toBeFocused();await page.keyboard.press('Enter');
+ await expect(inspect).toBeFocused();await expect(commit).toBeDisabled();
+ await expect(panel.getByText('GitHub inspection cancelled.',{exact:true})).toBeVisible();
+ release();await finished;
+ await expect(panel.getByRole('button',{name:'Open remote project',exact:true})).toHaveCount(0);
+
+ const history=panel.getByRole('button',{name:'Inspect historical revision',exact:true});
+ await panel.getByLabel('Historical commit SHA').fill(old);
+ entered=new Promise<void>(resolve=>{signalEntry=resolve;});
+ released=new Promise<void>(resolve=>{release=resolve;});
+ finished=new Promise<void>(resolve=>{signalFinished=resolve;});
+ await history.click();await entered;
+ await expect(cancel).toBeFocused();await page.keyboard.press('Enter');
+ await expect(history).toBeFocused();
+ stall=false;await page.keyboard.press('Enter');
+ await expect(panel.getByText(/Validated revision/)).toContainText('Reviewed replacement');
+ release();await finished;
+ await expect(panel.getByText(/Validated revision/)).not.toContainText('Late ignored project');
+ await expect(panel.getByRole('button',{name:'Download historical project',exact:true})).toBeEnabled();
+ await expect(page.locator('header')).not.toContainText('Reviewed replacement');
+ expect(calls).toEqual([{action:'inspect',branch:'main'},{action:'inspect',branch:old},{action:'inspect',branch:old}]);
+ }finally{release();}
+});
