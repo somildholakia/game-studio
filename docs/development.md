@@ -245,3 +245,5 @@ After using the keyboard to **Add level** or **Rename current level**, Level Man
 If two campaign save files are selected before a load starts, the published player reads only the newest selection into the game. A superseded read cannot load a different level or overwrite the current status. Once a level transition starts, progress controls remain locked until it completes.
 
 Hosted level and model requests stop after 45 seconds without transfer progress, including when a server sends headers or a partial response and then stalls. Each received chunk restarts the timer, so a continuously progressing transfer has no total deadline. The opening level offers Retry; a stalled later transfer leaves the current level and progress intact so the player can try again.
+
+If the browser allows IndexedDB but denies access to the old localStorage migration key, the editor can save a new workspace to IndexedDB. It does not modify the legacy data. If existing workspace data is malformed or the primary storage read fails, the original protection still prevents automatic replacement.
