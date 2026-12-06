@@ -24,7 +24,7 @@ function parseIndex(bytes,limits){
 }
 const encode=projects=>Buffer.from(JSON.stringify({version:1,projects:[...projects].map(([id,revisions])=>({id,revisions}))}));
 function requireActive(signal){if(signal?.aborted)fail(503,'Backup storage transaction expired or was interrupted');}
-async function index(objects,tenant,limits,signal){requireActive(signal);const record=await objects.get(indexKey(tenant),MAX_INDEX,signal);requireActive(signal);return record?{projects:parseIndex(record.bytes,limits),version:record.version}:{projects:new Map(),version:null};}
+async function index(objects,tenant,limits,signal){requireActive(signal);const record=await objects.get(indexKey(tenant),MAX_INDEX,signal);requireActive(signal);return record?{projects:parseIndex(record.bytes,limits),version:record.version,bytes:record.bytes}:{projects:new Map(),version:null,bytes:null};}
 async function readBlob(objects,tenant,project,record,limits,signal){
  requireActive(signal);
  const result=await objects.get(blobKey(tenant,project,record.sha),limits.maxBytes,signal);
@@ -93,16 +93,23 @@ export async function replicateCloudTenant(source,destination,tenant,{expectedSo
  if(expectedSourceIndexSha!==undefined&&sha(sourceIndex.bytes)!==expectedSourceIndexSha)fail(409,'Source backup differs from the expected index digest');
  const target=await index(destination,tenant,limits);
  for(const [project,history] of target.projects){const original=snapshot.get(project);if(!original||history.length>original.length||history.some((r,i)=>r.sha!==original[i].sha||r.size!==original[i].size))fail(409,'Destination backup history diverged');}
- let revisions=0,bytes=0;
- for(const [project,history] of snapshot)for(const r of history){const data=await readBlob(source,tenant,project,r,limits);await ensureBlob(destination,tenant,project,r,data,limits);revisions++;bytes+=data.length;}
  const manifest=encode(snapshot);
- if(!await destination.put(indexKey(tenant),manifest,target.version))fail(409,'Destination changed during replication');
- // Verify the published index, not merely the storage API's acknowledgement.
- // A concurrent update is conservatively reported as an unverified copy.
- const verified=await destination.get(indexKey(tenant),MAX_INDEX);
- if(!verified||!verified.bytes.equals(manifest))fail(409,'Destination changed or could not be verified after replication');
- // Re-read destination content after publication, not only the bytes staged
- // beforehand. A successful receipt means the copy survived a cold read.
+ const alreadyPublished=target.bytes?.equals(manifest)===true;
+ let revisions=0,bytes=0;
+ for(const [project,history] of snapshot)for(const r of history){
+  const data=await readBlob(source,tenant,project,r,limits);
+  if(!alreadyPublished)await ensureBlob(destination,tenant,project,r,data,limits);
+  revisions++;bytes+=data.length;
+ }
+ let verified=target;
+ if(!alreadyPublished){
+  if(!await destination.put(indexKey(tenant),manifest,target.version))fail(409,'Destination changed during replication');
+  // Verify the published index, not merely the storage API's acknowledgement.
+  verified=await destination.get(indexKey(tenant),MAX_INDEX);
+  if(!verified||!verified.bytes.equals(manifest))fail(409,'Destination changed or could not be verified after replication');
+ }
+ // An identical existing manifest permits a read-only retry, not an automatic
+ // success: every destination blob and the observed generation still need verification.
  for(const [project,history] of snapshot)for(const record of history){
   await readBlob(destination,tenant,project,record,limits);
  }

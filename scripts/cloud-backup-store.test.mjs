@@ -119,3 +119,30 @@ test('accepts a verified committed ordinal if a second writer already advanced t
  const first=await a.append('tenant','game',0,b({name:'First commit'}));
  assert.equal(first.revision,1);assert.equal((await a.list('tenant','game')).length,2);
 });
+
+test('reconciling an already restored pinned snapshot is read-only and verifies every blob',async()=>{
+ const source=objects(),target=objects(),writer=createCloudBackupStore(source);
+ await writer.append('tenant','game',0,b('one'));await writer.append('tenant','game',1,b('two'));
+ const report=await replicateCloudTenant(source,target,'tenant'),key='studio/tenant/index.json';
+ const generation=target.data.get(key).version;
+ let writeAttempts=0,reads=[];
+ const get=target.get;
+ target.get=async(...args)=>{reads.push(args[0]);return get(...args);};
+ target.put=async()=>{writeAttempts++;throw Error('Recovery reconciliation may not write');};
+ const options={expectedSourceIndexSha:report.indexSha};
+ assert.deepEqual(await replicateCloudTenant(source,target,'tenant',options),report);
+ assert.equal(writeAttempts,0);assert.equal(target.data.get(key).version,generation);
+ assert.equal(reads.filter(path=>path.includes('/blobs/')).length,2);
+ // A matching manifest is not sufficient evidence if a referenced blob is missing.
+ const blob=[...target.data.keys()].find(path=>path.includes('/blobs/'));
+ const original=target.data.get(blob);target.data.delete(blob);
+ await assert.rejects(replicateCloudTenant(source,target,'tenant',options),status(500));
+ assert.equal(writeAttempts,0);target.data.set(blob,original);
+ // Even the same bytes aren't certification after a concurrent generation change.
+ target.get=async(...args)=>{
+  const result=await get(...args);
+  if(args[0]===blob)target.data.get(key).version='concurrent';
+  return result;
+ };
+ await assert.rejects(replicateCloudTenant(source,target,'tenant',options),status(409));assert.equal(writeAttempts,0);
+});
