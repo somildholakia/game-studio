@@ -1,5 +1,5 @@
 import {useMemo,useRef,useState} from 'react';
-import {importGlb,type ModelAsset} from '../core/assets';
+import {decodeAsset,importGlb,validateGlb,type ModelAsset} from '../core/assets';
 import {instantiatePrefab,removeModel,savePrefab,indexModelUsage,indexPrefabUsage,updatePrefab,removePrefab,detachPrefab,linkExistingPrefab} from '../core/prefabs';
 import {entity,type Entity,type Project} from '../core/project';
 type Props={project:Project;selected?:Entity;disabled:boolean;onChange:(project:Project)=>void;onSelect:(id:string)=>void;onImport:(asset:ModelAsset)=>void;onError:(message:string)=>void};
@@ -13,6 +13,17 @@ export function AssetPanel({project,selected,disabled,onChange,onSelect,onImport
  const usage=useMemo(()=>indexPrefabUsage(project),[project]);
  const modelUsage=useMemo(()=>indexModelUsage(project),[project]);
  function insert(e:Entity){if(project.entities.length>=10000){onError('Scene entity limit reached');return;}onChange({...project,entities:[...project.entities,e]});onSelect(e.id);}
+ function downloadModel(asset:ModelAsset){
+  try{
+   const bytes=decodeAsset(asset.data);validateGlb(bytes);
+   // Report the contained GLB, never an import path or an alternate extension.
+   const stem=(asset.name.split(/[\\/]/).at(-1)??'').replace(/\.glb$/i,'')
+    .replace(/[^a-zA-Z0-9 _.-]/g,'_').trim().replace(/ +/g,'_').slice(0,120).replace(/[. ]+$/g,'')||'model';
+   const url=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}));
+   try{const link=document.createElement('a');link.href=url;link.download=stem+'.glb';link.click();}
+   finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  }catch(error){onError(error instanceof Error?error.message:String(error));}
+ }
  return <section className="asset-panel" aria-label="Asset library"><h2>Asset library</h2>
  <fieldset disabled={disabled||busy}><legend>3D models</legend><label className="button">{busy?'Importing…':'Import GLB'}<input hidden type="file" accept=".glb" onChange={async e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value='';if(!f)return;setBusy(true);try{onImport(await importGlb(f));}catch(err){onError(String(err));}finally{setBusy(false);}}}/></label>
  <p className="hint">Embedded, uncompressed GLB · 2 MiB per file.</p>
@@ -20,6 +31,7 @@ export function AssetPanel({project,selected,disabled,onChange,onSelect,onImport
   const uses=modelUsage.get(a.id),isOpen=inspectedModel===a.id;
   return <div className="asset-item" key={a.id}>
    <span>{a.name}</span><button onClick={()=>insert({...entity('model'),name:a.name,assetId:a.id})}>Place</button>
+   <button type="button" aria-label={'Download original GLB for '+a.name} onClick={()=>downloadModel(a)}>Download GLB</button>
    {uses&&<button type="button" aria-expanded={isOpen} onClick={()=>setInspectedModel(isOpen?null:a.id)}>{isOpen?'Hide':'Show'} usage for {a.name}</button>}
    <button aria-label={'Remove '+a.name} disabled={!!uses} onClick={()=>{try{onChange(removeModel(project,a.id));}catch(err){onError(String(err));}}}>Remove</button>
    {uses&&isOpen&&<><p className="hint">This model cannot be removed while any object or prefab uses it.</p>
