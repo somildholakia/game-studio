@@ -249,3 +249,5 @@ Hosted level and model requests stop after 45 seconds without transfer progress,
 If the browser allows IndexedDB but denies access to the old localStorage migration key, the editor can save a new workspace to IndexedDB. It does not modify the legacy data. If existing workspace data is malformed or the primary storage read fails, the original protection still prevents automatic replacement.
 
 In Project library, **Download JSON** exports that saved copy without opening it, changing the current workspace, or creating an Undo step. The filename uses the library label; the JSON preserves the game's own title and content. Use the normal project import control to open it later.
+
+The **3D models** library can **Show usage** for a shared GLB before removal. It lists counts of placed objects across all levels in campaign order and names any prefab definitions that use the asset. Inspecting usage is read-only and does not switch levels. Removal remains unavailable while any references are present, including inactive levels and prefabs.
