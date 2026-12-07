@@ -8,6 +8,7 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+  actions: read
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -53,19 +54,33 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4
+        id: editor_release
         with:
           name: static-editor-${{ github.sha }}
           path: dist/
           if-no-files-found: error
           retention-days: 14
-      - name: Download the uploaded editor release
-        uses: actions/download-artifact@v4
-        with:
-          name: static-editor-${{ github.sha }}
-          path: ${{ runner.temp }}/static-editor-download
-      - name: Verify the downloaded editor release byte for byte
+      - name: Download and verify the exact uploaded editor release
+        timeout-minutes: 2
         shell: bash
-        run: node scripts/static-release.mjs verify-rebuild dist "$RUNNER_TEMP/static-editor-download" "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.editor_release.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.editor_release.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$ARTIFACT_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          staging=$(mktemp -d "$RUNNER_TEMP/static-editor-download.XXXXXX")
+          # Fetch the immutable ID, not the same-job artifact name index.
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 35 --max-time 20 \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header 'Accept: application/vnd.github+json' \
+            --output "$staging/editor.zip" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip"
+          printf '%s  %s\n' "$ARTIFACT_DIGEST" "$staging/editor.zip" | sha256sum --check --strict
+          unzip -q "$staging/editor.zip" -d "$staging/extracted"
+          node scripts/static-release.mjs verify-rebuild dist "$staging/extracted" "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
