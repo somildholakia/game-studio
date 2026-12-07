@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {readFileSync,writeFileSync,readdirSync,lstatSync} from 'node:fs';
+import {readFileSync,writeFileSync,readdirSync,lstatSync,realpathSync} from 'node:fs';
 import {extname,join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const manifestName='release-manifest.json';
@@ -35,6 +35,20 @@ export function verifyReleasePair(candidateRoot,candidateRevision,rollbackRoot,r
  if(!candidateRoot||!rollbackRoot||!exactRevision(candidateRevision)||!exactRevision(rollbackRevision))throw Error('Provide candidate and rollback directories and a full commit SHA for each');
  if(candidateRevision===rollbackRevision)throw Error('Candidate and rollback must be different revisions');
  return {candidate:verifyManifest(candidateRoot,candidateRevision),rollback:verifyManifest(rollbackRoot,rollbackRevision)};
+}
+export function verifyEditorRebuild(firstRoot,rebuildRoot,revision){
+ if(!firstRoot||!rebuildRoot||!exactRevision(revision))throw Error('Provide two build directories and a full commit SHA');
+ if(realpathSync(firstRoot)===realpathSync(rebuildRoot))throw Error('Expected two independent build directories');
+ const first=verifyManifest(firstRoot,revision),rebuild=verifyManifest(rebuildRoot,revision);
+ const expected=new Map(first.files.map(file=>[file.path,file]));
+ const actual=new Map(rebuild.files.map(file=>[file.path,file]));
+ for(const [path,file] of expected){
+  const other=actual.get(path);
+  if(!other)throw Error('Rebuild is missing '+path);
+  if(file.bytes!==other.bytes||file.sha256!==other.sha256)throw Error('Rebuild bytes differ for '+path);
+ }
+ for(const path of actual.keys())if(!expected.has(path))throw Error('Rebuild contains unexpected '+path);
+ return {revision,files:first.files.length};
 }
 const servedTypes=new Map([
  ['.html',['text/html']],['.js',['text/javascript','application/javascript']],
@@ -81,7 +95,11 @@ export async function verifyStaticDelivery(root,revision,origin){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  const [mode,root='dist',expected,rollbackRoot,rollbackRevision]=process.argv.slice(2);
- if(mode==='verify-http'){
+ if(mode==='verify-rebuild'){
+  if(process.argv.length!==6)throw Error('Usage: node scripts/static-release.mjs verify-rebuild first-dir rebuild-dir expected-sha');
+  const result=verifyEditorRebuild(root,expected,rollbackRoot);
+  console.log('verify-rebuild: '+result.files+' identical files for '+result.revision);
+ }else if(mode==='verify-http'){
   if(process.argv.length!==6)throw Error('Usage: node scripts/static-release.mjs verify-http directory expected-sha loopback-origin');
   const {revision,verifiedResponses}=await verifyStaticDelivery(root,expected,rollbackRoot);
   console.log('verify-http: '+verifiedResponses+' verified responses for '+revision);

@@ -65,3 +65,21 @@ test('verify-http checks the real loopback editor entry and hosted asset bytes a
  requests.length=0;bad='redirect';await assert.rejects(run(),{stderr:/HTTP 302.*editor entry/i});
  assert.deepEqual(requests,['/']);
 });
+
+test('verify-rebuild rejects valid but divergent builds and aliases of the same directory',async t=>{
+ const first=fixture(t),rebuild=fixture(t),rev='a'.repeat(40);
+ writeManifest(first,rev);writeManifest(rebuild,rev);
+ const run=(other=rebuild,sha=rev)=>runFile(process.execPath,[releaseCli,'verify-rebuild',first,other,sha],{timeout:10000});
+ assert.match((await run()).stdout,/2 identical files/);
+ await assert.rejects(run(join(first,'.')),{stderr:/independent build directories/});
+ writeManifest(rebuild,'b'.repeat(40));
+ await assert.rejects(run(),{stderr:/revision mismatch/});
+ writeFileSync(join(rebuild,'assets/app.js'),'console.log(2)');writeManifest(rebuild,rev);
+ await assert.rejects(run(),{stderr:/bytes differ for assets\/app\.js/});
+ writeFileSync(join(rebuild,'assets/app.js'),'console.log(1)');
+ writeFileSync(join(rebuild,'extra.txt'),'x');writeManifest(rebuild,rev);
+ await assert.rejects(run(),{stderr:/unexpected extra\.txt/});
+ rmSync(join(rebuild,'extra.txt'));writeManifest(rebuild,rev);
+ rmSync(join(rebuild,'assets/app.js'));writeFileSync(join(rebuild,'assets/another.js'),'console.log(1)');writeManifest(rebuild,rev);
+ await assert.rejects(run(),{stderr:/missing assets\/app\.js/});
+});
