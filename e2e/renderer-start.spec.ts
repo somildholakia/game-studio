@@ -62,7 +62,12 @@ test('permanent allocation failure stops automatic retries; manual recovery keep
  await page.addInitScript(()=>{
   const original=HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,kind:string,...args:unknown[]){
-   if(/webgl/i.test(kind)&&this.getAttribute('aria-label')==='3D game viewport'&&!document.documentElement.dataset.permitRenderer)return null;
+   if(/webgl/i.test(kind)&&this.getAttribute('aria-label')==='3D game viewport'){
+    const state=document.documentElement.dataset;
+    if(!state.permitRenderer)return null;
+    const attrs=args[0] as WebGLContextAttributes|undefined;
+    state.firstManualMode??=String(attrs?.antialias)+':'+(attrs?.powerPreference??'default');
+   }
    return Reflect.apply(original,this,[kind,...args]);
   } as typeof original;
  });
@@ -80,6 +85,7 @@ test('permanent allocation failure stops automatic retries; manual recovery keep
  const play=page.getByRole('button',{name:'▶ Play',exact:true});
  await expect(play).toBeEnabled({timeout:20000});
  await expect(play).toBeFocused();
+ await expect(page.locator('html')).toHaveAttribute('data-first-manual-mode','false:low-power');
  await page.keyboard.press('Enter');
  await expect(page.locator('.game-hud')).toContainText('Collectibles 0 / 2');
 });

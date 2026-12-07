@@ -15,6 +15,9 @@ async function blockStartup(page:Page,mode:'transient'|'manual'){
    if(this.id==='game'&&/webgl/i.test(kind)){
     canvases.add(this);document.documentElement.dataset.allocations=String(canvases.size);
     const attrs=args[0] as WebGLContextAttributes|undefined;
+    if(mode==='manual'&&document.documentElement.dataset.release){
+     document.documentElement.dataset.firstManualMode??=String(attrs?.antialias)+':'+(attrs?.powerPreference??'default');
+    }
     if(mode==='manual'?!document.documentElement.dataset.release:canvases.size<=3||attrs?.antialias!==false||attrs.powerPreference!=='low-power')return null;
    }
    return Reflect.apply(original,this,[kind,...args]);
@@ -35,7 +38,8 @@ test('a downloaded game stops after sustained failure; a keyboard retry starts t
  await page.evaluate(()=>{document.documentElement.dataset.release='yes';document.documentElement.dataset.samePage='yes';});
  await retry.focus();await page.keyboard.press('Enter');
  await expect(page.locator('#hud')).toContainText('Collectibles',{timeout:15000});
- await expect(retry).toBeHidden();await expect(page.locator('#game')).toBeFocused();await expect(page.locator('html')).toHaveAttribute('data-same-page','yes');
+ await expect(retry).toBeHidden();await expect(page.locator('html')).toHaveAttribute('data-first-manual-mode','false:low-power');
+ await expect(page.locator('html')).toHaveAttribute('data-allocations','6');await expect(page.locator('#game')).toBeFocused();await expect(page.locator('html')).toHaveAttribute('data-same-page','yes');
 });
 test('leaving an exported game cancels a pending renderer retry',async({page},info)=>{
  const url=await exportTreasure(page,info);await blockStartup(page,'manual');await page.clock.install();await page.goto(url);
