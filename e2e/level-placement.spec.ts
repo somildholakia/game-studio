@@ -6,10 +6,16 @@ test('place the current level first in one undoable edit, save it and start the 
  await page.goto('/');
  await page.getByRole('button',{name:'Load Adventure Campaign',exact:true}).click();
  const manager=page.getByRole('group',{name:'Level Manager',exact:true});
- await manager.getByRole('button',{name:'Duplicate level 2',exact:true}).click();
+ const duplicate=manager.getByRole('button',{name:'Duplicate level 2',exact:true});
+ await duplicate.focus();await page.keyboard.press('Enter');
  const moved=manager.getByText('1. Meadow Explorer copy (editing)',{exact:true});
  const original=manager.getByText('3. Meadow Explorer copy (editing)',{exact:true});
  await expect(original).toBeVisible();
+ const copyHeading=manager.getByRole('heading',{name:'3. Meadow Explorer copy (editing)',exact:true});
+ await expect(copyHeading).toBeFocused();
+ await expect(manager.getByRole('heading',{name:'2. Meadow Explorer',exact:true})).not.toBeFocused();
+ await page.keyboard.press('Tab');
+ await expect(manager.getByRole('button',{name:'Move level 3 up',exact:true})).toBeFocused();
 
  const placement=manager.getByRole('group',{name:'Reorder current level',exact:true});
  const position=placement.getByRole('combobox',{name:'Position in campaign',exact:true});
@@ -33,6 +39,7 @@ test('place the current level first in one undoable edit, save it and start the 
  await expect(page.locator('footer')).toContainText('Saved on this device');
  await page.reload();
  await expect(moved).toBeVisible();
+ await expect(manager.getByRole('heading',{name:'1. Meadow Explorer copy (editing)',exact:true})).not.toBeFocused();
  await page.getByRole('button',{name:'Play campaign',exact:true}).click();
  await expect(page.locator('.game-hud')).toContainText('Meadow Explorer copy · 1/3');
  await page.getByRole('button',{name:'■ Stop',exact:true}).click();
