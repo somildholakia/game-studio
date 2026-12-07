@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync,readdirSync,lstatSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {extname,join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const manifestName='release-manifest.json';
 const exactRevision=revision=>typeof revision==='string'&&/^[a-f0-9]{40}$/.test(revision);
@@ -36,9 +36,56 @@ export function verifyReleasePair(candidateRoot,candidateRevision,rollbackRoot,r
  if(candidateRevision===rollbackRevision)throw Error('Candidate and rollback must be different revisions');
  return {candidate:verifyManifest(candidateRoot,candidateRevision),rollback:verifyManifest(rollbackRoot,rollbackRevision)};
 }
+const servedTypes=new Map([
+ ['.html',['text/html']],['.js',['text/javascript','application/javascript']],
+ ['.css',['text/css']],['.txt',['text/plain']]
+]);
+function loopbackOrigin(value){
+ let url;
+ try{url=new URL(value);}catch{}
+ if(!url||url.protocol!=='http:'||!['127.0.0.1','[::1]'].includes(url.hostname)||url.pathname!=='/'||url.search||url.hash||url.username||url.password)throw Error('Expected a root loopback HTTP origin such as http://127.0.0.1:4173');
+ return url.origin;
+}
+export async function verifyStaticDelivery(root,revision,origin){
+ if(!exactRevision(revision))throw Error('Expected a full release commit SHA');
+ const local=loopbackOrigin(origin),manifest=verifyManifest(root,revision);
+ const entry=manifest.files.find(file=>file.path==='index.html');
+ async function verifyFile(file,path,label){
+  const res=await fetch(local+path,{redirect:'manual',signal:AbortSignal.timeout(10000),headers:{'accept-encoding':'identity'}});
+  if(res.status!==200){
+   await res.body?.cancel();
+   throw Error('HTTP '+res.status+' for '+label);
+  }
+  const allowed=servedTypes.get(extname(file.path).toLowerCase());
+  const actual=res.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  if(allowed&&!allowed.includes(actual)){
+   await res.body?.cancel();
+   throw Error('Wrong content type for '+label+': expected '+allowed.join(' or '));
+  }
+  const reader=res.body?.getReader(),sha=createHash('sha256');
+  let total=0;
+  if(reader)try{
+   for(;;){
+    const chunk=await reader.read();
+    if(chunk.done)break;
+    total+=chunk.value.length;
+    if(total>file.bytes){await reader.cancel();throw Error('Content mismatch for '+label);}
+    sha.update(chunk.value);
+   }
+  }finally{reader.releaseLock();}
+  if(total!==file.bytes||sha.digest('hex')!==file.sha256)throw Error('Content mismatch for '+label);
+ }
+ await verifyFile(entry,'/','editor entry /');
+ for(const file of manifest.files)await verifyFile(file,'/'+file.path.split('/').map(encodeURIComponent).join('/'),file.path);
+ return {revision,verifiedResponses:manifest.files.length+1};
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  const [mode,root='dist',expected,rollbackRoot,rollbackRevision]=process.argv.slice(2);
- if(mode==='verify-pair'){
+ if(mode==='verify-http'){
+  if(process.argv.length!==6)throw Error('Usage: node scripts/static-release.mjs verify-http directory expected-sha loopback-origin');
+  const {revision,verifiedResponses}=await verifyStaticDelivery(root,expected,rollbackRoot);
+  console.log('verify-http: '+verifiedResponses+' verified responses for '+revision);
+ }else if(mode==='verify-pair'){
   if(process.argv.length!==7)throw Error('Usage: node scripts/static-release.mjs verify-pair candidate-dir candidate-sha rollback-dir rollback-sha');
   const {candidate,rollback}=verifyReleasePair(root,expected,rollbackRoot,rollbackRevision);
   console.log('verify-pair: '+candidate.revision+' ('+candidate.files.length+' files); rollback '+rollback.revision+' ('+rollback.files.length+' files)');
