@@ -42,6 +42,14 @@ jobs:
           if-no-files-found: ignore
       - run: node scripts/static-release.mjs write dist
       - run: node scripts/static-release.mjs verify dist
+      - name: Rebuild and compare exact static editor output
+        shell: bash
+        run: |
+          rebuild="$RUNNER_TEMP/static-editor-rebuild"
+          npm run build:player
+          npx --no-install vite build --outDir "$rebuild" --emptyOutDir
+          node scripts/static-release.mjs write "$rebuild"
+          node scripts/static-release.mjs verify-rebuild dist "$rebuild" "$GITHUB_SHA"
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4
