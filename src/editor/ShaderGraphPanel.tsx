@@ -1,6 +1,9 @@
 import {useEffect,useRef,useState} from 'react';
 import {defaultShaderGraph,pruneShaderGraph,readShaderGraph,type ShaderGraph,type ShaderNode} from '../core/shaderGraph';
-export function ShaderGraphPanel({value,onChange}:{value?:ShaderGraph;onChange:(v:ShaderGraph|undefined)=>void}){
+export function ShaderGraphPanel({value,sources,onChange}:{value?:ShaderGraph;sources:{id:string;name:string;shader:ShaderGraph}[];onChange:(v:ShaderGraph|undefined)=>void}){
+ const [sourceId,setSourceId]=useState('');
+ const source=sources.find(s=>s.id===sourceId);
+ const names=new Map<string,number>();for(const item of sources)names.set(item.name,(names.get(item.name)??0)+1);
  const [draft,setDraft]=useState(JSON.stringify(value??defaultShaderGraph,null,2)),[error,setError]=useState('');
  let graph:ShaderGraph|undefined;try{graph=readShaderGraph(JSON.parse(draft));}catch{/* Advanced JSON may be incomplete during typing. */}
  const draftField=useRef<HTMLTextAreaElement>(null);
@@ -10,6 +13,9 @@ export function ShaderGraphPanel({value,onChange}:{value?:ShaderGraph;onChange:(
  const update=(index:number,node:ShaderNode)=>{if(graph)setNodes(graph.nodes.map((n,i)=>i===index?node:n));};
  useEffect(()=>{setDraft(JSON.stringify(value??defaultShaderGraph,null,2));setError('');},[value]);
  return <fieldset><legend>Shader Studio · GPU surface graph</legend><p className="hint">An unlit surface shader replaces PBR while enabled. Edit a bounded color graph. The final node is the output; inputs refer only to earlier node indices. Supports base, color, gradient, bands, mix and multiply. No arbitrary shader code.</p>
+ {sources.length>0&&<><label>Load graph from<select value={source?sourceId:''} onChange={e=>setSourceId(e.target.value)}><option value="">Choose another object's applied graph</option>{sources.map((item,i)=><option key={item.id} value={item.id}>{(names.get(item.name)??0)>1?item.name+' (object '+(i+1)+')':item.name}</option>)}</select></label>
+ <button type="button" disabled={!source} onClick={()=>{if(!source)return;setDraft(JSON.stringify(source.shader,null,2));setError('');draftField.current?.focus();}}>Load graph into draft</button>
+ <p className="hint">Replaces only this draft. Use Apply shader graph to change this object; the PBR material and source are not copied or edited.</p></>}
  {graph&&<fieldset><legend>Visual graph controls</legend>
  {graph.nodes.map((n,i)=><fieldset key={i}><legend>Node {i} · {n.kind}{i===graph!.nodes.length-1?' · output':''}</legend>
  {n.kind==='color'&&<label>Node {i} color<input type="color" value={n.color} onChange={e=>update(i,{...n,color:e.target.value})}/></label>}
