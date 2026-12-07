@@ -15,16 +15,16 @@ function waitForRetry(signal:AbortSignal,button:HTMLButtonElement,delay?:number)
 /** Recover GPU startup, not project parsing or network errors. Never reload a hosted level.
  * A genuine page exit cancels both the timer and manual listener. */
 export async function startPlayerRenderer<T>(initial:HTMLCanvasElement,hud:HTMLElement,button:HTMLButtonElement,signal:AbortSignal,mount:(canvas:HTMLCanvasElement,antialias:boolean)=>T):Promise<T>{
- let canvas=initial,attempt=0;
+ let canvas=initial,attempt=0,manualRecovery=false;
  while(!signal.aborted){
-  try{return mount(canvas,useStartupAntialias(attempt));}
+  try{return mount(canvas,useStartupAntialias(attempt,manualRecovery));}
   catch{
    const delay=rendererRetryDelays[attempt];
    if(delay===undefined){
     hud.textContent='Graphics could not start. Check that WebGL is enabled or close another 3D tab, then try again.';
     button.hidden=false;
     try{await waitForRetry(signal,button);}finally{button.hidden=true;}
-    attempt=0;
+    attempt=0;manualRecovery=true;
    }else{
     hud.textContent='Starting game graphics again…';
     await waitForRetry(signal,button,delay);attempt++;

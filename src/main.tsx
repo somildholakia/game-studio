@@ -108,11 +108,11 @@ function Editor({boot}:{boot:Boot}){
 
  const canvas=useRef<HTMLCanvasElement>(null);const view=useRef<ReturnType<typeof mountViewport>|null>(null);
  const viewportRegion=useRef<HTMLElement>(null),retryRendererButton=useRef<HTMLButtonElement>(null);
- const recoveringRendererFocus=useRef(false);
+ const recoveringRendererFocus=useRef(false),manualRendererRecovery=useRef(false);
  const retryRenderer=()=>{
   recoveringRendererFocus.current=document.activeElement===retryRendererButton.current;
   if(recoveringRendererFocus.current)viewportRegion.current?.focus({preventScroll:true});
-  retryBudget.current=0;
+  retryBudget.current=0;manualRendererRecovery.current=true;
   setRendererError('retrying');
   setRendererAttempt(a=>a+1);
  };
@@ -123,7 +123,7 @@ function Editor({boot}:{boot:Boot}){
   const target=viewReady?playButton.current:retryRendererButton.current;
   if(target&&!target.disabled)target.focus({preventScroll:true});
  },[viewReady,rendererError]);
- useEffect(()=>{let timer:ReturnType<typeof setTimeout>|undefined;setViewReady(false);setRendererError('');try{view.current=mountViewport(canvas.current!,setSelected,setError,(id,transform)=>{if(playingRef.current)return;const original=current.current.entities.find(e=>e.id===id);if(original?.kind==='terrain'&&!validTerrainTransform(transform)){setError('Terrain rotation is locked; scale must be positive.');view.current?.sync(current.current);return;}if(![...transform.position,...transform.rotation,...transform.scale].every(n=>Number.isFinite(n)&&Math.abs(n)<=100000)){setError('Invalid transform');view.current?.sync(current.current);return;}setH(old=>{const e=old.present.entities.find(x=>x.id===id);return e?commit(old,replaceEntity(old.present,{...e,...transform})):old;});},setMetrics,setVertexIndex,setGraphicsLost,useStartupAntialias(retryBudget.current));setViewReady(true);retryBudget.current=0;}catch(e){
+ useEffect(()=>{let timer:ReturnType<typeof setTimeout>|undefined;setViewReady(false);setRendererError('');try{view.current=mountViewport(canvas.current!,setSelected,setError,(id,transform)=>{if(playingRef.current)return;const original=current.current.entities.find(e=>e.id===id);if(original?.kind==='terrain'&&!validTerrainTransform(transform)){setError('Terrain rotation is locked; scale must be positive.');view.current?.sync(current.current);return;}if(![...transform.position,...transform.rotation,...transform.scale].every(n=>Number.isFinite(n)&&Math.abs(n)<=100000)){setError('Invalid transform');view.current?.sync(current.current);return;}setH(old=>{const e=old.present.entities.find(x=>x.id===id);return e?commit(old,replaceEntity(old.present,{...e,...transform})):old;});},setMetrics,setVertexIndex,setGraphicsLost,useStartupAntialias(retryBudget.current,manualRendererRecovery.current));setViewReady(true);retryBudget.current=0;}catch(e){
   view.current?.dispose();view.current=null;
   const delay=rendererRetryDelays[retryBudget.current];
   if(delay!==undefined){retryBudget.current++;setRendererError('retrying');timer=setTimeout(()=>setRendererAttempt(a=>a+1),delay);}

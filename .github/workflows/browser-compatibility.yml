@@ -44,7 +44,19 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
           fi
+      # Keep Chromium in the same required job/runner. Each complete file shard
+      # gets its own browser/server lifecycle, deadline and failure artifacts.
+      - name: Run Chromium browser suite (shard 1 of 2)
+        id: chromium_shard_one
+        if: matrix.browser == 'chromium'
+        timeout-minutes: 15
+        run: xvfb-run -a npm run test:e2e -- --shard=1/2 --output=test-results/chromium-1
+      - name: Run Chromium browser suite (shard 2 of 2)
+        if: ${{ !cancelled() && matrix.browser == 'chromium' && steps.chromium_shard_one.conclusion != 'skipped' }}
+        timeout-minutes: 15
+        run: xvfb-run -a npm run test:e2e -- --shard=2/2 --output=test-results/chromium-2
       - name: Run full browser suite
+        if: matrix.browser != 'chromium'
         # Firefox uses one software-rendered worker. Keep individual test limits unchanged.
         timeout-minutes: ${{ matrix.browser == 'firefox' && 22 || 15 }}
         run: |
