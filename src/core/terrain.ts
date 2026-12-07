@@ -1,4 +1,5 @@
-import type {Entity} from './project';
+import type {Entity,Vec3} from './project';
+import {MAX_VERTICES,MAX_TRIANGLES,readMesh,type MeshData} from './mesh';
 export type TerrainSettings={resolution:number;seed:number;amplitude:number;frequency:number};
 export const defaultTerrain:TerrainSettings={resolution:32,seed:42,amplitude:.7,frequency:2};
 export function readTerrain(raw:unknown):TerrainSettings{
@@ -35,4 +36,16 @@ export function terrainGeometry(t:TerrainSettings){
  for(let z=0;z<=n;z++)for(let x=0;x<=n;x++){positions.push((x/n-.5)*SIZE,grid.heights[z*(n+1)+x],(z/n-.5)*SIZE);uvs.push(x/n,z/n);}
  for(let z=0;z<n;z++)for(let x=0;x<n;x++){const a=z*(n+1)+x,b=a+1,c=a+n+1,d=c+1;indices.push(a,b,c,b,d,c);}
  return {positions,indices,uvs};
+}
+
+export function terrainMeshFits(resolution:number):boolean{
+ return (resolution+1)**2<=MAX_VERTICES&&2*resolution**2<=MAX_TRIANGLES;
+}
+export function bakeTerrainMesh(value:TerrainSettings|undefined):MeshData{
+ const t=readTerrain(value);
+ if(!terrainMeshFits(t.resolution))throw Error('Grid resolution exceeds the editable mesh limit');
+ const {positions,indices}=terrainGeometry(t),vertices:Vec3[]=[],triangles:MeshData['triangles']=[];
+ for(let i=0;i<positions.length;i+=3)vertices.push([positions[i],positions[i+1],positions[i+2]]);
+ for(let i=0;i<indices.length;i+=3)triangles.push([indices[i],indices[i+1],indices[i+2]]);
+ return readMesh({vertices,triangles});
 }
