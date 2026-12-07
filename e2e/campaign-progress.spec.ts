@@ -70,6 +70,12 @@ test('offline campaign restores completed history without starting the final rep
  await page.getByRole('button',{name:'Restart',exact:true}).click();
  await expect(hud).not.toContainText('Game complete!');
  expect(await save(page)).toEqual(won);
+ await load(page,{format:won.format,version:1,fingerprint:won.fingerprint,levelId:'landing'});
+ await expect(hud).toContainText('Landing');
+ const afterOpening=await notice.textContent();
+ await expect(page.getByLabel('Unlocked level').locator('option')).toHaveCount(2);
+ expect(await save(page)).toEqual(won);
+ expect(afterOpening).toBe('Loaded level: Landing. Kept completed campaign.');
 });
 
 test('editor playtests a later campaign level and its transition without changing full campaign entry',async({page})=>{

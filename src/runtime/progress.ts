@@ -1,6 +1,10 @@
 import {parseProject,type Project} from '../core/project';
 import {orderedScenes} from '../core/scenes';
 export type CampaignProgress={levelIndex:number;completed:boolean};
+/** Combine already validated milestones without restoring moment-to-moment state. */
+export function keepBestProgress(current:CampaignProgress,saved:CampaignProgress):CampaignProgress{
+ return {levelIndex:Math.max(current.levelIndex,saved.levelIndex),completed:current.completed||saved.completed};
+}
 export type CampaignSave={format:'game-studio-progress';version:2;fingerprint:string;levelId:string;completed:boolean};
 /** Non-cryptographic identity check for local, user-controlled save files.
  * It prevents accidental cross-game loads, not tampering or competitive cheating. */
