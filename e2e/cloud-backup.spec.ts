@@ -43,7 +43,8 @@ test('editor saves, verifies, restores and isolates private backup history over 
  const hostContext=await browser.newContext();const page=await hostContext.newPage();
  const guestContext=await browser.newContext();const guest=await guestContext.newPage();
  for(const p of [page,guest]){p.setDefaultTimeout(15000);p.setDefaultNavigationTimeout(30000);}
- const dialogs=(p:typeof page)=>p.on('dialog',d=>void d.accept());dialogs(page);dialogs(guest);
+ let dismissNextHostDialog=false;const hostPrompts:string[]=[];
+ const dialogs=(p:typeof page)=>p.on('dialog',d=>{if(p===page){hostPrompts.push(d.message());if(dismissNextHostDialog){dismissNextHostDialog=false;void d.dismiss();return;}}void d.accept();});dialogs(page);dialogs(guest);
  try{
   await page.goto(editor);await page.getByRole('button',{name:'Load Treasure Run'}).click();
   const panel=page.getByRole('group',{name:'Cloud backups',exact:true});await panel.getByText('Connect private backup service').click();
@@ -124,8 +125,18 @@ test('editor saves, verifies, restores and isolates private backup history over 
   await expect(panel.getByRole('status')).toContainText('Your previous write is not visible yet');
   await panel.getByLabel('Backup revision',{exact:true}).selectOption('1');await panel.getByRole('button',{name:'Inspect backup revision'}).click();
   await expect(panel.getByRole('status')).toHaveText('Verified revision 1: Treasure Run');
-  fault='lose-receipt';await panel.getByRole('button',{name:'Restore as new backup'}).click();
+  const uncertainNote=panel.getByText('A previous backup write is still unverified.',{exact:false});
+  await expect(uncertainNote).toBeVisible();
+  const restore=panel.getByRole('button',{name:'Restore as new backup'});
+  dismissNextHostDialog=true;
+  await restore.click();
+  expect(hostPrompts.at(-1)).toMatch(/previous backup write may still be processing.+Attempt another write anyway/);
+  expect(writeAttempts).toBe(initialWrites+1);
+  expect(await store.list('a','game')).toHaveLength(2);
+  await expect(uncertainNote).toBeVisible();
+  fault='lose-receipt';await restore.click();
   await expect(panel.getByRole('status')).toHaveText('Restored as backup revision 3.');
+  await expect(uncertainNote).toHaveCount(0);
   expect(writeAttempts).toBe(initialWrites+2);
   expect((await store.read('a','game',3)).sha).toBe((await store.read('a','game',1)).sha);await expect(page.locator('header')).toContainText('Sky Steps');
   await panel.getByRole('button',{name:'Inspect backup revision'}).click();await expect(panel.getByRole('status')).toHaveText('Verified revision 3: Treasure Run');
@@ -138,6 +149,7 @@ test('editor saves, verifies, restores and isolates private backup history over 
   await panel.getByRole('button',{name:'Refresh backup history'}).click();
   await expect(panel.getByRole('status')).toHaveText('Verified the contents of your previous write at backup revision 4.');
   await expect(panel.getByLabel('Backup revision',{exact:true})).toHaveValue('4');
+  await expect(uncertainNote).toHaveCount(0);
   expect(writeAttempts).toBe(beforeRetry+1);
   // Concurrent write bypasses this browser's cached head; the UI must reject it and require refresh.
   await store.restore('a','game',1,4);await panel.getByRole('button',{name:'Save current backup'}).click();await expect(panel.getByRole('alert')).toContainText('Remote history changed');
