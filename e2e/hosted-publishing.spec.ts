@@ -100,6 +100,14 @@ test('download and host a generated campaign, then recover corrupt cached level 
   await page.getByRole('button',{name:'Save progress',exact:true}).click();
   expect(JSON.parse(await readFile((await (await retained).path())!,'utf8'))).toEqual(JSON.parse(progress.toString()));
 
+  // Intentional older replay moves to its level but does not discard the later milestone.
+  await load.setInputFiles({...opening,name:'opening-save.json'});
+  await expect(notice).toHaveText('Loaded level: First stage. Kept completed campaign.');
+  await expect(page.locator('#hud')).toContainText('First stage');
+  const afterOlder=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Save progress',exact:true}).click();
+  expect(JSON.parse(await readFile((await (await afterOlder).path())!,'utf8'))).toEqual(JSON.parse(progress.toString()));
+
  }finally{await new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});}
 });
 

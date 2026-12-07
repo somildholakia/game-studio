@@ -1,5 +1,5 @@
 import {defaultPresentation,hudBackdrop,hudLines,timerText} from '../core/presentation';
-import {makeProgress,readProgress,projectFingerprint,type CampaignProgress} from '../runtime/progress';
+import {makeProgress,readProgress,projectFingerprint,keepBestProgress,type CampaignProgress} from '../runtime/progress';
 import {campaign} from '../core/scenes';
 import {bindTouchControls} from '../runtime/controls';
 import {parseProject,type Project} from '../core/project';
@@ -120,7 +120,13 @@ async function main(){
   const origin=document.activeElement===trigger?trigger:null;
   const wasPaused=paused,oldHud=hud.textContent,oldProgress=progress;loading=true;generation++;viewport.setPaused(true);refreshControls();
   if(hosted)hud.textContent='Loading level: '+levels[target].sceneName;
-  try{const candidate=target===index?current:await getLevel(target);if(life.signal.aborted)return;if(!graphicsNotice.hidden)throw Error('Graphics unavailable; retry after recovery');current=candidate;index=target;if(restored)progress=restored;loading=false;play();if(restored)progressNotice.textContent=(restored.completed?'Loaded completed campaign. Replay: ':'Loaded level: ')+levels[index].sceneName;}
+  try{const candidate=target===index?current:await getLevel(target);if(life.signal.aborted)return;if(!graphicsNotice.hidden)throw Error('Graphics unavailable; retry after recovery');current=candidate;index=target;const restoredProgress=restored?keepBestProgress(oldProgress,restored):null;
+   if(restoredProgress)progress=restoredProgress;
+   loading=false;play();
+   if(restored&&restoredProgress){
+    const kept=restoredProgress.completed&&!restored.completed?' Kept completed campaign.':restoredProgress.levelIndex>restored.levelIndex?' Kept progress through '+levels[restoredProgress.levelIndex].sceneName+'.':'';
+    progressNotice.textContent=(restored.completed?'Loaded completed campaign. Replay: ':'Loaded level: ')+levels[index].sceneName+(kept?'.'+kept:'');
+   }}
   catch(error){
    if(life.signal.aborted)return;
    progress=oldProgress;loading=false;hud.textContent=oldHud;progressNotice.textContent=String(error);

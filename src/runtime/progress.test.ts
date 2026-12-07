@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {initialProject,parseProject} from '../core/project';
 import {addScene} from '../core/scenes';
-import {makeProgress,readProgress,projectFingerprint} from './progress';
+import {makeProgress,readProgress,projectFingerprint,keepBestProgress} from './progress';
 
 describe('portable campaign saves',()=>{
  it('round-trips an unlocked level and completed history without mutating authored data',()=>{
@@ -45,4 +45,13 @@ it('ignores changes to unused authoring material presets when fingerprinting',()
  const withPresets={...p,materialPresets:[{name:'Unused',color:'#112233',material:{metallic:0,roughness:.5,emissive:'#000000'}}]};
  expect(readProgress(JSON.stringify(saved),withPresets)).toEqual(start);
  expect(projectFingerprint({...withPresets,entities:p.entities.map(e=>({...e,color:'#ff0000'}))})).not.toBe(saved.fingerprint);
+});
+
+it('preserves furthest unlocked level and completion when opening earlier milestones',()=>{
+ const opening={levelIndex:0,completed:false},midway={levelIndex:1,completed:false},final={levelIndex:2,completed:false},won={...final,completed:true};
+ expect(keepBestProgress(midway,opening)).toEqual(midway);
+ expect(keepBestProgress(midway,final)).toEqual(final);
+ expect(keepBestProgress(won,final)).toEqual(won);
+ expect(keepBestProgress(won,opening)).toEqual(won);
+ expect(keepBestProgress(opening,won)).toEqual(won);
 });
