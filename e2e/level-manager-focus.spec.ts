@@ -92,3 +92,57 @@ test('adding or renaming a level by keyboard leads back to the affected row',asy
  expect(saved.sceneOrder).toEqual(['yard',saved.sceneId]);
  expect(saved.levels?.find(level=>level.id==='yard')?.entities.map(entity=>entity.id)).toEqual(fixture.entities.map(entity=>entity.id));
 });
+
+test('keyboard level deletion keeps focus on the surviving active level and cancellation keeps its button',async({page})=>{
+ const base=treasureTemplate();
+ const fixture:Project={...base,name:'Level deletion keyboard campaign',sceneId:'yard',sceneName:'Yard',
+  levels:[{id:'tower',name:'Tower',entities:base.entities},{id:'cellar',name:'Cellar',entities:base.entities}],
+  sceneOrder:['yard','tower','cellar']};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'level-deletion.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const manager=page.getByRole('group',{name:'Level Manager',exact:true});
+ const yard=manager.getByRole('heading',{name:'1. Yard (editing)',exact:true});
+ const tower=manager.getByRole('heading',{name:'2. Tower',exact:true});
+ const removeTower=manager.getByRole('button',{name:'Delete level 2',exact:true});
+ await expect(tower).toBeVisible();
+ await removeTower.focus();
+ page.once('dialog',async dialog=>{expect(dialog.message()).toContain('Delete level Tower?');await dialog.dismiss();});
+ await page.keyboard.press('Enter');
+ await expect(removeTower).toBeFocused();
+ await expect(tower).toBeVisible();
+
+ page.once('dialog',async dialog=>{expect(dialog.message()).toContain('Delete level Tower?');await dialog.accept();});
+ await page.keyboard.press('Space');
+ await expect(tower).toHaveCount(0);
+ await expect(yard).toBeFocused();
+ await page.keyboard.press('Tab');
+ await expect(manager.getByRole('button',{name:'Move level 1 down',exact:true})).toBeFocused();
+
+ const removeYard=manager.getByRole('button',{name:'Delete level 1',exact:true});
+ await removeYard.focus();
+ page.once('dialog',async dialog=>{expect(dialog.message()).toContain('Delete level Yard?');await dialog.accept();});
+ await page.keyboard.press('Enter');
+ const single=manager.getByRole('heading',{name:'1. Cellar (editing)',exact:true});
+ await expect(single).toBeFocused();
+ await expect(removeYard).toBeDisabled();
+ await page.keyboard.press('Tab');
+ await expect(manager.getByRole('button',{name:'Duplicate level 1',exact:true})).toBeFocused();
+
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(yard).toBeVisible();
+ await expect(yard).not.toBeFocused();
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(single).toBeVisible();
+ await expect(single).not.toBeFocused();
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await expect(single).toBeVisible();
+ await expect(single).not.toBeFocused();
+ const downloading=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved:Project=JSON.parse(await readFile((await (await downloading).path())!,'utf8'));
+ expect(saved.sceneId).toBe('cellar');
+ expect(saved.sceneOrder).toEqual(['cellar']);
+ expect(saved.levels).toEqual([]);
+ expect(saved.entities.map(entity=>entity.id)).toEqual(base.entities.map(entity=>entity.id));
+});
