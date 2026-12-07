@@ -68,6 +68,11 @@ export function CloudBackupPanel({project,onOpen,onLibraryChange,disabled}:{proj
   catch{setError('Could not download this verified backup. Your local project and cloud history are unchanged.');}
  }
  const head=history?.length??0,record=history?.find(r=>r.revision===selected);
+ const receiptUnresolved=!!history&&!!pendingWrite.current;
+ const confirmBackupWrite=(action:string)=>window.confirm(receiptUnresolved
+  ?'The previous backup write may still be processing. Refresh history first if you are unsure. Attempt another write anyway? '+action
+  :action);
+
  return <fieldset disabled={disabled}><legend>Cloud backups</legend><details><summary>Connect private backup service</summary>
  <p className="hint">Requires a configured same-origin backup service. The access token stays in this panel's memory and is never saved in the project. Inspect history before saving. Backup data is sent only after explicit confirmation.</p>
  <fieldset disabled={busy||copying} aria-label="Backup history controls">
@@ -75,7 +80,8 @@ export function CloudBackupPanel({project,onOpen,onLibraryChange,disabled}:{proj
  <label>Backup access token<input type="password" autoComplete="off" maxLength={8000} value={token} onChange={e=>{setToken(e.target.value);reset();}}/></label>
  <button disabled={!ready} onClick={()=>void operation(refreshHistory)}>Refresh backup history</button>
  {history&&<><p>Current backup revision: {head}</p>
- <button disabled={head>=16} onClick={()=>{if(!window.confirm('Save a new private backup revision for '+id+'?'))return;void operation(async(client,signal,beforeWrite)=>{const saved=await client.save(project,head,signal,beforeWrite);if(signal.aborted)return;setHistory([...history,saved]);setSelected(saved.revision);setReview(null);setMessage('Saved backup revision '+saved.revision+'.');},true);}}>Save current backup</button>
+ {receiptUnresolved&&<p className="hint">A previous backup write is still unverified. Inspecting a different revision does not settle it. Refresh backup history to check again.</p>}
+ <button disabled={head>=16} onClick={()=>{if(!confirmBackupWrite('Save a new private backup revision for '+id+'?'))return;void operation(async(client,signal,beforeWrite)=>{const saved=await client.save(project,head,signal,beforeWrite);if(signal.aborted)return;setHistory([...history,saved]);setSelected(saved.revision);setReview(null);setMessage('Saved backup revision '+saved.revision+'.');},true);}}>Save current backup</button>
  {history.length>0&&<><label>Backup revision<select aria-label="Backup revision" value={selected} onChange={e=>{setSelected(Number(e.target.value));setReview(null);}}>{history.map(r=><option key={r.revision} value={r.revision}>Revision {r.revision} · {r.sha.slice(0,12)}</option>)}</select></label>
  <button disabled={!record} onClick={()=>{if(!record)return;void operation(async(client,signal)=>{const candidate=await client.read(record,signal);if(signal.aborted)return;setReview({record,project:candidate,base:project});setMessage('Verified revision '+record.revision+': '+candidate.name);});}}>Inspect backup revision</button>
  {review&&<><p>Verified project: {review.project.name} · {review.project.entities.length} objects</p>
@@ -83,7 +89,7 @@ export function CloudBackupPanel({project,onOpen,onLibraryChange,disabled}:{proj
  <button type="button" onClick={downloadVerifiedBackup}>Download verified backup JSON</button>
  <button aria-busy={copying} onClick={()=>void copyVerifiedBackup()}>{copying?'Saving verified backup locally…':'Save verified backup in Project library'}</button>
  <button disabled={review.base!==project} onClick={()=>{if(latest.current.disabled||latest.current.project!==review.base)return;if(window.confirm('Open verified backup locally? The remote history will not change.')){onOpen(review.project);setReview(null);setMessage('Backup opened locally.');}}}>Open verified backup</button>
- <button disabled={head>=16||review.record.revision===head} onClick={()=>{if(!window.confirm('Restore revision '+review.record.revision+' as a new remote backup revision? Your local project will not change.'))return;void operation(async(client,signal,beforeWrite)=>{const saved=await client.restore(review.record,head,signal,beforeWrite);if(signal.aborted)return;setHistory([...history,saved]);setSelected(saved.revision);setReview(null);setMessage('Restored as backup revision '+saved.revision+'.');},true);}}>Restore as new backup</button></>}
+ <button disabled={head>=16||review.record.revision===head} onClick={()=>{if(!confirmBackupWrite('Restore revision '+review.record.revision+' as a new remote backup revision? Your local project will not change.'))return;void operation(async(client,signal,beforeWrite)=>{const saved=await client.restore(review.record,head,signal,beforeWrite);if(signal.aborted)return;setHistory([...history,saved]);setSelected(saved.revision);setReview(null);setMessage('Restored as backup revision '+saved.revision+'.');},true);}}>Restore as new backup</button></>}
  </>}</>}
  </fieldset>
  {busy&&<button onClick={()=>cancel('Backup request cancelled. Refresh history before retrying; a remote write may have completed.')}>Cancel backup request</button>}
