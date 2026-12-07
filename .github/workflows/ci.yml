@@ -81,6 +81,7 @@ jobs:
           printf '%s  %s\n' "$ARTIFACT_DIGEST" "$staging/editor.zip" | sha256sum --check --strict
           unzip -q "$staging/editor.zip" -d "$staging/extracted"
           node scripts/static-release.mjs verify-rebuild dist "$staging/extracted" "$GITHUB_SHA"
+          node scripts/static-release.mjs verify-preview "$staging/extracted" "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
