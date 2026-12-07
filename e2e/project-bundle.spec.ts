@@ -1,11 +1,40 @@
 import {test,expect} from '@playwright/test';
-test('export, inspect and restore a checksummed compressed project backup',async({page})=>{
+import {readFile} from 'node:fs/promises';
+test('export, inspect and restore a checksummed compressed project backup',async({page,browser})=>{
  await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();
  const panel=page.getByRole('group',{name:'Compressed project backup'});
  const download=page.waitForEvent('download');await panel.getByRole('button',{name:'Export compressed project'}).click();const f=await download;
  await page.getByRole('button',{name:'Load Sky Steps'}).click();await expect(page.locator('header')).toContainText('Sky Steps');
- await panel.getByLabel('Import compressed project').setInputFiles((await f.path())!);
+ const importBundle=panel.getByLabel('Import compressed project');
+ const exportJson=panel.getByRole('button',{name:'Download validated backup JSON',exact:true});
+ const valid=await readFile((await f.path())!);
+ const corrupt=Buffer.from(valid);corrupt[16]^=1;
+ await importBundle.setInputFiles({name:'corrupt.gstudio',mimeType:'application/octet-stream',buffer:corrupt});
+ await expect(panel.getByRole('alert')).toContainText('checksum mismatch');
+ await expect(exportJson).toHaveCount(0);
+ await importBundle.setInputFiles((await f.path())!);
  await expect(panel.getByText(/Validated backup: Treasure Run/)).toBeVisible();await expect(page.locator('header')).toContainText('Sky Steps');
+ await page.getByRole('button',{name:'Load Meadow Explorer'}).click();
+ await expect(page.locator('header')).toContainText('Meadow Explorer');
+ await expect(panel.getByRole('button',{name:'Open validated backup'})).toBeDisabled();
+ const jsonDownload=page.waitForEvent('download');await exportJson.focus();await page.keyboard.press('Enter');
+ const json=await jsonDownload;
+ expect(json.suggestedFilename()).toBe('validated-backup.game-studio.json');
+ const data=await readFile((await json.path())!);
+ expect(JSON.parse(data.toString()).name).toBe('Treasure Run');
+ await expect(exportJson).toBeFocused();
+ await expect(page.locator('header')).toContainText('Meadow Explorer');
+ const isolated=await browser.newContext();
+ try{
+  const restored=await isolated.newPage();await restored.goto(new URL(page.url()).origin);
+  await restored.locator('header input[type=file]').setInputFiles({name:json.suggestedFilename(),mimeType:'application/json',buffer:data});
+  await expect(restored.locator('header')).toContainText('Treasure Run');
+  await expect(restored.getByRole('button',{name:'Gem A collectible',exact:true})).toBeVisible();
+ }finally{await isolated.close();}
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(page.locator('header')).toContainText('Sky Steps');
+ await importBundle.setInputFiles((await f.path())!);
+ await expect(panel.getByText(/Validated backup: Treasure Run/)).toBeVisible();
  await panel.getByRole('button',{name:'Open validated backup'}).click();await expect(page.locator('header')).toContainText('Treasure Run');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('header')).toContainText('Sky Steps');
 });
