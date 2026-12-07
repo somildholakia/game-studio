@@ -1,7 +1,15 @@
 import {defaultPatrol,MAX_PATROL_START_DELAY,type Patrol} from '../runtime/patrol';
-import type {Vec3} from '../core/project';
-export function PatrolPanel({value,onChange}:{value?:Patrol;onChange:(p:Patrol|undefined)=>void}){
+import {useState} from 'react';
+import type {Entity,Vec3} from '../core/project';
+export function PatrolPanel({value,sources,onChange}:{value?:Patrol;sources:Entity[];onChange:(p:Patrol|undefined)=>void}){
+ const [sourceId,setSourceId]=useState('');
+ const donors=sources.filter(entity=>entity.patrol&&(entity.role==='platform'||entity.role==='hazard'||entity.role==='collectible'));
+ const named=new Map<string,number>();for(const donor of donors)named.set(donor.name,(named.get(donor.name)??0)+1);
+ const source=donors.find(entity=>entity.id===sourceId)?.patrol;
+ const unchanged=source&&value&&source.period===value.period&&(source.startDelay??0)===(value.startDelay??0)&&(source.mode??'round-trip')===(value.mode??'round-trip')&&source.offset.every((n,i)=>n===value.offset[i]);
  return <fieldset><legend>Moving gameplay object</legend><label><input type="checkbox" checked={!!value} onChange={e=>onChange(e.target.checked?structuredClone(defaultPatrol):undefined)}/> Enable patrol</label>
+ {donors.length>0&&<><label>Copy patrol from<select value={source?sourceId:''} onChange={e=>setSourceId(e.target.value)}><option value="">Choose another moving object</option>{donors.map((entity,i)=><option key={entity.id} value={entity.id}>{(named.get(entity.name)??0)>1?entity.name+' (object '+(i+1)+')':entity.name}</option>)}</select></label>
+ <button type="button" aria-disabled={!source||!!unchanged} onClick={()=>{if(source&&!unchanged)onChange(structuredClone(source));}}>Apply copied patrol</button><p className="hint">Copy movement settings only. The destination object keeps its own start position and gameplay role.</p></>}
  {value&&<><p className="hint">Move from the authored position to a destination during play. Collision triggers and one-way platform supports move with the object.</p><label>Movement pattern<select value={value.mode??'round-trip'} onChange={e=>{
   const {mode:_,...path}=value;
   onChange(e.target.value==='once'?{...path,mode:'once'}:path);
