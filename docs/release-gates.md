@@ -32,6 +32,8 @@ Verified historical baselines:
 
 The cross-browser workflow is configured for relevant pull request changes and manual dispatch (the latter depends on default-branch availability). Configuration alone does not certify browser compatibility. The texture accessibility fix passed Validate run 45829261366; this is a historical baseline only.
 
+The compatibility workflow runs Chromium as two sequential Playwright file shards in its existing job. Both shards must finish successfully, with 15 minutes per shard and the unchanged per-test limits. They use independent browser and preview processes and separate failure-artifact folders. Firefox, WebKit, and Validate are unchanged.
+
 A dependency lockfile was generated in successful Validate run 45829995781; CI now uses npm ci. The current PR head `faf31081f385acd939dc436d3d8f6e2d9021bbca` passed Validate run 45832800472, including clean install, unit tests, production build, and Chromium end-to-end tests. Browser compatibility run 45832800491 passed the end-to-end suite in Chromium, Firefox, and WebKit. These checks cover automated desktop browser runs only; real-device, GPU, context-loss, performance, security, durability, scale, and full product release gates remain open.
 
 Context-loss handling now suspends the simulation during Babylon resource restoration and defers editor updates. A browser regression uses WEBGL_lose_context when supported; real-device recovery and failure-path validation remain open.
