@@ -189,3 +189,7 @@ Verified development foundation: [14d54ff](https://github.com/somildholakia/game
 The final combined feature tree at `d2a73d4` matched the merged foundation tree. [Validate](https://github.com/somildholakia/game-studio/actions/runs/46885878106) passed 347 unit tests, 37 Node integration tests, build/release checks and 69 Chromium end-to-end cases. The [compatibility matrix](https://github.com/somildholakia/game-studio/actions/runs/46885878139) passed all 69 cases independently in Chromium, Firefox and WebKit. This is controlled software-browser evidence.
 
 No new completion percentage is assigned. Open gates include physical GPU/mobile sustained runs and assistive technology, real-provider BYOK with authorized credentials/budget, separated real-cloud recovery and measured RPO/RTO, production identity and tenant enforcement, distributed multiplayer and deployed load/operational evidence. CI does not imply those have passed.
+
+### Compressed backup recovery check
+
+The editor’s compressed backup preview offers a plain JSON download only after the bundle checksum and project validation pass. This is a normalized project document, not the original compressed bytes. It does not open the project or modify local history. In the browser regression, a corrupted checksum blocks the action, an intervening workspace edit blocks opening in place but not downloading, and the downloaded JSON opens in an independent workspace. This is local portability evidence only, not a cloud restore or migration sign-off.
