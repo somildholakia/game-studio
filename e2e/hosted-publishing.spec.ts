@@ -24,7 +24,23 @@ test('download and host a generated campaign, then recover corrupt cached level 
  const fixture={version:1,name:'Hosted campaign test',sceneId:'a',sceneName:'First stage',sceneOrder:['a','b'],assets:[a,b],entities:[player('p1'),model('m1',a.id)],logic,levels:[{id:'b',name:'Second stage',entities:[player('p2'),model('m2',b.id)],logic}]};
  await page.goto('/');await page.locator('header input[type=file]').setInputFiles({name:'campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText('Hosted campaign test');
- const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export hosted website ZIP'}).click();const archive=await download;
+ const publish=page.getByRole('group',{name:'Hosted game publishing',exact:true});
+ const exportZip=publish.getByRole('button',{name:'Export hosted website ZIP',exact:true});
+ let resume!:()=>void,requestsForPlayer=0;
+ const gate=new Promise<void>(resolve=>{resume=resolve;});
+ await page.route('**/assets/player-source-*.txt',async route=>{requestsForPlayer++;await gate;await route.continue();});
+ const download=page.waitForEvent('download');let downloads=0;page.on('download',()=>downloads++);
+ try{
+  await exportZip.focus();await page.keyboard.press('Enter');
+  await expect(publish.locator('[aria-live="polite"]')).toHaveText('Preparing hosted package…');
+  await expect(exportZip).toBeFocused();await expect(exportZip).toBeDisabled();
+  await page.keyboard.press('Enter');await page.keyboard.press('Space');
+  await expect.poll(()=>requestsForPlayer).toBe(1);expect(downloads).toBe(0);
+ }finally{resume();}
+ const archive=await download;
+ await expect(publish.locator('[aria-live="polite"]')).toHaveText('Hosted website ZIP download started.');
+ await expect(exportZip).toBeFocused();await expect(exportZip).toBeEnabled();
+ expect(downloads).toBe(1);expect(archive.suggestedFilename()).toBe('game-studio-hosted.zip');
  const files=unzipStored(await readFile((await archive.path())!));
  const assetA='assets/'+a.id.slice(7)+'.gstudio',assetB='assets/'+b.id.slice(7)+'.gstudio';
  expect([...files.keys()]).toEqual(['index.html','player.js',assetA,assetB,'levels/00.gstudio','levels/01.gstudio']);
