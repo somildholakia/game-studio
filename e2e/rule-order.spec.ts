@@ -37,3 +37,34 @@ test('move an event rule directly and change the order of real gameplay outcomes
  const saved:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
  expect(saved.logic?.rules).toEqual([setup,award,filler]);
 });
+
+test('keyboard rule arrows preserve focus on the moved rule through both ends',async({page})=>{
+ const buildRule=(id:string,text:string):Rule=>({id,event:'collect',minScore:0,action:{kind:'message',text}});
+ const rules=[buildRule('first','First'),buildRule('middle','Middle'),buildRule('last','Last')];
+ const fixture={...treasureTemplate(),logic:{autoWin:true,rules}};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'keyboard-rules.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const panel=page.getByRole('group',{name:'Gameplay Studio · Events',exact:true});
+ const row=(position:number)=>panel.getByRole('group',{name:'Rule '+position,exact:true});
+ const last=()=>panel.getByRole('group',{name:/^Rule [123]$/}).filter({has:page.getByRole('textbox',{name:'Message'}).and(page.locator('input[value=Last]'))});
+ const up=last().getByRole('button',{name:'Move up',exact:true}),down=last().getByRole('button',{name:'Move down',exact:true});
+ await up.focus();
+ await page.keyboard.press('Enter');
+ await expect(row(2).getByRole('textbox',{name:'Message'})).toHaveValue('Last');
+ await expect(up).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(row(1)).toBeFocused();
+ await page.keyboard.press('Tab');
+ await expect(row(1).getByRole('combobox',{name:'When'})).toBeFocused();
+ await down.focus();
+ await page.keyboard.press('Space');
+ await expect(down).toBeFocused();
+ await page.keyboard.press('Space');
+ await expect(row(3)).toBeFocused();
+ await expect(row(3).getByRole('textbox',{name:'Message'})).toHaveValue('Last');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(row(2).getByRole('textbox',{name:'Message'})).toHaveValue('Last');
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await expect(row(2).getByRole('textbox',{name:'Message'})).toHaveValue('Last');
+});
