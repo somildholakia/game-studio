@@ -58,6 +58,14 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
+      - name: Download the uploaded editor release
+        uses: actions/download-artifact@v4
+        with:
+          name: static-editor-${{ github.sha }}
+          path: ${{ runner.temp }}/static-editor-download
+      - name: Verify the downloaded editor release byte for byte
+        shell: bash
+        run: node scripts/static-release.mjs verify-rebuild dist "$RUNNER_TEMP/static-editor-download" "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
