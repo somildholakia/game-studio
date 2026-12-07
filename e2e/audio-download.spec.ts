@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {importWav} from '../src/runtime/wav';
 import type {Project} from '../src/core/project';
 
-test('download the actual normalized cue without editing the project, then reuse it on another event',async({page})=>{
+test('keyboard WAV import keeps focus after rejection and preserves normalized cue on reuse',async({page})=>{
  const wav=Buffer.alloc(44+8*4);
  wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);
  wav.writeUInt16LE(1,20);wav.writeUInt16LE(2,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(32000,28);
@@ -12,9 +12,20 @@ test('download the actual normalized cue without editing the project, then reuse
  const expected=importWav('source.wav',wav);
  await page.goto('/');
  const audio=page.getByRole('group',{name:'Audio Studio · Event sounds',exact:true});
- const input=audio.getByLabel('Import WAV effect'),event=audio.getByLabel('Sound event');
- await input.setInputFiles({name:'source.wav',mimeType:'audio/wav',buffer:wav});
+ const input=audio.locator('input[type=file]'),event=audio.getByLabel('Sound event');
+ const importButton=audio.getByRole('button',{name:'Import WAV effect',exact:true});
+ await importButton.focus();
+ const invalid=page.waitForEvent('filechooser');await page.keyboard.press('Enter');
+ await (await invalid).setFiles({name:'broken.wav',mimeType:'audio/wav',buffer:Buffer.from('not a WAV')});
+ await expect(audio.getByRole('alert')).toContainText(/wav/i);
+ await expect(importButton).toHaveAttribute('aria-busy','false');
+ await expect(importButton).toBeFocused();
+ await expect(audio.getByRole('button',{name:'Remove WAV effect'})).toHaveCount(0);
+ const valid=page.waitForEvent('filechooser');await page.keyboard.press('Space');
+ await (await valid).setFiles({name:'source.wav',mimeType:'audio/wav',buffer:wav});
  await expect(audio.getByText('source.wav',{exact:true})).toBeVisible();
+ await expect(audio.getByRole('alert')).toHaveCount(0);
+ await expect(importButton).toBeFocused();
  const exportProject=async()=>{
   const download=page.waitForEvent('download');
   await page.getByRole('button',{name:'Export project',exact:true}).click();

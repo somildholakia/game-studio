@@ -4,7 +4,7 @@ import {cues,defaultAudio,createAudio,type AudioSettings,type Cue,type Tone} fro
 export function AudioPanel({value,onChange,disabled}:{value?:AudioSettings;onChange:(a:AudioSettings)=>void;disabled:boolean}){
  const audio=value??defaultAudio;const [cue,setCue]=useState<Cue>('collect');const [error,setError]=useState('');const preview=useRef<ReturnType<typeof createAudio>|null>(null);const latest=useRef(value),alive=useRef(true),blocked=useRef(disabled);latest.current=value;blocked.current=disabled;const [busy,setBusy]=useState(false);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;preview.current?.dispose();};},[]);
- const auditionId=useRef(0);
+ const auditionId=useRef(0),wavInput=useRef<HTMLInputElement>(null),importing=useRef(false);
  function cancelAudition(){auditionId.current++;preview.current?.stop();}
  useEffect(()=>{if(disabled)cancelAudition();},[disabled]);
  async function audition(fallback=false){
@@ -25,10 +25,25 @@ export function AudioPanel({value,onChange,disabled}:{value?:AudioSettings;onCha
    finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
   }catch(err){setError(String(err));}
  }
+ async function readEffect(input:HTMLInputElement){
+  const file=input.files?.[0];input.value='';
+  if(!file||importing.current||blocked.current)return;
+  importing.current=true;setBusy(true);
+  try{
+   if(file.size>512000)throw Error('WAV exceeds size limit');
+   const next=importWav(file.name,new Uint8Array(await file.arrayBuffer()));
+   if(!alive.current||blocked.current)return;
+   if(latest.current!==value)throw Error('Audio settings changed during import. Try again.');
+   onChange({...audio,samples:{...audio.samples,[cue]:next}});
+   setError('');
+  }catch(err){if(alive.current&&!blocked.current)setError(String(err));}
+  finally{importing.current=false;if(alive.current)setBusy(false);}
+ }
  return <fieldset disabled={disabled}><legend>Audio Studio · Event sounds</legend><label><input type="checkbox" checked={audio.enabled} onChange={e=>onChange({...audio,enabled:e.target.checked})}/> Enable game sounds</label>
  <label>Master volume<input type="range" min="0" max="1" step=".01" value={audio.volume} onChange={e=>onChange({...audio,volume:e.target.valueAsNumber})}/></label>
  <label>Sound event<select value={cue} onChange={e=>{cancelAudition();setCue(e.target.value as Cue);}}>{cues.map(c=><option key={c}>{c}</option>)}</select></label>
- <label>Import WAV effect<input type="file" accept=".wav,audio/wav" disabled={busy} onChange={async e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(!file)return;setBusy(true);try{if(file.size>512000)throw Error('WAV exceeds size limit');const sample=importWav(file.name,new Uint8Array(await file.arrayBuffer()));if(alive.current&&!blocked.current){if(latest.current!==value)throw Error('Audio settings changed during import. Try again.');onChange({...audio,samples:{...audio.samples,[cue]:sample}});setError('');}}catch(err){if(alive.current)setError(String(err));}finally{if(alive.current)setBusy(false);}}}/></label>{sample&&<><p>{sample.name}</p><button type="button" onClick={downloadSample}>Download normalized WAV</button><button onClick={()=>{const samples={...audio.samples};delete samples[cue];onChange({...audio,samples});}}>Remove WAV effect</button></>}<p className="hint">PCM16 WAV effects up to 2 seconds, converted to 16 kHz mono. An imported effect overrides the synthesized tone for that event.</p><fieldset><legend>{sample?'Synthesized fallback (WAV stays active)':'Synthesized tone'}</legend><label>Frequency (Hz)<input type="range" min="40" max="2000" step="1" value={tone.frequency} onChange={e=>update({frequency:e.target.valueAsNumber})}/>{tone.frequency}</label>
+ <button type="button" aria-label="Import WAV effect" aria-busy={busy} aria-disabled={busy} onClick={()=>{if(!importing.current)wavInput.current?.click();}}>{busy?'Importing…':'Import WAV effect'}</button>
+ <input ref={wavInput} hidden type="file" accept=".wav,audio/wav" disabled={busy} onChange={e=>void readEffect(e.currentTarget)}/>{sample&&<><p>{sample.name}</p><button type="button" onClick={downloadSample}>Download normalized WAV</button><button onClick={()=>{const samples={...audio.samples};delete samples[cue];onChange({...audio,samples});}}>Remove WAV effect</button></>}<p className="hint">PCM16 WAV effects up to 2 seconds, converted to 16 kHz mono. An imported effect overrides the synthesized tone for that event.</p><fieldset><legend>{sample?'Synthesized fallback (WAV stays active)':'Synthesized tone'}</legend><label>Frequency (Hz)<input type="range" min="40" max="2000" step="1" value={tone.frequency} onChange={e=>update({frequency:e.target.valueAsNumber})}/>{tone.frequency}</label>
  <label>Duration (seconds)<input type="range" min=".03" max="1" step=".01" value={tone.duration} onChange={e=>update({duration:e.target.valueAsNumber})}/>{tone.duration}</label>
  <label>Waveform<select value={tone.wave} onChange={e=>update({wave:e.target.value as OscillatorType})}>{['sine','triangle','square','sawtooth'].map(w=><option key={w}>{w}</option>)}</select></label></fieldset>
  <button type="button" onClick={()=>void audition()}>Preview sound</button>{sample&&<>
