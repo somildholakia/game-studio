@@ -4,7 +4,7 @@ import {orderedScenes} from '../core/scenes';
 import type {Project} from '../core/project';
 
 const PAGE_SIZE=100;
-export function DiagnosticsPanel({project,disabled,onOpenObject}:{project:Project;disabled:boolean;onOpenObject:(levelId:string,entityId:string)=>void}){
+export function DiagnosticsPanel({project,disabled,onOpenObject,onOpenLevel}:{project:Project;disabled:boolean;onOpenLevel:(levelId:string)=>void;onOpenObject:(levelId:string,entityId:string)=>void}){
  const issues=useMemo(()=>diagnose(project),[project]);
  const levels=useMemo(()=>orderedScenes(project),[project]);
  const [requestedLevel,setLevel]=useState(''),[severity,setSeverity]=useState<''|Diagnostic['severity']>(''),[requestedPage,setPage]=useState(0);
@@ -31,6 +31,6 @@ export function DiagnosticsPanel({project,disabled,onOpenObject}:{project:Projec
   <button type="button" disabled={page===0} onClick={()=>navigate(page-1)}>Previous diagnostics page</button>
   <button type="button" disabled={page===last} onClick={()=>navigate(page+1)}>Next diagnostics page</button>
  </div>}
- {matched.length>0&&<ul>{matched.slice(start,end).map((issue,i)=><li key={start+i}><strong>{issue.severity==='error'?'Error':'Warning'} · {issue.level}</strong>: {issue.message}{issue.entityId&&<> <button type="button" disabled={disabled} aria-label={'Inspect object for '+issue.message} onClick={()=>onOpenObject(issue.levelId,issue.entityId!)}>Inspect object</button></>}</li>)}</ul>}
+ {matched.length>0&&<ul>{matched.slice(start,end).map((issue,i)=><li key={start+i}><strong>{issue.severity==='error'?'Error':'Warning'} · {issue.level}</strong>: {issue.message}{issue.entityId?<> <button type="button" disabled={disabled} aria-label={'Inspect object for '+issue.message} onClick={()=>onOpenObject(issue.levelId,issue.entityId!)}>Inspect object</button></>:<> <button type="button" disabled={disabled} aria-label={'Edit level '+(levels.findIndex(level=>level.id===issue.levelId)+1)+' for '+issue.message} onClick={()=>onOpenLevel(issue.levelId)}>Edit level</button></>}</li>)}</ul>}
 </fieldset>;
 }

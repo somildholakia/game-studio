@@ -1,0 +1,34 @@
+import {expect,test} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+import {treasureTemplate} from '../src/core/templates';
+import type {Project} from '../src/core/project';
+import {orderedScenes} from '../src/core/scenes';
+
+test('open and repair a level-only diagnostic without confusing equally named levels',async({page})=>{
+ const first=treasureTemplate(),second=treasureTemplate();
+ const fixture:Project={...first,sceneId:'first',sceneName:'Warehouse',sceneOrder:['first','second'],levels:[{id:'second',name:'Warehouse',entities:second.entities.filter(e=>e.role!=='player')}]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'diagnostic-level.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const workspace=page.getByRole('toolbar',{name:'Workspace sections',exact:true});
+ const diagnostics=page.getByRole('group',{name:'Project diagnostics',exact:true});
+ const row=diagnostics.getByRole('listitem').filter({hasText:'Add a player spawn.'});
+ await expect(row).toHaveCount(1);
+ const open=row.getByRole('button',{name:'Edit level 2 for Add a player spawn.',exact:true});
+ await expect(open).toBeVisible({timeout:4000});
+ await open.focus();await page.keyboard.press('Enter');
+ const add=page.getByRole('group',{name:'Add object',exact:true});
+ await expect(add).toBeFocused();
+ await expect(workspace.getByRole('button',{name:'Scene',exact:true})).toHaveAttribute('aria-pressed','true');
+ await page.keyboard.press('Tab');
+ await expect(add.getByRole('button',{name:'+ box',exact:true})).toBeFocused();
+ await page.keyboard.press('Enter');
+ await page.getByLabel('Gameplay role').selectOption('player');
+ await workspace.getByRole('button',{name:'Projects',exact:true}).click();
+ await expect(row).toHaveCount(0);
+ const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ expect(saved.sceneId).toBe('second');
+ const levels=orderedScenes(saved);
+ expect(levels[0].entities).toEqual(first.entities);
+ expect(levels[1].entities.filter(e=>e.role==='player').map(e=>e.kind)).toEqual(['box']);
+});
