@@ -50,3 +50,31 @@ test('place the current level first in one undoable edit, save it and start the 
  await page.goto(pathToFileURL(path).href);
  await expect(page.locator('#hud')).toContainText('Meadow Explorer copy');
 });
+
+test('keyboard one-slot moves keep focus on the moved inactive level across either boundary',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('button',{name:'Load Adventure Campaign',exact:true}).click();
+ const manager=page.getByRole('group',{name:'Level Manager',exact:true});
+ const moveUp=manager.getByRole('button',{name:'Move level 2 up',exact:true});
+ const moveDown=manager.getByRole('button',{name:'Move level 1 down',exact:true});
+ const movedFirst=manager.getByRole('heading',{name:'1. Meadow Explorer',exact:true});
+ const movedSecond=manager.getByRole('heading',{name:'2. Meadow Explorer',exact:true});
+ await moveUp.focus();await page.keyboard.press('Enter');
+ await expect(movedFirst).toBeFocused();
+ await expect(manager.getByRole('button',{name:'Move level 1 up',exact:true})).toBeDisabled();
+ await expect(manager.getByRole('heading',{name:'2. Treasure Run (editing)',exact:true})).toBeVisible();
+ await page.keyboard.press('Tab');
+ await expect(manager.getByRole('button',{name:'Edit level 1',exact:true})).toBeFocused();
+
+ await moveDown.focus();await page.keyboard.press('Space');
+ await expect(movedSecond).toBeFocused();
+ await expect(manager.getByRole('button',{name:'Move level 2 down',exact:true})).toBeDisabled();
+ await expect(manager.getByRole('heading',{name:'1. Treasure Run (editing)',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(movedFirst).toBeVisible();
+ await expect(movedFirst).not.toBeFocused();
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await expect(movedFirst).toBeVisible();
+ await expect(movedFirst).not.toBeFocused();
+});
