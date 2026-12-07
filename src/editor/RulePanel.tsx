@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useLayoutEffect,useRef,useState} from 'react';
 import {events,defaultLogic,eventSourceRole,type Logic,type Rule,type Action,type EventKind,type CounterCondition} from '../runtime/rules';
 import {cues,type Cue} from '../runtime/audio';
 import type {Entity} from '../core/project';
@@ -6,6 +6,21 @@ export function RulePanel({value,onChange,disabled,entities}:{value?:Logic;onCha
  const logic=value??defaultLogic;const edit=(id:string,patch:Partial<Rule>)=>onChange({...logic,rules:logic.rules.map(r=>r.id===id?{...r,...patch}:r)});
  const [selectedRule,setSelectedRule]=useState(''),[newPosition,setNewPosition]=useState('');
  const positionInput=useRef<HTMLSelectElement>(null);
+ const adjacentFocus=useRef<{row:HTMLFieldSetElement;button:HTMLButtonElement}|null>(null);
+ useLayoutEffect(()=>{
+  const pending=adjacentFocus.current;adjacentFocus.current=null;
+  if(!pending?.row.isConnected)return;
+  const active=pending.row.ownerDocument.activeElement;
+  if(active!==pending.button&&active!==pending.row.ownerDocument.body)return;
+  (pending.button.matches(':disabled')?pending.row:pending.button).focus();
+ },[logic.rules]);
+ function moveAdjacent(index:number,direction:-1|1,button:HTMLButtonElement){
+  const next=index+direction;if(next<0||next>=logic.rules.length)return;
+  const row=button.closest('fieldset');
+  if(row&&row.ownerDocument.activeElement===button)adjacentFocus.current={row,button};
+  const rules=[...logic.rules];[rules[index],rules[next]]=[rules[next],rules[index]];
+  onChange({...logic,rules});
+ }
  const sourceIndex=logic.rules.findIndex(rule=>rule.id===selectedRule);
  const targetIndex=Number(newPosition)-1;
  const canMove=sourceIndex>=0&&Number.isInteger(targetIndex)&&targetIndex>=0&&targetIndex<logic.rules.length&&sourceIndex!==targetIndex;
@@ -32,7 +47,7 @@ export function RulePanel({value,onChange,disabled,entities}:{value?:Logic;onCha
   <button type="button" disabled={!canMove} onClick={moveRule}>Move rule</button>
   <p className="hint">Other rules keep their relative order. Moving a rule uses one Undo step.</p>
  </details>}
- {logic.rules.map((r,i)=><fieldset key={r.id}><legend>Rule {i+1}</legend><label>When<select value={r.event} onChange={e=>edit(r.id,{event:e.target.value as EventKind,sourceId:undefined,timing:undefined})}>{events.map(e=><option key={e}>{e}</option>)}</select></label>
+ {logic.rules.map((r,i)=><fieldset key={r.id} tabIndex={-1}><legend>Rule {i+1}</legend><label>When<select value={r.event} onChange={e=>edit(r.id,{event:e.target.value as EventKind,sourceId:undefined,timing:undefined})}>{events.map(e=><option key={e}>{e}</option>)}</select></label>
  {eventSourceRole(r.event)&&<label>Event object<select aria-label="Event object" value={r.sourceId??''} onChange={e=>edit(r.id,{sourceId:e.target.value||undefined})}><option value="">Any matching object</option>{r.sourceId&&!entities.some(e=>e.id===r.sourceId&&e.role===eventSourceRole(r.event))&&<option value={r.sourceId}>Missing or incompatible object</option>}{entities.filter(e=>e.role===eventSourceRole(r.event)).map(e=><option key={e.id} value={e.id}>{e.name} ({e.id.slice(0,8)})</option>)}</select></label>}
  {r.event==='second'&&<><label><input type="checkbox" checked={!!r.timing} onChange={e=>edit(r.id,{timing:e.target.checked?{start:5,repeat:0}:undefined})}/> Custom event timing</label>{r.timing&&<><label>First second<input type="number" min="1" max="3600" step="1" value={r.timing.start} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&n>=1&&n<=3600)edit(r.id,{timing:{...r.timing!,start:n}});}}/></label><label>Repeat interval (0 = once)<input type="number" min="0" max="3600" step="1" value={r.timing.repeat} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&n>=0&&n<=3600)edit(r.id,{timing:{...r.timing!,repeat:n}});}}/></label></>}</>}
  <label><input type="checkbox" checked={!!r.once} onChange={e=>edit(r.id,{once:e.target.checked?true:undefined})}/> Run once per life</label>
@@ -41,6 +56,6 @@ export function RulePanel({value,onChange,disabled,entities}:{value?:Logic;onCha
  {r.action.kind==='sound'&&<><label>Sound cue<select value={r.action.cue} onChange={e=>edit(r.id,{action:{kind:'sound',cue:e.target.value as Cue}})}>{cues.map(cue=><option key={cue}>{cue}</option>)}</select></label><p className="hint">Uses the current level’s tone or WAV for this cue in Audio Studio. Game sounds must be enabled.</p></>}
  {r.action.kind==='score'&&<label>Amount<input type="number" value={r.action.amount} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&Math.abs(n)<=10000)edit(r.id,{action:{kind:'score',amount:n}});}}/></label>}
  {r.action.kind==='counter'&&<><label>Counter name<input maxLength={32} value={r.action.key} onChange={e=>{const key=e.target.value;if(/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/.test(key)&&!['constructor','prototype','__proto__'].includes(key))edit(r.id,{action:{...r.action as Extract<Action,{kind:'counter'}>,key}});}}/></label><label>Counter operation<select value={r.action.mode} onChange={e=>edit(r.id,{action:{...r.action as Extract<Action,{kind:'counter'}>,mode:e.target.value as 'add'|'set'}})}><option value="add">Add</option><option value="set">Set</option></select></label><label>Counter amount<input type="number" value={r.action.amount} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&Math.abs(n)<=10000)edit(r.id,{action:{...r.action as Extract<Action,{kind:'counter'}>,amount:n}});}}/></label></>}{r.action.kind==='message'&&<label>Message<input maxLength={200} value={r.action.text} onChange={e=>edit(r.id,{action:{kind:'message',text:e.target.value}})}/></label>}
- <button disabled={i===0} onClick={()=>{const rules=[...logic.rules];[rules[i-1],rules[i]]=[rules[i],rules[i-1]];onChange({...logic,rules});}}>Move up</button><button disabled={i===logic.rules.length-1} onClick={()=>{const rules=[...logic.rules];[rules[i],rules[i+1]]=[rules[i+1],rules[i]];onChange({...logic,rules});}}>Move down</button><button disabled={logic.rules.length>=128} onClick={()=>{const rules=[...logic.rules];rules.splice(i+1,0,{...structuredClone(r),id:crypto.randomUUID()});onChange({...logic,rules});}}>Duplicate rule</button><button onClick={()=>onChange({...logic,rules:logic.rules.filter(x=>x.id!==r.id)})}>Delete rule</button></fieldset>)}
+ <button disabled={i===0} onClick={e=>moveAdjacent(i,-1,e.currentTarget)}>Move up</button><button disabled={i===logic.rules.length-1} onClick={e=>moveAdjacent(i,1,e.currentTarget)}>Move down</button><button disabled={logic.rules.length>=128} onClick={()=>{const rules=[...logic.rules];rules.splice(i+1,0,{...structuredClone(r),id:crypto.randomUUID()});onChange({...logic,rules});}}>Duplicate rule</button><button onClick={()=>onChange({...logic,rules:logic.rules.filter(x=>x.id!==r.id)})}>Delete rule</button></fieldset>)}
  <button disabled={logic.rules.length>=128} onClick={()=>onChange({...logic,rules:[...logic.rules,{id:crypto.randomUUID(),event:'collect',minScore:0,action:{kind:'score',amount:10}}]})}>+ Add event rule</button></fieldset>;
 }
