@@ -2,7 +2,7 @@ import {expect,test} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import type {Project} from '../src/core/project';
 
-test('download embedded texture pixels without baking repeat, then reuse the PNG on another object',async({page})=>{
+test('keyboard texture import recovers after rejection and preserves embedded PNG pixels on reuse',async({page})=>{
  await page.goto('/');
  const box=page.getByRole('button',{name:'+ box',exact:true});
  await box.click();
@@ -12,8 +12,20 @@ test('download embedded texture pixels without baking repeat, then reuse the PNG
   return c.toDataURL('image/png').split(',')[1];
  });
  const panel=page.getByRole('group',{name:'Image texture',exact:true});
- const input=panel.getByLabel('Import image texture');
- await input.setInputFiles({name:'paint.png',mimeType:'image/png',buffer:Buffer.from(src,'base64')});
+ const input=panel.locator('input[type=file]');
+ const importButton=panel.getByRole('button',{name:'Import image texture',exact:true});
+ await importButton.focus();
+ const invalid=page.waitForEvent('filechooser');
+ await page.keyboard.press('Enter');
+ await (await invalid).setFiles({name:'broken.txt',mimeType:'text/plain',buffer:Buffer.from('not an image')});
+ await expect(page.getByText(/Choose a static PNG or JPEG image/i)).toBeVisible();
+ await expect(importButton).toHaveAttribute('aria-busy','false');
+ await expect(importButton).toBeFocused();
+ await expect(panel.getByRole('button',{name:'Remove image texture'})).toHaveCount(0);
+ const valid=page.waitForEvent('filechooser');
+ await page.keyboard.press('Space');
+ await (await valid).setFiles({name:'paint.png',mimeType:'image/png',buffer:Buffer.from(src,'base64')});
+ await expect(importButton).toBeFocused();
  await expect(panel.getByText('paint.png',{exact:true})).toBeVisible();
  await panel.getByLabel('Image horizontal repeat').fill('2');
  const exportProject=async()=>{
