@@ -1,5 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
+import {entity,type Entity} from '../src/core/project';
+import {treasureTemplate} from '../src/core/templates';
 
 test('author, export, reopen and remove a velocity motor on a playground crate',async({page})=>{
  await page.goto('/');
@@ -41,4 +43,37 @@ test('door travel limits survive a project round trip and clear when the hinge i
  await page.locator('header input[type=file]').setInputFiles({name:'hinge.json',mimeType:'application/json',buffer:Buffer.from(json)});
  await crate.click();await expect(enable).toBeChecked();await expect(panel.getByLabel('Maximum angle (degrees)')).toHaveValue('95');
  await joint.selectOption('pin');await expect(enable).toHaveCount(0);await joint.selectOption('2');await expect(enable).not.toBeChecked();
+});
+
+test('copy a dynamic body setup without replacing the recipient or source',async({page})=>{
+ const donor:Entity={...entity('box'),id:'setup',name:'Hinge setup',role:'dynamic',position:[4,3,2],body:{mass:3,restitution:.35,friction:5,velocity:[1,0,-2],angular:{velocity:[0,2,0],damping:.25,pin:[0,1,0],hingeAxis:1,limits:{minDegrees:0,maxDegrees:90},motor:{targetDegrees:65,maxSpeed:3,maxTorque:16}}}};
+ const recipient:Entity={...entity('cylinder'),id:'recipient',name:'Recipient',role:'dynamic',position:[-4,3,2],rotation:[0,.3,0],body:{mass:8,restitution:.2,friction:4,velocity:[0,0,0]}};
+ const unrelated:Entity={...entity('box'),id:'other',name:'Unrelated solid',role:'solid'};
+ const project=treasureTemplate();
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'body-copy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...project,entities:[...project.entities,donor,recipient,unrelated]}))});
+ const selected=page.getByRole('button',{name:'Recipient dynamic',exact:true});
+ await selected.click();
+ const body=page.getByRole('group',{name:'Dynamic body',exact:true});
+ const sources=body.getByLabel('Copy body settings from'),apply=body.getByRole('button',{name:'Apply copied body settings',exact:true});
+ await expect(sources.locator('option')).toHaveText(['Choose another dynamic body','Hinge setup']);
+ await expect(apply).toBeDisabled();
+ await sources.selectOption('setup');
+ await apply.focus();await page.keyboard.press('Enter');
+ await expect(apply).toBeFocused();await expect(apply).toBeDisabled();
+ await expect(body.getByLabel('Mass',{exact:true})).toHaveValue('3');
+ await expect(body.getByLabel('Motor target angle (degrees)')).toHaveValue('65');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(body.getByLabel('Mass',{exact:true})).toHaveValue('8');
+ await expect(body.getByLabel('Motor target angle (degrees)')).toHaveCount(0);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(body.getByLabel('Motor target angle (degrees)')).toHaveValue('65');
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();await selected.click();
+ await expect(body.getByLabel('Motor target angle (degrees)')).toHaveValue('65');
+ const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved=JSON.parse(await readFile((await (await download).path())!,'utf8')).entities as Entity[];
+ expect(saved.find(e=>e.id===donor.id)).toMatchObject(donor);
+ expect(saved.find(e=>e.id===recipient.id)).toMatchObject({...recipient,body:donor.body});
+ expect(saved.find(e=>e.id===unrelated.id)).toMatchObject(unrelated);
 });
