@@ -52,7 +52,7 @@ export function verifyEditorRebuild(firstRoot,rebuildRoot,revision){
 }
 const servedTypes=new Map([
  ['.html',['text/html']],['.js',['text/javascript','application/javascript']],
- ['.css',['text/css']],['.txt',['text/plain']]
+ ['.css',['text/css']],['.txt',['text/plain']],['.json',['application/json']]
 ]);
 function loopbackOrigin(value){
  let url;
@@ -64,6 +64,8 @@ export async function verifyStaticDelivery(root,revision,origin){
  if(!exactRevision(revision))throw Error('Expected a full release commit SHA');
  const local=loopbackOrigin(origin),manifest=verifyManifest(root,revision);
  const entry=manifest.files.find(file=>file.path==='index.html');
+ const manifestBytes=readFileSync(join(root,manifestName));
+ const manifestFile={path:manifestName,bytes:manifestBytes.length,sha256:hash(manifestBytes)};
  async function verifyFile(file,path,label){
   const res=await fetch(local+path,{redirect:'manual',signal:AbortSignal.timeout(10000),headers:{'accept-encoding':'identity'}});
   if(res.status!==200){
@@ -91,7 +93,20 @@ export async function verifyStaticDelivery(root,revision,origin){
  }
  await verifyFile(entry,'/','editor entry /');
  for(const file of manifest.files)await verifyFile(file,'/'+file.path.split('/').map(encodeURIComponent).join('/'),file.path);
- return {revision,verifiedResponses:manifest.files.length+1};
+ await verifyFile(manifestFile,'/'+manifestName,manifestName);
+ return {revision,verifiedResponses:manifest.files.length+2};
+}
+export async function verifyArtifactPreview(root,revision){
+ verifyManifest(root,revision);
+ const {preview}=await import('vite');
+ const {httpServer}=await preview({build:{outDir:resolve(root)},preview:{host:'127.0.0.1',port:0,strictPort:true,open:false}});
+ try{
+  const address=httpServer.address();
+  if(!address||typeof address==='string'||address.address!=='127.0.0.1')throw Error('Preview did not start on loopback');
+  return await verifyStaticDelivery(root,revision,'http://127.0.0.1:'+address.port);
+ }finally{
+  await new Promise((resolve,reject)=>httpServer.close(error=>error?reject(error):resolve()));
+ }
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  const [mode,root='dist',expected,rollbackRoot,rollbackRevision]=process.argv.slice(2);
@@ -103,6 +118,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   if(process.argv.length!==6)throw Error('Usage: node scripts/static-release.mjs verify-http directory expected-sha loopback-origin');
   const {revision,verifiedResponses}=await verifyStaticDelivery(root,expected,rollbackRoot);
   console.log('verify-http: '+verifiedResponses+' verified responses for '+revision);
+ }else if(mode==='verify-preview'){
+  if(process.argv.length!==5||!exactRevision(expected))throw Error('Usage: node scripts/static-release.mjs verify-preview directory expected-sha');
+  const {revision,verifiedResponses}=await verifyArtifactPreview(root,expected);
+  console.log('verify-preview: '+verifiedResponses+' verified responses for '+revision);
  }else if(mode==='verify-pair'){
   if(process.argv.length!==7)throw Error('Usage: node scripts/static-release.mjs verify-pair candidate-dir candidate-sha rollback-dir rollback-sha');
   const {candidate,rollback}=verifyReleasePair(root,expected,rollbackRoot,rollbackRevision);

@@ -5,7 +5,7 @@ import {fileURLToPath} from "node:url";
 const runFile=promisify(execFile),releaseCli=fileURLToPath(new URL("./static-release.mjs",import.meta.url));
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,writeFileSync,rmSync,symlinkSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,symlinkSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {writeManifest,verifyManifest,buildManifest,verifyReleasePair} from './static-release.mjs';
@@ -41,6 +41,7 @@ test('pins both release artifacts and rejects a wrong intact candidate or invali
 test('verify-http checks the real loopback editor entry and hosted asset bytes and MIME',async t=>{
  const root=fixture(t),revision='a'.repeat(40),requests=[];
  writeManifest(root,revision);
+ const manifestBytes=readFileSync(join(root,'release-manifest.json'));
  let bad='';
  const html='<script src="/assets/app.js"></script>';
  const server=createServer((req,res)=>{
@@ -48,20 +49,24 @@ test('verify-http checks the real loopback editor entry and hosted asset bytes a
   if(req.url==='/'&&bad==='redirect'){res.writeHead(302,{location:'/other.html'}).end();return;}
   if(req.url==='/assets/app.js')res.writeHead(200,{'content-type':bad==='mime'?'text/html':'text/javascript; charset=utf-8'}).end(bad==='bytes'?'console.log(9)':'console.log(1)');
   else if(req.url==='/'||req.url==='/index.html')res.writeHead(200,{'content-type':'text/html'}).end(html);
+  else if(req.url==='/release-manifest.json'&&bad!=='missing-manifest')res.writeHead(200,{'content-type':bad==='manifest-mime'?'text/html':'application/json'}).end(bad==='stale-manifest'?Buffer.from(manifestBytes.toString().replace(revision,'b'.repeat(40))):manifestBytes);
   else res.writeHead(404).end();
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  t.after(()=>new Promise(resolve=>server.close(resolve)));
  const origin='http://127.0.0.1:'+server.address().port;
  const run=(host=origin,rev=revision)=>runFile(process.execPath,[releaseCli,'verify-http',root,rev,host],{timeout:10000});
- assert.match((await run()).stdout,/verify-http: 3 verified responses/);
- assert.deepEqual(requests,['/','/assets/app.js','/index.html']);
+ assert.match((await run()).stdout,/verify-http: 4 verified responses/);
+ assert.deepEqual(requests,['/','/assets/app.js','/index.html','/release-manifest.json']);
  requests.length=0;
  await assert.rejects(run(origin,'b'.repeat(40)),{stderr:/Release revision mismatch/});
  await assert.rejects(run('http://192.0.2.1'),{stderr:/loopback HTTP origin/});
  assert.deepEqual(requests,[]);
  bad='mime';await assert.rejects(run(),{stderr:/wrong content type.*assets\/app\.js/i});
  bad='bytes';await assert.rejects(run(),{stderr:/content mismatch.*assets\/app\.js/i});
+ bad='missing-manifest';await assert.rejects(run(),{stderr:/HTTP 404.*release-manifest\.json/i});
+ bad='stale-manifest';await assert.rejects(run(),{stderr:/content mismatch.*release-manifest\.json/i});
+ bad='manifest-mime';await assert.rejects(run(),{stderr:/wrong content type.*release-manifest\.json/i});
  requests.length=0;bad='redirect';await assert.rejects(run(),{stderr:/HTTP 302.*editor entry/i});
  assert.deepEqual(requests,['/']);
 });
@@ -82,4 +87,14 @@ test('verify-rebuild rejects valid but divergent builds and aliases of the same 
  rmSync(join(rebuild,'extra.txt'));writeManifest(rebuild,rev);
  rmSync(join(rebuild,'assets/app.js'));writeFileSync(join(rebuild,'assets/another.js'),'console.log(1)');writeManifest(rebuild,rev);
  await assert.rejects(run(),{stderr:/missing assets\/app\.js/});
+});
+
+test('verify-preview serves an extracted package through real Vite and exits',async t=>{
+ const root=fixture(t),revision='a'.repeat(40);
+ writeManifest(root,revision);
+ const run=(rev=revision)=>runFile(process.execPath,[releaseCli,'verify-preview',root,rev],{timeout:10000});
+ assert.match((await run()).stdout,/verify-preview: 4 verified responses/);
+ await assert.rejects(run('b'.repeat(40)),{stderr:/Release revision mismatch/});
+ writeFileSync(join(root,'assets/app.js'),'console.log(2)');
+ await assert.rejects(run(),{stderr:/do not match manifest/});
 });
