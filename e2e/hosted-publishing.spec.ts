@@ -32,13 +32,13 @@ test('download and host a generated campaign, then recover corrupt cached level 
  const download=page.waitForEvent('download');let downloads=0;page.on('download',()=>downloads++);
  try{
   await exportZip.focus();await page.keyboard.press('Enter');
-  await expect(publish.getByRole('status')).toHaveText('Preparing hosted package…');
+  await expect(publish.locator('[aria-live="polite"]')).toHaveText('Preparing hosted package…');
   await expect(exportZip).toBeFocused();await expect(exportZip).toBeDisabled();
   await page.keyboard.press('Enter');await page.keyboard.press('Space');
   await expect.poll(()=>requestsForPlayer).toBe(1);expect(downloads).toBe(0);
  }finally{resume();}
  const archive=await download;
- await expect(publish.getByRole('status')).toHaveText('Hosted website ZIP download started.');
+ await expect(publish.locator('[aria-live="polite"]')).toHaveText('Hosted website ZIP download started.');
  await expect(exportZip).toBeFocused();await expect(exportZip).toBeEnabled();
  expect(downloads).toBe(1);expect(archive.suggestedFilename()).toBe('game-studio-hosted.zip');
  const files=unzipStored(await readFile((await archive.path())!));
