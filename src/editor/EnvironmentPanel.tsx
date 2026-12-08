@@ -1,6 +1,45 @@
-import {useState} from 'react';
+import {useId,useRef,useState} from 'react';
 import type {SceneData} from '../core/scenes';
-import {readEnvironment,defaultEnvironment,defaultFogRange,MAX_FOG_DISTANCE,validFogRange,environmentPresets,type Environment} from '../core/environment';
+import {readEnvironment,defaultEnvironment,defaultFogRange,MAX_FOG_DISTANCE,validFogRange,environmentPresets,type Environment,type FogRange} from '../core/environment';
+function FogDistanceEditor({range,onApply}:{range:FogRange;onApply:(range:FogRange)=>void}){
+ const base=`${range.start}:${range.end}`;
+ const [previousBase,setPreviousBase]=useState(base);
+ const [draft,setDraft]=useState<{base:string;start:string;end:string}>();
+ const [problem,setProblem]=useState<{base:string;message:string;field:'start'|'end'}>();
+ const startField=useRef<HTMLInputElement>(null),endField=useRef<HTMLInputElement>(null);
+ const help=useId(),feedback=useId();
+ if(base!==previousBase){
+  setPreviousBase(base);setDraft(undefined);setProblem(undefined);
+ }
+ const values=draft?.base===base?draft:{base,start:String(range.start),end:String(range.end)};
+ const issue=problem?.base===base?problem:undefined;
+ const changed=values.start!==String(range.start)||values.end!==String(range.end);
+ function apply(){
+  if(!changed)return;
+  const start=values.start.trim()?Number(values.start):NaN;
+  const end=values.end.trim()?Number(values.end):NaN;
+  const next={start,end};
+  if(!validFogRange(next)){
+   const field=!Number.isFinite(start)||start<0||start>=MAX_FOG_DISTANCE?'start':'end';
+   setProblem({base,message:`Enter two distances from 0 to ${MAX_FOG_DISTANCE}. The end must be greater than the start.`,field});
+   (field==='start'?startField:endField).current?.focus();
+   return;
+  }
+  startField.current?.focus({preventScroll:true});
+  setDraft(undefined);setProblem(undefined);
+  if(next.start!==range.start||next.end!==range.end)onApply(next);
+ }
+ return <>
+  {(['start','end'] as const).map(key=><label key={key}>{key==='start'?'Fog starts at':'Fog fully covers at'}<input
+   ref={key==='start'?startField:endField} type="number" min="0" max={MAX_FOG_DISTANCE} step="any"
+   aria-describedby={issue?.field===key?`${help} ${feedback}`:help} aria-invalid={issue?.field===key||undefined} value={values[key]}
+   onChange={e=>{setDraft({...values,[key]:e.target.value});setProblem(undefined);}}
+   onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();apply();}}}/></label>)}
+  <p className="hint" id={help}>Distances use scene units from the camera. Apply both together to update the scene.</p>
+  <button type="button" disabled={!changed} onClick={apply}>Apply fog distances</button>
+  {issue&&<p id={feedback} role="alert">{issue.message}</p>}
+ </>;
+}
 export function EnvironmentPanel({value,onChange,disabled,otherLevels}:{value?:Environment;otherLevels:SceneData[];onChange:(e:Environment)=>void;disabled:boolean}){
  const env=value??defaultEnvironment;
  const [sourceId,setSourceId]=useState('');
@@ -23,13 +62,7 @@ export function EnvironmentPanel({value,onChange,disabled,otherLevels}:{value?:E
   const {fogRange:_,...base}=env;
   onChange(e.target.value==='linear'?{...base,fogRange:{...defaultFogRange}}:base);
  }}><option value="exponential">Exponential density</option><option value="linear">Linear distance</option></select></label>
- {env.fogRange&&<>
-  {(['start','end'] as const).map(key=><label key={key}>{key==='start'?'Fog starts at':'Fog fully covers at'}<input type="number" min="0" max={MAX_FOG_DISTANCE} step="any" value={env.fogRange![key]} onChange={e=>{
-   const fogRange={...env.fogRange!,[key]:e.target.valueAsNumber};
-   if(validFogRange(fogRange))onChange({...env,fogRange});
-  }}/></label>)}
-  <p className="hint">Distances use scene units from the camera. The start must be closer than the end.</p>
- </>}
+ {env.fogRange&&<FogDistanceEditor range={env.fogRange} onApply={fogRange=>onChange({...env,fogRange})}/>}
  {values.filter(([key])=>key!=='fogDensity'||!env.fogRange).map(([key,label,min,max,step])=><label key={key}>{label} · {env[key].toFixed(step<.01?3:step<1?2:0)}<input type="range" min={min} max={max} step={step} value={env[key]} onChange={e=>onChange({...env,[key]:e.target.valueAsNumber})}/></label>)}
  <button onClick={()=>onChange({...defaultEnvironment})}>Reset environment</button></fieldset>;
 }
