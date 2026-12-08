@@ -108,6 +108,16 @@ export async function verifyArtifactPreview(root,revision){
   await new Promise((resolve,reject)=>httpServer.close(error=>error?reject(error):resolve()));
  }
 }
+export async function verifyReleasePairPreview(candidateRoot,candidateRevision,rollbackRoot,rollbackRevision){
+ verifyReleasePair(candidateRoot,candidateRevision,rollbackRoot,rollbackRevision);
+ const verify=async(label,root,revision)=>{
+  try{return await verifyArtifactPreview(root,revision);}
+  catch(error){throw Error(label+' preview failed: '+error.message,{cause:error});}
+ };
+ const candidate=await verify('Candidate',candidateRoot,candidateRevision);
+ const rollback=await verify('Rollback',rollbackRoot,rollbackRevision);
+ return {candidate,rollback};
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  const [mode,root='dist',expected,rollbackRoot,rollbackRevision]=process.argv.slice(2);
  if(mode==='verify-rebuild'){
@@ -122,6 +132,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   if(process.argv.length!==5||!exactRevision(expected))throw Error('Usage: node scripts/static-release.mjs verify-preview directory expected-sha');
   const {revision,verifiedResponses}=await verifyArtifactPreview(root,expected);
   console.log('verify-preview: '+verifiedResponses+' verified responses for '+revision);
+ }else if(mode==='verify-preview-pair'){
+  if(process.argv.length!==7)throw Error('Usage: node scripts/static-release.mjs verify-preview-pair candidate-dir candidate-sha rollback-dir rollback-sha');
+  const {candidate,rollback}=await verifyReleasePairPreview(root,expected,rollbackRoot,rollbackRevision);
+  console.log('verify-preview-pair: candidate '+candidate.revision+' ('+candidate.verifiedResponses+' HTTP responses); rollback '+rollback.revision+' ('+rollback.verifiedResponses+' HTTP responses)');
  }else if(mode==='verify-pair'){
   if(process.argv.length!==7)throw Error('Usage: node scripts/static-release.mjs verify-pair candidate-dir candidate-sha rollback-dir rollback-sha');
   const {candidate,rollback}=verifyReleasePair(root,expected,rollbackRoot,rollbackRevision);
