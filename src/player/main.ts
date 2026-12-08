@@ -1,4 +1,4 @@
-import {defaultPresentation,hudBackdrop,hudLines,timerText} from '../core/presentation';
+import {defaultPresentation,hudBackdrop,hudFontSize,hudLines,timerText} from '../core/presentation';
 import {makeProgress,readProgress,projectFingerprint,keepBestProgress,type CampaignProgress} from '../runtime/progress';
 import {campaign} from '../core/scenes';
 import {bindTouchControls} from '../runtime/controls';
@@ -75,8 +75,8 @@ async function main(){
  if(life.signal.aborted){viewport.dispose();return;}
  const gameControls=controls?bindTouchControls(controls,(c,a)=>viewport.setControl(c,a),viewport.requestVirtualJump):undefined;
  dispose=()=>{gameControls?.dispose();viewport.dispose();};
- const settings=current.presentation??defaultPresentation,backdrop=hudBackdrop(settings)??'';hud.style.color=settings.hudColor;hud.style.backgroundColor=backdrop;
- const timer=document.querySelector<HTMLElement>('#timer')!;timer.hidden=!settings.showTimer;timer.style.color=settings.hudColor;timer.style.backgroundColor=backdrop;
+ const settings=current.presentation??defaultPresentation,backdrop=hudBackdrop(settings)??'',fontSize=hudFontSize(settings)??'';hud.style.fontSize=fontSize;hud.style.color=settings.hudColor;hud.style.backgroundColor=backdrop;
+ const timer=document.querySelector<HTMLElement>('#timer')!;timer.hidden=!settings.showTimer;timer.style.fontSize=fontSize;timer.style.color=settings.hudColor;timer.style.backgroundColor=backdrop;
  let resumeAfterGraphics=false,deferredTransferFocus:HTMLButtonElement|HTMLInputElement|null=null;
  const canReturnFocus=(control:HTMLElement)=>{
   const focus=document.activeElement;

@@ -5,6 +5,10 @@ export function PresentationPanel({value,onChange,disabled}:{value?:Presentation
  <label>Camera mode<select value={p.camera} onChange={e=>onChange({...p,camera:e.target.value as Presentation['camera']})}><option value="follow">Follow</option><option value="overhead">Overhead</option></select></label>
  <label>Camera distance<input type="range" min="4" max="40" step=".5" value={p.distance} onChange={e=>onChange({...p,distance:e.target.valueAsNumber})}/>{p.distance}</label>
  <label>HUD title<input maxLength={100} value={p.hudTitle} onChange={e=>onChange({...p,hudTitle:e.target.value})}/></label>
+ <label>HUD text size<select value={p.hudSize??'standard'} onChange={e=>{
+  const {hudSize:_,...base}=p;const size=e.target.value;
+  onChange(size==='large'||size==='extra-large'?{...base,hudSize:size}:base);
+ }}><option value="standard">Standard</option><option value="large">Large</option><option value="extra-large">Extra large</option></select></label>
  <label>HUD text color<input type="color" value={p.hudColor} onChange={e=>onChange({...p,hudColor:e.target.value})}/></label>
  <label><input type="checkbox" checked={!!p.contrastBackdrop} onChange={e=>{
   const {contrastBackdrop:_,...base}=p;
