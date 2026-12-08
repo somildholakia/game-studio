@@ -1,5 +1,5 @@
 import {createServer} from 'node:http';
-import {performance} from 'node:perf_hooks';
+import {monitorEventLoopDelay,performance} from 'node:perf_hooks';
 import {execFileSync} from 'node:child_process';
 import {availableParallelism} from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -25,6 +25,7 @@ function checkoutEvidence(){
  return {sha:null,trackedChanges:null};
 }
 let calls=0,updates=0,bytes=0;
+const delayResolutionMs=20,loopDelay=monitorEventLoopDelay({resolution:delayResolutionMs});
 async function call(body,expected=200,measure=false){
  const start=performance.now();
  const res=await fetch(origin+'/api/rooms',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
@@ -45,7 +46,9 @@ try{
  }
  await call(initial('create','Over capacity'),429);
  await call(initial('join','Over capacity',rooms[0][0].code),409);
- const started=performance.now(),cpuBefore=process.cpuUsage(),rssStartBytes=process.memoryUsage.rss();
+ const started=performance.now(),cpuBefore=process.cpuUsage(),loopBefore=performance.eventLoopUtilization(),rssStartBytes=process.memoryUsage.rss();
+ let rssBoundaryMaxBytes=rssStartBytes,rssEndBytes=rssStartBytes,rssBoundarySamples=1;
+ loopDelay.enable();
  for(let sequence=0;sequence<rounds;sequence++){
   await sleep(110);
   await Promise.all(rooms.flatMap((members,i)=>members.map(async(m,j)=>{
@@ -56,8 +59,15 @@ try{
    assert.ok(data.peers.every(x=>!Object.hasOwn(x,'token')&&x.name.startsWith('R'+i+'-')));
    updates++;
   })));
+  rssEndBytes=process.memoryUsage.rss();
+  rssBoundaryMaxBytes=Math.max(rssBoundaryMaxBytes,rssEndBytes);
+  rssBoundarySamples++;
  }
- const elapsed=performance.now()-started,cpu=process.cpuUsage(cpuBefore),rssEndBytes=process.memoryUsage.rss();
+ const elapsed=performance.now()-started,cpu=process.cpuUsage(cpuBefore);
+ const eventLoopUtilization=Math.round(performance.eventLoopUtilization(loopBefore).utilization*10000)/10000;
+ loopDelay.disable();
+ const eventLoopDelaySamples=loopDelay.count;
+ const eventLoopDelayP95Ms=eventLoopDelaySamples?Math.round(loopDelay.percentile(95)/10000)/100:null;
  const a=rooms[0][0],b=rooms[1][0];
  await call({action:'update',code:b.code,id:a.id,token:a.token,sequence:rounds,position:[0,1,0]},403);
  await call({action:'update',code:a.code,id:a.id,token:a.token,sequence:rounds-1,position:[0,1,0]},400);
@@ -70,15 +80,15 @@ try{
  assert.equal(updates,budget.updates);
  assert.ok(percentile(.95)<budget.p95Ms,'Loopback p95 exceeded the generous CI regression budget');
  const report={
-  version:2,scope:'local loopback presence; no WAN or authoritative gameplay',checkout:checkoutEvidence(),node:process.version,
+  version:3,scope:'local loopback presence; no WAN or authoritative gameplay',checkout:checkoutEvidence(),node:process.version,
   environment:{platform:process.platform,arch:process.arch,availableParallelism:availableParallelism()},
   rooms:roomCount,clients:roomCount*membersPerRoom,rounds,updates,calls,responseBytes:bytes,statusCounts,
   elapsedMs:Math.round(elapsed),updatesPerSecond:Math.round(updates/elapsed*1000),
   p50Ms:Math.round(percentile(.50)),p95Ms:Math.round(percentile(.95)),p99Ms:Math.round(percentile(.99)),maxMs:Math.round(latency.at(-1)),
-  resources:{cpuUserMs:Math.round(cpu.user/1000),cpuSystemMs:Math.round(cpu.system/1000),rssStartBytes,rssEndBytes},
+  resources:{cpuUserMs:Math.round(cpu.user/1000),cpuSystemMs:Math.round(cpu.system/1000),rssStartBytes,rssEndBytes,rssBoundaryMaxBytes,rssBoundarySamples,eventLoopUtilization,eventLoopDelayP95Ms,eventLoopDelaySamples,eventLoopDelayResolutionMs:delayResolutionMs},
   budget
  };
  const evidence=JSON.stringify(report,null,2);
  console.log(evidence);
  if(process.argv[2]){mkdirSync(dirname(process.argv[2]),{recursive:true});writeFileSync(process.argv[2],evidence+'\n');}
-}finally{await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});}
+}finally{loopDelay.disable();await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});}
