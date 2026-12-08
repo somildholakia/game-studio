@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url';
 import {defaultAudio} from '../src/runtime/audio';
 import type {Project} from '../src/core/project';
 
-type CapturedAudio=Window&{toneStarts:number[];audioResume:string[];lastAudioContext?:BaseAudioContext};
+type CapturedAudio=Window&{toneStarts:number[];audioResume:string[];gainTargets:number[];lastAudioContext?:BaseAudioContext};
 const ruleAudio=777;
 const heard=(page:Page)=>page.evaluate(frequency=>(window as CapturedAudio).toneStarts.filter(tone=>tone===frequency),ruleAudio);
 
@@ -22,12 +22,20 @@ async function walkZones(page:Page,hud:Locator){
   const state=window as CapturedAudio;
   return {matching:state.toneStarts.filter(frequency=>frequency===expected),started:state.toneStarts,resume:state.audioResume,context:state.lastAudioContext?.state};
  },ruleAudio),{message:'the selected cue reaches a real Web Audio oscillator'}).toMatchObject({matching:[ruleAudio]});
+ const audible=await page.evaluate(()=>(window as CapturedAudio).gainTargets.filter(n=>n>.0001));
+ expect(audible).toHaveLength(2);
+ expect(audible[0]).toBeCloseTo(.036,6); // Other events retain the master level.
+ expect(audible[1]).toBeCloseTo(.009,6); // Master .2 * event .25 * tone envelope .18.
 }
 
 test('author a source-scoped sound rule and play the same cue in editor and downloaded play',async({page},testInfo)=>{
  await page.addInitScript(()=>{
   const capture=window as CapturedAudio;
-  capture.toneStarts=[];capture.audioResume=[];
+  capture.toneStarts=[];capture.audioResume=[];capture.gainTargets=[];
+  const ramp=AudioParam.prototype.exponentialRampToValueAtTime;
+  AudioParam.prototype.exponentialRampToValueAtTime=function(value:number,time:number){
+   const result=ramp.call(this,value,time);capture.gainTargets.push(value);return result;
+  };
   const resume=AudioContext.prototype.resume;
   AudioContext.prototype.resume=function(){
    capture.audioResume.push('requested: '+this.state);
@@ -70,9 +78,17 @@ test('author a source-scoped sound rule and play the same cue in editor and down
  await rule.getByLabel('Sound cue').selectOption('checkpoint');
  await rule.getByLabel('Run once per life',{exact:true}).check();
  await page.getByLabel('Enable game sounds',{exact:true}).check();
+ const audio=page.getByRole('group',{name:'Audio Studio · Event sounds',exact:true});
+ await audio.getByRole('combobox',{name:'Sound event',exact:true}).selectOption('checkpoint');
+ const level=audio.getByRole('slider',{name:'Event sound volume',exact:true});
+ await level.focus();await page.keyboard.press('Home');
+ for(let step=0;step<5;step++)await page.keyboard.press('ArrowRight');
+ await expect(level).toHaveAttribute('aria-valuetext','25 percent');
  await expect(page.locator('footer')).toContainText('Saved on this device');
  await page.reload();
  await expect(rule.getByLabel('Sound cue')).toHaveValue('checkpoint');
+ await audio.getByRole('combobox',{name:'Sound event',exact:true}).selectOption('checkpoint');
+ await expect(level).toHaveValue('0.25');
  await expect(rule.getByLabel('Event object',{exact:true})).toHaveValue('sound');
  await page.getByRole('button',{name:'▶ Play',exact:true}).click();
  await walkZones(page,page.getByRole('status'));
