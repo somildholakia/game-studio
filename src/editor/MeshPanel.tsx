@@ -1,5 +1,5 @@
 import {SculptPanel} from './SculptPanel';
-import {extrudeFace,reverseFace,orientMeshFaces,mirrorMesh,weldVertices,cleanMesh,reverseMesh,smoothSubdivision,fitMeshLongestSide,meshSurfaceDimensions,meshToObj,meshFromObj} from '../core/meshOperations';
+import {extrudeFace,reverseFace,orientMeshFaces,mirrorMesh,weldVertices,cleanMesh,reverseMesh,smoothSubdivision,fitMeshLongestSide,alignMeshToPivot,meshSurfaceDimensions,meshToObj,meshFromObj} from '../core/meshOperations';
 import {useState,useEffect,useRef} from 'react';
 import {readMesh,deleteVertex,subdivideFace,subdivideMesh,MAX_VERTICES,MAX_TRIANGLES,type MeshData} from '../core/mesh';
 import type {Vec3} from '../core/project';
@@ -10,7 +10,7 @@ export function MeshPanel({mesh,onChange,onError,selected,onSelect,picking,onPic
  const latestChange=useRef(onChange);latestChange.current=onChange;
  const [windingNote,setWindingNote]=useState<{mesh:MeshData;text:string;error?:true}|null>(null);
  const [fitSize,setFitSize]=useState('1');
- const dimensions=meshSurfaceDimensions(mesh).size;
+ const {center,size:dimensions}=meshSurfaceDimensions(mesh);
  const [distance,setDistance]=useState(.25);const [tolerance,setTolerance]=useState(.001);
  const setSelected=onSelect;const [face,setFace]=useState(0);const [indices,setIndices]=useState<[number,number,number]>([0,1,2]);
  const index=Math.min(selected,mesh.vertices.length-1);const fi=Math.min(face,mesh.triangles.length-1);const v=mesh.vertices[index];
@@ -41,6 +41,15 @@ export function MeshPanel({mesh,onChange,onError,selected,onSelect,picking,onPic
  <label>Target longest side<input type="number" min=".01" max="1000" step="any" value={fitSize} onChange={e=>setFitSize(e.target.value)}/></label>
  <button type="button" disabled={!fitSize} onClick={()=>{try{const next=fitMeshLongestSide(mesh,Number(fitSize));if(next!==mesh)onChange(next);}catch(err){onError(String(err));}}}>Fit longest side</button>
  <p className="hint">Resize the local geometry uniformly around its bounds center. Object position, scale, and triangle order stay the same.</p>
+ </fieldset><fieldset><legend>Align geometry to pivot</legend>
+ <p>Surface center: {center.map(n=>n.toFixed(2)).join(', ')} · Bottom Y: {(center[1]-dimensions[1]/2).toFixed(2)}</p>
+ <button type="button" aria-disabled={center.every(n=>n===0)} onClick={()=>{
+  try{const next=alignMeshToPivot(mesh,'center');if(next!==mesh)onChange(next);}catch(err){onError(String(err));}
+ }}>Center geometry on pivot</button>
+ <button type="button" aria-disabled={center[0]===0&&center[2]===0&&center[1]-dimensions[1]/2===0} onClick={()=>{
+  try{const next=alignMeshToPivot(mesh,'base');if(next!==mesh)onChange(next);}catch(err){onError(String(err));}
+ }}>Put mesh base at pivot</button>
+ <p className="hint">Moves the mesh vertices, not the object transform. The base option centers X/Z and moves the lowest surface Y to zero.</p>
  </fieldset><button disabled={mesh.triangles.length*4>MAX_TRIANGLES||mesh.vertices.length>=MAX_VERTICES} onClick={()=>apply(()=>subdivideMesh(mesh))}>Subdivide entire mesh</button><button disabled={mesh.triangles.length*4>MAX_TRIANGLES||mesh.vertices.length>=MAX_VERTICES} onClick={()=>apply(()=>smoothSubdivision(mesh))}>Smooth subdivision</button><p className="hint">Adds shared edge midpoints and splits each triangle into four without smoothing the shape. Smooth subdivision rounds a clean, consistently oriented manifold mesh using Loop subdivision weights.</p>{([0,1,2] as const).map(axis=><button key={axis} onClick={()=>apply(()=>mirrorMesh(mesh,axis))}>Mirror {['X','Y','Z'][axis]}</button>)}<label>Weld tolerance<input type="number" min=".00001" max=".1" step=".001" value={tolerance} onChange={e=>{if(Number.isFinite(e.target.valueAsNumber))setTolerance(e.target.valueAsNumber);}}/></label><button onClick={()=>apply(()=>weldVertices(mesh,tolerance))}>Weld nearby vertices</button><button onClick={()=>{try{const next=cleanMesh(mesh);if(next.vertices.length!==mesh.vertices.length||next.triangles.length!==mesh.triangles.length){onChange(next);setSelected(0);setFace(0);setIndices([0,1,2]);}}catch(e){onError(String(e));}}}>Clean mesh</button><button onClick={()=>apply(()=>reverseMesh(mesh))}>Reverse all face normals</button><button type="button" onClick={()=>{
   try{const next=orientMeshFaces(mesh);if(next!==mesh){onChange(next);setWindingNote(null);}
    else setWindingNote({mesh,text:'Shared edges already have consistent winding.'});}
