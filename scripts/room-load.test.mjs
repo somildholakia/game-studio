@@ -11,7 +11,7 @@ test('real room load command records reproducible, redacted local capacity evide
  const stdout=execFileSync(process.execPath,['scripts/room-load.mjs',path],{encoding:'utf8',timeout:60000,env:{...process.env,UNUSED_BENCHMARK_SECRET:'never-in-a-report'}});
  const report=JSON.parse(stdout),file=JSON.parse(await readFile(path,'utf8'));
  assert.deepEqual(report,file);assert.match(report.scope,/loopback/);assert.match(report.scope,/no WAN/);
- assert.equal(report.version,2);assert.equal(report.checkout.sha,execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim());
+ assert.equal(report.version,3);assert.equal(report.checkout.sha,execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim());
  assert.equal(typeof report.checkout.trackedChanges,'boolean');
  assert.ok(report.environment.availableParallelism>=1);assert.equal(report.environment.platform,process.platform);
  assert.equal(report.rooms,32);assert.equal(report.clients,256);assert.equal(report.rounds,8);assert.equal(report.updates,2048);
@@ -20,6 +20,12 @@ test('real room load command records reproducible, redacted local capacity evide
  assert.ok(report.p50Ms<=report.p95Ms&&report.p95Ms<=report.p99Ms&&report.p99Ms<=report.maxMs);
  assert.equal(report.budget.p95Ms,3000);assert.equal(report.budget.updates,2048);
  assert.ok(report.resources.cpuUserMs+report.resources.cpuSystemMs>=0);
- assert.ok(report.resources.rssStartBytes>0&&report.resources.rssEndBytes>0);
+ const resources=report.resources;
+ assert.ok(resources.rssStartBytes>0&&resources.rssEndBytes>0);
+ assert.equal(resources.rssBoundarySamples,report.rounds+1);
+ assert.ok(resources.rssBoundaryMaxBytes>=Math.max(resources.rssStartBytes,resources.rssEndBytes));
+ assert.ok(Number.isFinite(resources.eventLoopUtilization)&&resources.eventLoopUtilization>=0&&resources.eventLoopUtilization<=1);
+ assert.equal(resources.eventLoopDelayResolutionMs,20);
+ assert.ok(resources.eventLoopDelaySamples>0&&Number.isFinite(resources.eventLoopDelayP95Ms)&&resources.eventLoopDelayP95Ms>=0);
  assert.doesNotMatch(stdout,/never-in-a-report|127\.0\.0\.1|privateToken|"token"|"code"|abc-12345678-abcdef12/);
 });
