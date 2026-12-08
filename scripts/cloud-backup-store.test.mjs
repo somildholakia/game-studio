@@ -71,6 +71,34 @@ test('recovery evidence reopens all three revisions and does not depend on prima
  const report=await runCloudRecoveryDrill({primary,secondary,replacement,tenant:'safe-drill'});
  assert.equal(report.verifiedRevisions,3);assert.equal(report.copy.indexSha,report.restored.indexSha);
 });
+test('recovery drill does not access replacement when the verified secondary has advanced',async()=>{
+ const primary=objects(),secondary=objects(),tenant='advanced-secondary',secondaryStore=createCloudBackupStore(secondary);
+ const indexKey='studio/'+tenant+'/index.json';
+ let publishedIndexReads=0,advanced=false,replacementAccess=0;
+ const replica={
+  put:secondary.put,
+  async get(key,max){
+   const observed=await secondary.get(key,max);
+   // Return the snapshot read by the copy's final index verification. Once
+   // served, the primary-to-secondary receipt is valid but already stale.
+   if(key===indexKey&&observed&&++publishedIndexReads===2){
+    await secondaryStore.append(tenant,'synthetic-game',2,b({name:'New revision before failover'}));
+    advanced=true;
+   }
+   return observed;
+  }
+ };
+ const target=objects();
+ const replacement={
+  async get(...args){replacementAccess++;return target.get(...args);},
+  async put(...args){replacementAccess++;return target.put(...args);}
+ };
+ await assert.rejects(runCloudRecoveryDrill({primary,secondary:replica,replacement,tenant}),error=>error.status===409&&/expected index digest/.test(error.message));
+ assert.equal(advanced,true);
+ assert.equal((await secondaryStore.list(tenant,'synthetic-game')).length,3);
+ assert.equal(replacementAccess,0);
+ assert.equal(target.data.size,0);
+});
 test('recovery evidence rejects a restored head acknowledged but never persisted',async()=>{
  const replacement=objects(),put=replacement.put;let dropped=false;
  replacement.put=async(key,bytes,expected)=>{
