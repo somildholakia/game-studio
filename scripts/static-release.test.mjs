@@ -98,3 +98,16 @@ test('verify-preview serves an extracted package through real Vite and exits',as
  writeFileSync(join(root,'assets/app.js'),'console.log(2)');
  await assert.rejects(run(),{stderr:/do not match manifest/});
 });
+
+test('verify-preview-pair pins and serves both different archives before reporting success',async t=>{
+ const candidate=fixture(t),rollback=fixture(t),first='a'.repeat(40),second='b'.repeat(40);
+ writeFileSync(join(rollback,'assets/app.js'),'console.log(0)');
+ writeFileSync(join(rollback,'README.txt'),'previous release');
+ writeManifest(candidate,first);writeManifest(rollback,second);
+ const run=(a=candidate,b=rollback,rev=second)=>runFile(process.execPath,[releaseCli,'verify-preview-pair',a,first,b,rev],{timeout:10000});
+ assert.match((await run()).stdout,new RegExp('candidate '+first+' \\(4 HTTP responses\\); rollback '+second+' \\(5 HTTP responses\\)'));
+ await assert.rejects(run(rollback,candidate),{stderr:/Release revision mismatch/});
+ await assert.rejects(run(candidate,rollback,first),{stderr:/must be different revisions/});
+ writeFileSync(join(rollback,'assets/app.js'),'console.log(9)');
+ await assert.rejects(run(),error=>!error.stdout&&/do not match manifest/.test(error.stderr));
+});
