@@ -31,7 +31,7 @@ test('edit a synthesized fallback without replacing its WAV',async({page})=>{
  await page.getByRole('button',{name:'Redo',exact:true}).click();
  await expect(frequency).toHaveValue(String(original+1));
  await audio.getByText('Copy a synthesized tone',{exact:true}).click({timeout:4000});
- const source=audio.getByRole('combobox',{name:'Source sound event',exact:true});
+ const source=audio.getByRole('combobox',{name:'Tone source',exact:true});
  await expect(source.getByRole('option',{name:'collect',exact:true})).toHaveCount(0);
  await source.selectOption('jump');
  const copy=audio.getByRole('button',{name:'Copy tone into this event',exact:true});

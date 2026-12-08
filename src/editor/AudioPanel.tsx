@@ -54,7 +54,7 @@ export function AudioPanel({value,onChange,disabled}:{value?:AudioSettings;onCha
  <label>Duration (seconds)<input type="range" min=".03" max="1" step=".01" value={tone.duration} onChange={e=>update({duration:e.target.valueAsNumber})}/>{tone.duration}</label>
  <label>Waveform<select value={tone.wave} onChange={e=>update({wave:e.target.value as OscillatorType})}>{['sine','triangle','square','sawtooth'].map(w=><option key={w}>{w}</option>)}</select></label>
  <details><summary>Copy a synthesized tone</summary>
-  <label>Source sound event<select value={toneSource} onChange={event=>setToneSource(event.target.value as Cue|'')}>
+  <label>Tone source<select value={toneSource} onChange={event=>setToneSource(event.target.value as Cue|'')}>
    <option value="">Choose another event</option>{cues.filter(event=>event!==cue).map(event=><option key={event}>{event}</option>)}
   </select></label>
   <button type="button" aria-disabled={!sourceTone||matchingTone||busy} onClick={copyTone}>Copy tone into this event</button>
