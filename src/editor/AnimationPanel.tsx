@@ -1,7 +1,7 @@
 import {useRef,useState} from 'react';
-import {capture,copyKeyframe,retimeKeyframe,scaleClipDuration,reverseClip,type Clip,type Pose,type Interpolation} from '../core/animation';
+import {canAnimateTransform,capture,copyTranslationPath,copyKeyframe,retimeKeyframe,scaleClipDuration,reverseClip,type Clip,type Pose,type Interpolation} from '../core/animation';
 import type {Entity} from '../core/project';
-export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entity:Entity;onChange:(clip:Clip|undefined)=>void;onPose:(pose:Pose)=>void;preview:number|null;onPreview:(time:number|null)=>void}){
+export function AnimationPanel({entity,sources,onChange,onPose,preview,onPreview}:{entity:Entity;sources:Entity[];onChange:(clip:Clip|undefined)=>void;onPose:(pose:Pose)=>void;preview:number|null;onPreview:(time:number|null)=>void}){
  const [time,setTime]=useState(1);const clip=entity.animation;
  const duration=clip?.keys.at(-1)?.time??0;
  const [chosen,setChosen]=useState<number|null>(null),[destination,setDestination]=useState(''),[retimeError,setRetimeError]=useState('');
@@ -10,6 +10,24 @@ export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entit
  const [durationDraft,setDurationDraft]=useState(''),[durationError,setDurationError]=useState('');
  const [chosenCopy,setChosenCopy]=useState<number|null>(null),[copyDestination,setCopyDestination]=useState(''),[copyError,setCopyError]=useState('');
  const copyInput=useRef<HTMLInputElement>(null);
+ const [pathSource,setPathSource]=useState(''),[pathError,setPathError]=useState('');
+ const [pathCopied,setPathCopied]=useState(false);
+ const copiedStatus=useRef<HTMLParagraphElement>(null);
+ const eligibleSources=clip||!canAnimateTransform(entity)?[]:sources.filter(source=>{
+  const keys=source.animation?.keys;
+  return source.id!==entity.id&&canAnimateTransform(source)&&keys?.some(key=>key.position.some((coordinate,axis)=>coordinate!==keys[0].position[axis]));
+ });
+ const nameCounts=new Map<string,number>();
+ for(const source of eligibleSources)nameCounts.set(source.name,(nameCounts.get(source.name)??0)+1);
+ const donor=eligibleSources.find(source=>source.id===pathSource);
+ function applyTranslationPath(){
+  if(clip||!donor?.animation)return;
+  try{
+   const next=copyTranslationPath(donor.animation,entity);
+   setPathCopied(true);setPathError('');onPreview(null);onChange(next);
+   requestAnimationFrame(()=>copiedStatus.current?.focus({preventScroll:true}));
+  }catch(error){setPathError(error instanceof Error?error.message:String(error));}
+ }
  const [reverseError,setReverseError]=useState('');
  const copyFrom=clip?.keys.find(key=>key.time===chosenCopy)?.time??clip?.keys[0]?.time;
  function commitCopy(){
@@ -56,8 +74,18 @@ export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entit
    onChange(next);setDurationDraft('');setDurationError('');
   }catch(error){setDurationError(error instanceof Error?error.message:String(error));}
  }
- return <fieldset disabled={entity.kind==='ground'||entity.kind==='terrain'||(!!entity.role&&entity.role!=='decoration')}><legend>Animation Studio · Transform timeline</legend><p className="hint">Animate decorative objects. Capture the current transform, then move or rotate the object and capture another pose.</p>
- {!clip?<button onClick={()=>onChange(capture(entity,0))}>Create animation at 0s</button>:<>
+ return <fieldset disabled={!canAnimateTransform(entity)}><legend>Animation Studio · Transform timeline</legend><p className="hint">Animate decorative objects. Capture the current transform, then move or rotate the object and capture another pose.</p>
+ {!clip?<><button onClick={()=>{setPathCopied(false);onChange(capture(entity,0));}}>Create animation at 0s</button>
+ {eligibleSources.length>0&&<details><summary>Reuse a movement path</summary>
+  <p className="hint">Copy another object's movement relative to this object's current position. Keep this object's rotation and scale, and inherit the source's timing and loop settings.</p>
+  <label>Movement path source<select value={donor?.id??''} onChange={event=>{setPathSource(event.target.value);setPathError('');}}>
+   <option value="">Select an object</option>
+   {eligibleSources.map((source,index)=><option key={source.id} value={source.id}>{source.name}{(nameCounts.get(source.name)??0)>1?` (object ${index+1})`:''}</option>)}
+  </select></label>
+  <button type="button" disabled={!donor} onClick={applyTranslationPath}>Copy movement path</button>
+  {pathError&&<p role="alert">{pathError}</p>}
+ </details>}</>:<>
+ {pathCopied&&<p role="status" ref={copiedStatus} tabIndex={-1}>Movement path copied. Preview it below.</p>}
  <label><input type="checkbox" checked={clip.loop} onChange={e=>onChange({...clip,loop:e.target.checked})}/> Loop during play</label>
  <label>Interpolation<select aria-label="Interpolation" value={clip.interpolation??'linear'} onChange={e=>onChange({...clip,interpolation:e.target.value as Interpolation})}><option value="linear">Linear</option><option value="smooth">Ease in and out</option><option value="step">Stepped</option></select></label>
  <label><input type="checkbox" checked={clip.pingPong??false} disabled={!clip.loop} onChange={e=>onChange({...clip,pingPong:e.target.checked})}/> Ping-pong loop</label>
@@ -103,5 +131,5 @@ export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entit
  </details>}
  <label>Preview · {(preview??0).toFixed(2)}s<input type="range" min="0" max={Math.max(.01,duration)} step=".01" value={Math.min(preview??0,duration)} onChange={e=>onPreview(e.target.valueAsNumber)}/></label>
  <button onClick={()=>onPreview(preview===null?0:null)}>{preview===null?'Preview pose':'Stop preview'}</button>
- <button onClick={()=>{onPreview(null);onChange(undefined);}}>Remove animation</button></>}</fieldset>;
+ <button onClick={()=>{setPathCopied(false);onPreview(null);onChange(undefined);}}>Remove animation</button></>}</fieldset>;
 }

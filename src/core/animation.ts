@@ -62,6 +62,20 @@ export function reverseClip(clip:Clip):Clip{
  });
  return readClip({...clip,keys});
 }
+/** Rebase the source's translation offsets onto a new object without copying its pose. */
+export function copyTranslationPath(source:Clip,target:Pose):Clip{
+ const clip=readClip(source);
+ const origin=clip.keys[0].position;
+ if(!clip.keys.some(key=>key.position.some((coordinate,axis)=>coordinate!==origin[axis])))throw Error('The source has no movement to copy.');
+ return readClip({...clip,keys:clip.keys.map(key=>({
+  time:key.time,
+  position:[target.position[0]+(key.position[0]-origin[0]),target.position[1]+(key.position[1]-origin[1]),target.position[2]+(key.position[2]-origin[2])],
+  rotation:[...target.rotation],scale:[...target.scale],
+ }))});
+}
+export function canAnimateTransform(entity:Pick<Entity,'kind'|'role'>):boolean{
+ return entity.kind!=='ground'&&entity.kind!=='terrain'&&(!entity.role||entity.role==='decoration');
+}
 export function sample(clip:Clip,time:number):Pose{
  const keys=clip.keys;const duration=keys[keys.length-1].time;
  const safeTime=Number.isFinite(time)?time:0;
