@@ -22,6 +22,20 @@ test('find and repair a warning hidden beyond the first diagnostics page',async(
  await expect(result).toHaveText('Showing 101–102 of 102 matching issues.');
  await expect(result).toBeFocused();
  await expect(inspect).toBeVisible();
+ const reportButton=panel.getByRole('button',{name:'Download diagnostics JSON',exact:true});
+ async function readReport(){
+  const pending=page.waitForEvent('download');
+  await reportButton.focus();await page.keyboard.press('Enter');
+  await expect(reportButton).toBeFocused();
+  const report=await pending;
+  expect(report.suggestedFilename()).toBe('game-studio-diagnostics.json');
+  return JSON.parse(await readFile((await report.path())!,'utf8'));
+ }
+ const all=await readReport();
+ expect(all).toMatchObject({format:'game-studio-diagnostics',version:1,filters:{levelId:null,severity:null},totals:{errors:1,warnings:101,matches:102}});
+ expect(all.diagnostics).toHaveLength(102);expect(all).not.toHaveProperty('entities');
+ expect(all.diagnostics.filter((item:{levelId:string})=>item.levelId==='first')).toHaveLength(100);
+ await expect(result).toHaveText('Showing 101–102 of 102 matching issues.');
  await panel.getByRole('button',{name:'Previous diagnostics page',exact:true}).click();
  await expect(inspect).toHaveCount(0);
  const byLevel=panel.getByRole('combobox',{name:'Diagnostic level',exact:true});
@@ -33,11 +47,16 @@ test('find and repair a warning hidden beyond the first diagnostics page',async(
  await bySeverity.selectOption('warning');
  await expect(result).toHaveText('Showing 1–1 of 1 matching issues.');
  await expect(panel.getByText('1 errors · 101 warnings',{exact:true})).toBeVisible();
+ const filtered=await readReport();
+ expect(filtered).toMatchObject({filters:{levelId:'second',severity:'warning'},totals:{errors:1,warnings:101,matches:1}});
+ expect(filtered.diagnostics).toEqual([{severity:'warning',level:'Warehouse',levelId:'second',message:'Object has a zero or near-zero scale: Later object',entityId:issue.id}]);
  await inspect.focus();await page.keyboard.press('Enter');
  await expect(page.getByRole('heading',{name:'Inspector',exact:true})).toBeFocused();
  const scale=page.getByRole('group',{name:'scale',exact:true}).getByRole('spinbutton',{name:'X',exact:true});
  await expect(scale).toHaveValue('0');await scale.fill('1');
  await expect(result).toHaveText('No matching diagnostics.');
+ const empty=await readReport();
+ expect(empty.totals).toEqual({errors:1,warnings:100,matches:0});expect(empty.diagnostics).toEqual([]);
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
  const exported:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
  expect(exported.sceneId).toBe('second');
