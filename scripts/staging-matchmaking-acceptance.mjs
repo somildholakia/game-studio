@@ -1,10 +1,12 @@
 import {open} from 'node:fs/promises';
+import {constants} from 'node:fs';
 import {isAbsolute} from 'node:path';
 import {acceptanceFailureCode,runMatchmakingAcceptance,stagingMatchmakingTransport,validAcceptanceToken} from './staging-matchmaking-acceptance-lib.mjs';
 
 async function readPrivate(path,max){
  if(typeof path!=='string'||!isAbsolute(path))throw Error('Expected a trusted absolute path');
- const file=await open(path,'r');
+ // Check the opened file without waiting for a writer on a named pipe.
+ const file=await open(path,constants.O_RDONLY|constants.O_NONBLOCK);
  try{
   const stat=await file.stat();
   if(!stat.isFile()||stat.size>max||(process.platform!=='win32'&&(stat.mode&0o077)))throw Error('File must be small and private');
