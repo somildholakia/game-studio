@@ -50,11 +50,12 @@ async function main(){
  let index=0,paused=false,generation=0,loading=false,finished=false,progressSelection=0;
  let progress:CampaignProgress={levelIndex:0,completed:false};
  const progressControls=document.querySelector<HTMLElement>('#progress-controls')!;
- const replayLevel=document.createElement('select'),replay=document.createElement('button');
+ const replayLevel=document.createElement('select'),replay=document.createElement('button'),newCampaign=document.createElement('button');
  replay.type='button';replay.textContent='Replay level';
+ newCampaign.type='button';newCampaign.textContent='Start new campaign';
  if(levels.length>1){
   const picker=document.createElement('div'),label=document.createElement('label');
-  label.append('Unlocked level ',replayLevel);picker.append(label,replay);progressControls.append(picker);
+  label.append('Unlocked level ',replayLevel);picker.append(label,replay,newCampaign);progressControls.append(picker);
  }
  let shownLevelCount=-1;
  function updateReplay(reset=false){
@@ -69,6 +70,7 @@ async function main(){
   }
   if(reset)replayLevel.value=String(index);
   replay.disabled=replayLevel.disabled=loading||!graphicsNotice.hidden;
+  newCampaign.disabled=replay.disabled||(!progress.completed&&progress.levelIndex===0);
  }
  const retryGraphics=document.querySelector<HTMLButtonElement>('#retry-renderer')!;let onGraphicsChange=(_lost:boolean)=>{};
  const viewport=await startPlayerRenderer(canvas,hud,retryGraphics,life.signal,(target,antialias)=>mountViewport(target,()=>{},message=>{const error=document.createElement('p');error.setAttribute('role','alert');error.textContent=message;hud.after(error);},undefined,undefined,undefined,lost=>{graphicsNotice.hidden=!lost;onGraphicsChange(lost);},antialias));
@@ -115,15 +117,17 @@ async function main(){
    finished=!!(s.won||s.lost);next.hidden=!s.won||final;pause.disabled=finished||loading||!graphicsNotice.hidden;
   });
  };
- async function go(target:number,trigger:HTMLButtonElement|HTMLInputElement,restored?:CampaignProgress){
+ async function go(target:number,trigger:HTMLButtonElement|HTMLInputElement,{restored,resetCampaign}:{restored?:CampaignProgress;resetCampaign?:true}={}){
   if(loading||!graphicsNotice.hidden||life.signal.aborted)return;
   const origin=document.activeElement===trigger?trigger:null;
   const wasPaused=paused,oldHud=hud.textContent,oldProgress=progress;loading=true;generation++;viewport.setPaused(true);refreshControls();
   if(hosted)hud.textContent='Loading level: '+levels[target].sceneName;
   try{const candidate=target===index?current:await getLevel(target);if(life.signal.aborted)return;if(!graphicsNotice.hidden)throw Error('Graphics unavailable; retry after recovery');current=candidate;index=target;const restoredProgress=restored?keepBestProgress(oldProgress,restored):null;
-   if(restoredProgress)progress=restoredProgress;
+   if(resetCampaign)progress={levelIndex:0,completed:false};
+   else if(restoredProgress)progress=restoredProgress;
    loading=false;play();
-   if(restored&&restoredProgress){
+   if(resetCampaign)progressNotice.textContent='New campaign started. Previously downloaded saves are unchanged.';
+   else if(restored&&restoredProgress){
     const kept=restoredProgress.completed&&!restored.completed?' Kept completed campaign.':restoredProgress.levelIndex>restored.levelIndex?' Kept progress through '+levels[restoredProgress.levelIndex].sceneName+'.':'';
     progressNotice.textContent=(restored.completed?'Loaded completed campaign. Replay: ':'Loaded level: ')+levels[index].sceneName+(kept?'.'+kept:'');
    }}
@@ -146,7 +150,7 @@ async function main(){
    if(selection!==progressSelection||life.signal.aborted)return;
    const saved=readProgress(raw,project,fingerprint);
    if(generation!==before||!graphicsNotice.hidden||loading)throw Error('Game changed during load; try again');
-   await go(saved.levelIndex,load,saved);
+   await go(saved.levelIndex,load,{restored:saved});
   }catch(error){if(selection===progressSelection&&!life.signal.aborted)progressNotice.textContent=String(error);}
  });
  progressControls.hidden=levels.length<2;
@@ -154,6 +158,10 @@ async function main(){
   if(replay.disabled||!replayLevel.value)return;
   const target=Number(replayLevel.value);
   if(Number.isInteger(target)&&target>=0&&target<=progress.levelIndex&&target<levels.length)void go(target,replay);
+ });
+ newCampaign.addEventListener('click',()=>{
+  if(newCampaign.disabled)return;
+  if(window.confirm('Start over at level 1 and reset unlocked levels in this session? Downloaded saves are unchanged.'))void go(0,newCampaign,{resetCampaign:true});
  });
  next.addEventListener('click',()=>{if(!graphicsNotice.hidden||next.hidden||index>=levels.length-1)return;void go(index+1,next);});
  window.addEventListener('pointerdown',viewport.unlockAudio,{once:true});restart.addEventListener('click',play);play();
