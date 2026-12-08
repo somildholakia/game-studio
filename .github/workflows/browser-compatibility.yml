@@ -55,10 +55,35 @@ jobs:
         if: ${{ !cancelled() && matrix.browser == 'chromium' && steps.chromium_shard_one.conclusion != 'skipped' }}
         timeout-minutes: 15
         run: xvfb-run -a npm run test:e2e -- --shard=2/2 --output=test-results/chromium-2
+      # Keep the WebKit required job, browser config, and 15-minute per-shard
+      # deadline. Prove that splitting only changed scheduling, not coverage.
+      - name: Discover WebKit file shards and full suite
+        if: matrix.browser == 'webkit'
+        run: |
+          mkdir -p test-results/webkit-coverage
+          npm run --silent test:e2e -- --list --reporter=json > test-results/webkit-coverage/full.json
+          for shard in 1 2; do
+            npm run --silent test:e2e -- --list --reporter=json --shard="${shard}/2" > "test-results/webkit-coverage/list-${shard}.json"
+          done
+      - name: Run WebKit browser suite (shard 1 of 2)
+        id: webkit_shard_one
+        if: matrix.browser == 'webkit'
+        timeout-minutes: 15
+        run: |
+          PLAYWRIGHT_JSON_OUTPUT_FILE=test-results/webkit-coverage/run-1.json xvfb-run -a npm run test:e2e -- --shard=1/2 --reporter=line,json --output=test-results/webkit-1
+      - name: Run WebKit browser suite (shard 2 of 2)
+        if: ${{ !cancelled() && matrix.browser == 'webkit' && steps.webkit_shard_one.conclusion != 'skipped' }}
+        timeout-minutes: 15
+        run: |
+          PLAYWRIGHT_JSON_OUTPUT_FILE=test-results/webkit-coverage/run-2.json xvfb-run -a npm run test:e2e -- --shard=2/2 --reporter=line,json --output=test-results/webkit-2
+      - name: Verify complete WebKit coverage
+        if: matrix.browser == 'webkit'
+        run: |
+          node scripts/verify-browser-shards.mjs test-results/webkit-coverage/{full,list-1,list-2,run-1,run-2}.json
       - name: Run full browser suite
-        if: matrix.browser != 'chromium'
+        if: matrix.browser == 'firefox'
         # Firefox uses one software-rendered worker. Keep individual test limits unchanged.
-        timeout-minutes: ${{ matrix.browser == 'firefox' && 22 || 15 }}
+        timeout-minutes: 22
         run: |
           if [[ "${GAME_STUDIO_BROWSER}" == "firefox" ]]; then
             # Keep real Web Audio enabled with disposable software output in headless Firefox.
