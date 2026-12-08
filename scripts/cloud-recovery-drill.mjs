@@ -11,8 +11,9 @@ export async function runCloudRecoveryDrill({primary,secondary,replacement,tenan
  const b=await source.append(tenant,project,1,second);
  await assert.rejects(source.append(tenant,project,1,first),e=>e.status===409);
  const copy=await replicateCloudTenant(primary,secondary,tenant);
- // Recovery and verification below must not use the primary.
- const restored=await replicateCloudTenant(secondary,replacement,tenant);
+ // Recover the already verified snapshot without contacting the primary.
+ // A changed replica must fail before the replacement is accessed.
+ const restored=await replicateCloudTenant(secondary,replacement,tenant,{expectedSourceIndexSha:copy.indexSha});
  assert.equal(restored.indexSha,copy.indexSha,'Recovered manifest must match the verified replica');
  const recovered=createCloudBackupStore(replacement);
  const restoredHead=await recovered.restore(tenant,project,1,2);
