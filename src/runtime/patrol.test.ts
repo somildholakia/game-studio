@@ -30,3 +30,22 @@ it('holds a one-way patrol at the source during delay and at the destination aft
  expect(patrolPosition(origin,one,40)).toEqual([6,1,1]);
  for(const mode of ['loop',null,1])expect(()=>readPatrol({...one,mode})).toThrow('Invalid patrol mode');
 });
+
+it('eases each leg without changing endpoints, delay, or legacy speed',()=>{
+ const origin:[number,number,number]=[0,1,0];
+ const base=readPatrol({offset:[16,0,-16],period:8,startDelay:1});
+ const loop=readPatrol({...base,easing:'smooth'});
+ expect(loop.easing).toBe('smooth');
+ expect(patrolPosition(origin,base,2)).toEqual([4,1,-4]);
+ expect(patrolPosition(origin,loop,0)).toEqual(origin);
+ expect(patrolPosition(origin,loop,2)).toEqual([2.5,1,-2.5]);
+ expect(patrolPosition(origin,loop,4)).toEqual([13.5,1,-13.5]);
+ expect(patrolPosition(origin,loop,5)).toEqual([16,1,-16]);
+ expect(patrolPosition(origin,loop,6)).toEqual([13.5,1,-13.5]);
+ expect(patrolPosition(origin,loop,8)).toEqual([2.5,1,-2.5]);
+ expect(patrolPosition(origin,loop,9)).toEqual(origin);
+ const once=readPatrol({...loop,mode:'once'});
+ expect(patrolPosition(origin,once,3)).toEqual([2.5,1,-2.5]);
+ expect(patrolPosition(origin,once,10)).toEqual([16,1,-16]);
+ for(const easing of ['linear','burst',null,1])expect(()=>readPatrol({...base,easing})).toThrow('Invalid patrol easing');
+});
