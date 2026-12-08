@@ -49,6 +49,16 @@ export function AudioPanel({value,onChange,disabled}:{value?:AudioSettings;onCha
  return <fieldset disabled={disabled}><legend>Audio Studio · Event sounds</legend><label><input type="checkbox" checked={audio.enabled} onChange={e=>onChange({...audio,enabled:e.target.checked})}/> Enable game sounds</label>
  <label>Master volume<input type="range" min="0" max="1" step=".01" value={audio.volume} onChange={e=>onChange({...audio,volume:e.target.valueAsNumber})}/></label>
  <label>Sound event<select value={cue} onChange={e=>{cancelAudition();setCue(e.target.value as Cue);setToneSource('');}}>{cues.map(c=><option key={c}>{c}</option>)}</select></label>
+ <label>Event sound volume<input type="range" min="0" max="1" step=".05" value={audio.cueVolumes?.[cue]??1}
+  aria-valuetext={Math.round((audio.cueVolumes?.[cue]??1)*100)+' percent'}
+  onChange={e=>{
+   cancelAudition();
+   const {cueVolumes:prior,...base}=audio,levels={...prior};
+   const value=e.target.valueAsNumber;
+   if(value===1)delete levels[cue];else levels[cue]=value;
+   onChange({...base,...(Object.keys(levels).length?{cueVolumes:levels}:{})});
+  }}/></label>
+ <p className="hint">Balances this event's WAV or synthesized tone against master volume. Zero mutes only this event.</p>
  <button type="button" aria-label="Import WAV effect" aria-busy={busy} aria-disabled={busy} onClick={()=>{if(!importing.current)wavInput.current?.click();}}>{busy?'Importing…':'Import WAV effect'}</button>
  <input ref={wavInput} hidden type="file" accept=".wav,audio/wav" disabled={busy} onChange={e=>void readEffect(e.currentTarget)}/>{sample&&<><p>{sample.name}</p><button type="button" onClick={downloadSample}>Download normalized WAV</button><button onClick={()=>{const samples={...audio.samples};delete samples[cue];onChange({...audio,samples});}}>Remove WAV effect</button></>}<p className="hint">PCM16 WAV effects up to 2 seconds, converted to 16 kHz mono. An imported effect overrides the synthesized tone for that event.</p><fieldset><legend>{sample?'Synthesized fallback (WAV stays active)':'Synthesized tone'}</legend><label>Frequency (Hz)<input type="range" min="40" max="2000" step="1" value={tone.frequency} onChange={e=>update({frequency:e.target.valueAsNumber})}/>{tone.frequency}</label>
  <label>Duration (seconds)<input type="range" min=".03" max="1" step=".01" value={tone.duration} onChange={e=>update({duration:e.target.valueAsNumber})}/>{tone.duration}</label>
