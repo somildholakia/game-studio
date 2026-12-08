@@ -4,7 +4,7 @@ import {entity,type Project} from '../src/core/project';
 import type {Patrol} from '../src/runtime/patrol';
 
 test('copy another object’s patrol in one reversible edit without replacing either object',async({page})=>{
- const path:Patrol={offset:[3,1,-2],period:4,startDelay:2,mode:'once'};
+ const path:Patrol={offset:[3,1,-2],period:4,startDelay:2,mode:'once',easing:'smooth'};
  const donor={...entity('box'),name:'Source platform',role:'platform' as const,patrol:path};
  const target={...entity('box'),name:'Destination hazard',role:'hazard' as const,position:[3,2,1] as [number,number,number]};
  const plain={...entity('box'),name:'Unconfigured hazard',role:'hazard' as const};
@@ -21,6 +21,7 @@ test('copy another object’s patrol in one reversible edit without replacing ei
  await copy.focus();await page.keyboard.press('Enter');
  await expect(panel.getByLabel('Movement pattern')).toHaveValue('once');
  await expect(panel.getByLabel('Start delay (seconds)')).toHaveValue('2');
+ await expect(panel.getByLabel('Motion easing')).toHaveValue('smooth');
  await page.getByRole('button',{name:'Undo',exact:true}).click();
  await expect(panel.getByLabel('Enable patrol')).not.toBeChecked();
  await page.getByRole('button',{name:'Redo',exact:true}).click();
