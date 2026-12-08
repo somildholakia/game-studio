@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {defaultBody,readBody,type AngularSettings,type BodySettings,type HingeCounterTarget,type HingeMotor} from '../runtime/bodies';
+import {defaultBody,MAX_BODY_GRAVITY_SCALE,readBody,validBodyGravityScale,type AngularSettings,type BodySettings,type HingeCounterTarget,type HingeMotor} from '../runtime/bodies';
 import {validCounterKey,type CounterCondition} from '../runtime/rules';
 import type {Entity,Vec3} from '../core/project';
 export function BodyPanel({value,sources,onChange}:{value?:BodySettings;sources:Entity[];onChange:(b:BodySettings)=>void}){
@@ -17,6 +17,11 @@ export function BodyPanel({value,sources,onChange}:{value?:BodySettings;sources:
  <p className="hint">Copies physics settings, including any hinge. The recipient keeps its own geometry, position, rotation, and role.</p></>}
 
  {fields.map(([key,label,min,max,step])=><label key={key}>{label}<input type="number" min={min} max={max} step={step} value={b[key]} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n)&&n>=min&&n<=max)onChange({...b,[key]:n});}}/></label>)}
+ <label>Body gravity multiplier<input type="number" min="0" max={MAX_BODY_GRAVITY_SCALE} step="any" value={b.gravityScale??1} onChange={e=>{
+  const n=e.target.valueAsNumber;if(!validBodyGravityScale(n))return;
+  const {gravityScale:_,...base}=b;onChange(n===1?base:{...base,gravityScale:n});
+ }}/></label>
+ <p className="hint">1 uses world gravity; 0 applies no gravity to this body. Initial velocity, collisions and pushing still work. The player is unaffected.</p>
  <fieldset><legend>Initial velocity</legend>{b.velocity.map((n,i)=><label key={i}>{['X','Y','Z'][i]}<input type="number" min="-20" max="20" step=".1" value={n} onChange={e=>{const v=e.target.valueAsNumber;if(Number.isFinite(v)&&Math.abs(v)<=20){const velocity=[...b.velocity] as Vec3;velocity[i]=v;onChange({...b,velocity});}}}/></label>)}</fieldset>
 
  <label><input type="checkbox" checked={!!b.angular} onChange={e=>{if(e.target.checked)onChange({...b,angular:{velocity:[0,0,0],damping:.1}});else{const {angular,...rest}=b;onChange(rest);}}}/> Enable angular dynamics</label>

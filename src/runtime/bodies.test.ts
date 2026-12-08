@@ -253,3 +253,20 @@ it('rejects invalid conditional targets and prevents them on speed motors',()=>{
  const parsed=read(good);expect(parsed.angular?.motor).toEqual(good);
  expect(parsed.angular?.motor).not.toBe(good);
 });
+
+it('scales gravity per body without cancelling motion, blocking, or player gravity',()=>{
+ const normal={...entity('box'),id:'normal',role:'dynamic' as const,position:[-4,4,0] as [number,number,number]};
+ const floating={...entity('box'),id:'floating',role:'dynamic' as const,position:[0,4,0] as [number,number,number],body:{...defaultBody,gravityScale:0,restitution:0,velocity:[4,0,0] as [number,number,number]}};
+ const wall={...entity('box'),id:'wall',role:'solid' as const,position:[2.5,4,0] as [number,number,number]};
+ const p:Project={version:1,name:'Independent body gravity',entities:[normal,floating,wall,{...entity('box'),role:'player',position:[0,8,-6]}]};
+ const parsed=parseProject(JSON.stringify(p));
+ const world=compileWorld(parsed);let s=begin(parsed);
+ for(let i=0;i<60;i++)s=advance(world,s,{x:0,z:0},1/120);
+ expect(s.bodies.get('normal')!.position[1]).toBeLessThan(2);
+ expect(s.bodies.get('floating')!.position).toEqual([1,4,0]);
+ expect(s.bodies.get('floating')!.velocity[0]).toBe(0);
+ expect(s.position[1]).toBeLessThan(6);
+ expect(readBody({...defaultBody,gravityScale:1})).toEqual(defaultBody);
+ expect(readBody({...defaultBody,gravityScale:.5}).gravityScale).toBe(.5);
+ for(const gravityScale of [-.01,2.01,NaN,null,'0'])expect(()=>readBody({...defaultBody,gravityScale})).toThrow('Invalid body gravity scale');
+});

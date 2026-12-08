@@ -6,20 +6,26 @@ import {matchesCounter,readCounterCondition,type CounterCondition,type LogicStat
 export type HingeCounterTarget={condition:CounterCondition;targetDegrees:number};
 export type HingeMotor={speed:number;maxTorque:number}|{targetDegrees:number;maxSpeed:number;maxTorque:number;counterTarget?:HingeCounterTarget};
 export type AngularSettings={velocity:Vec3;damping:number;pin?:Vec3;hingeAxis?:0|1|2;motor?:HingeMotor;limits?:HingeLimits};
-export type BodySettings={mass:number;restitution:number;friction:number;velocity:Vec3;angular?:AngularSettings};
+export type BodySettings={mass:number;restitution:number;friction:number;velocity:Vec3;gravityScale?:number;angular?:AngularSettings};
 export const defaultBody:BodySettings={mass:1,restitution:.2,friction:4,velocity:[0,0,0]};
 export const MAX_BODIES=64;
+export const MAX_BODY_GRAVITY_SCALE=2;
+export function validBodyGravityScale(n:unknown):n is number{
+ return typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=MAX_BODY_GRAVITY_SCALE;
+}
 export function readBody(raw:unknown):BodySettings{
  if(raw===undefined)return structuredClone(defaultBody);
  const b=raw as BodySettings;if(!b||!Array.isArray(b.velocity)||b.velocity.length!==3||!b.velocity.every(n=>Number.isFinite(n)&&Math.abs(n)<=20))throw Error('Invalid body velocity');
  for(const [v,min,max] of [[b.mass,.1,100],[b.restitution,0,.9],[b.friction,0,20]])if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max)throw Error('Invalid body settings');
+ const gravityScale=b.gravityScale===undefined?1:b.gravityScale;
+ if(!validBodyGravityScale(gravityScale))throw Error('Invalid body gravity scale');
  const a=b.angular;if(a!==undefined&&(!a||!Array.isArray(a.velocity)||a.velocity.length!==3||!a.velocity.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=20)||typeof a.damping!=='number'||!Number.isFinite(a.damping)||a.damping<0||a.damping>10))throw Error('Invalid angular body settings');
  if(a?.pin!==undefined&&(!Array.isArray(a.pin)||a.pin.length!==3||!a.pin.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=20)))throw Error('Invalid local pin offset');
  if(a?.hingeAxis!==undefined&&(!a.pin||![0,1,2].includes(a.hingeAxis)))throw Error('Invalid hinge axis');
  const motor=a?.motor===undefined?undefined:readHingeMotor(a.motor,a.hingeAxis);
  const l=a?.limits;
  if(l!==undefined&&(!l||a?.hingeAxis===undefined||!Number.isFinite(l.minDegrees)||!Number.isFinite(l.maxDegrees)||l.minDegrees < -170||l.minDegrees>0||l.maxDegrees<0||l.maxDegrees>170))throw Error('Invalid hinge travel limits');
- return {mass:b.mass,restitution:b.restitution,friction:b.friction,velocity:[...b.velocity],...(a?{angular:{velocity:[...a.velocity],damping:a.damping,...(a.pin?{pin:[...a.pin]}:{}),...(a.hingeAxis!==undefined?{hingeAxis:a.hingeAxis}:{}),...(motor?{motor}:{}),...(l?{limits:{minDegrees:l.minDegrees,maxDegrees:l.maxDegrees}}:{})}}:{})};
+ return {mass:b.mass,restitution:b.restitution,friction:b.friction,velocity:[...b.velocity],...(gravityScale!==1?{gravityScale}:{}),...(a?{angular:{velocity:[...a.velocity],damping:a.damping,...(a.pin?{pin:[...a.pin]}:{}),...(a.hingeAxis!==undefined?{hingeAxis:a.hingeAxis}:{}),...(motor?{motor}:{}),...(l?{limits:{minDegrees:l.minDegrees,maxDegrees:l.maxDegrees}}:{})}}:{})};
 }
 function readHingeMotor(raw:unknown,axis:AngularSettings['hingeAxis']):HingeMotor{
  const invalid=()=>Error('Invalid hinge motor');
@@ -119,7 +125,7 @@ export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,soli
  if(overlaps(b.position,half,{center:[player.center[0]+push[0]*dt,player.center[1],player.center[2]+push[2]*dt],half:player.half})){
  for(const axis of [0,2] as const){if(push[axis]*(b.position[axis]-player.center[axis])>0)b.velocity[axis]=Math.max(-20,Math.min(20,b.velocity[axis]+push[axis]*dt*12/settings.mass));}
  }
- b.velocity[1]=Math.max(-40,b.velocity[1]-gravity*dt);
+ b.velocity[1]=Math.max(-40,b.velocity[1]-gravity*(settings.gravityScale??1)*dt);
  if(spec.angularShape?.pinAnchor&&settings.angular?.pin&&b.angular){
   const body:InertialBody={mass:settings.mass,position:b.position,velocity:b.velocity,angular:b.angular,inverseInertia:spec.angularShape.inverseInertia};
   const {hingeLocal,hingeWorld}=spec.angularShape;
