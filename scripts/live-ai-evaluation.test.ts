@@ -3,6 +3,7 @@ import {it,expect} from 'vitest';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import type {AddressInfo} from 'node:net';
 import {mkdir,writeFile} from 'node:fs/promises';
+import {liveAiCheckout} from './live-ai-evidence.mjs';
 import {createPrivateAiServer} from '../server/ai-proxy.mjs';
 import {createJwtBackupAuthenticator} from '../server/backup-jwt.mjs';
 import {entity,parseProject,type Project} from '../src/core/project';
@@ -25,6 +26,7 @@ it('evaluates five synthetic games through a live chosen provider, validator and
  const provider=process.env.GAME_STUDIO_AI_PROVIDER,model=process.env.GAME_STUDIO_AI_MODEL;
  if(process.env.GAME_STUDIO_LIVE_AI!=='1'||!provider||!['openai','openrouter','anthropic'].includes(provider)||!model)throw Error('Explicit live opt-in, provider, model and a locally configured provider key are required.');
  const keyName={openai:'OPENAI_API_KEY',openrouter:'OPENROUTER_API_KEY',anthropic:'ANTHROPIC_API_KEY'}[provider]!;
+ const checkout=liveAiCheckout();
  if(!process.env[keyName])throw Error('Configure the chosen provider key in the local environment first.');
  // Ephemeral signing identity exercises the private production-reference API, not a live OIDC issuer.
  const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
@@ -53,7 +55,7 @@ it('evaluates five synthetic games through a live chosen provider, validator and
  }
  }finally{
   await new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});
-  await mkdir('reports',{recursive:true});await writeFile('reports/live-ai-evaluation.json',JSON.stringify({provider,model,scope:'synthetic five-case live provider evaluation through private authenticated BYOK API; ephemeral local signing identity; no user project data',results},null,2)+'\n');
+  await mkdir('reports',{recursive:true});await writeFile('reports/live-ai-evaluation.json',JSON.stringify({version:2,checkout,provider,model,scope:'synthetic five-case live provider evaluation through private authenticated BYOK API; ephemeral local signing identity; no user project data',results},null,2)+'\n');
  }
  expect(results.map(r=>r.status)).toEqual(cases.map(()=> 'pass'));
 },600000);
