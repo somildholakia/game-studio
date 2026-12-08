@@ -1,9 +1,21 @@
-import {defaultBody,type AngularSettings,type BodySettings,type HingeCounterTarget,type HingeMotor} from '../runtime/bodies';
+import {useState} from 'react';
+import {defaultBody,readBody,type AngularSettings,type BodySettings,type HingeCounterTarget,type HingeMotor} from '../runtime/bodies';
 import {validCounterKey,type CounterCondition} from '../runtime/rules';
-import type {Vec3} from '../core/project';
-export function BodyPanel({value,onChange}:{value?:BodySettings;onChange:(b:BodySettings)=>void}){
+import type {Entity,Vec3} from '../core/project';
+export function BodyPanel({value,sources,onChange}:{value?:BodySettings;sources:Entity[];onChange:(b:BodySettings)=>void}){
  const b=value??defaultBody;const fields:[keyof Pick<BodySettings,'mass'|'restitution'|'friction'>,string,number,number,number][]=[['mass','Mass',.1,100,.1],['restitution','Bounce',0,.9,.05],['friction','Friction',0,20,.1]];
+ const [sourceId,setSourceId]=useState('');
+ const donors=sources.filter(entity=>entity.role==='dynamic');
+ const source=donors.find(entity=>entity.id===sourceId);
+ const names=new Map<string,number>();donors.forEach(entity=>names.set(entity.name,(names.get(entity.name)??0)+1));
+ const sourceBody=source?readBody(source.body):undefined;
+ const canApply=!!sourceBody&&JSON.stringify(sourceBody)!==JSON.stringify(readBody(b));
  return <fieldset><legend>Dynamic body</legend><p className="hint">Gravity, translation, collision, bounce, contact friction and player pushing. Friction controls ground damping and dynamic contact friction. Optional angular contacts use inertia, quaternion rotation and bounded collision checks. Conservative box bounds; optional world-point pin or single-axis world hinge.</p>
+ {donors.length>0&&<><label>Copy body settings from<select value={source?.id??''} onChange={e=>setSourceId(e.target.value)}>
+ <option value="">Choose another dynamic body</option>{donors.map((entity,index)=><option key={entity.id} value={entity.id}>{(names.get(entity.name)??0)>1?entity.name+' (body '+(index+1)+')':entity.name}</option>)}
+ </select></label><button type="button" aria-disabled={!canApply} onClick={()=>{if(canApply&&sourceBody)onChange(sourceBody);}}>Apply copied body settings</button>
+ <p className="hint">Copies physics settings, including any hinge. The recipient keeps its own geometry, position, rotation, and role.</p></>}
+
  {fields.map(([key,label,min,max,step])=><label key={key}>{label}<input type="number" min={min} max={max} step={step} value={b[key]} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n)&&n>=min&&n<=max)onChange({...b,[key]:n});}}/></label>)}
  <fieldset><legend>Initial velocity</legend>{b.velocity.map((n,i)=><label key={i}>{['X','Y','Z'][i]}<input type="number" min="-20" max="20" step=".1" value={n} onChange={e=>{const v=e.target.valueAsNumber;if(Number.isFinite(v)&&Math.abs(v)<=20){const velocity=[...b.velocity] as Vec3;velocity[i]=v;onChange({...b,velocity});}}}/></label>)}</fieldset>
 
