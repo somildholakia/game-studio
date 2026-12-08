@@ -25,15 +25,30 @@ test('keep nearby geometry clear or fade it with authored linear fog distances',
    return green;
   },png);
  };
- await end.fill('150');await start.fill('100');
+ const downloadProject=async():Promise<Project>=>{
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+  return JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ };
+ const apply=panel.getByRole('button',{name:'Apply fog distances',exact:true});
+ await expect(apply).toBeDisabled();
+ await start.fill('100');
+ await expect(start).toHaveValue('100'); // The current end is still 40 in this draft.
+ await apply.focus();await page.keyboard.press('Enter');
+ await expect(panel.getByRole('alert')).toContainText('The end must be greater than the start.');
+ await expect(end).toBeFocused();
+ await expect(end).toHaveAttribute('aria-invalid','true');
+ expect((await downloadProject()).environment?.fogRange).toEqual({start:8,end:40});
+ await end.fill('150');await end.press('Enter');
+ await expect(start).toBeFocused();await expect(apply).toBeDisabled();
  await expect.poll(greenPixels,{timeout:15000}).toBeLessThan(50);
- await start.fill('0');await end.fill('1');
+ await end.fill('1');await start.fill('0');
+ await expect.poll(greenPixels,{timeout:15000}).toBeLessThan(50);
+ await apply.focus();await page.keyboard.press('Space');
  await expect.poll(greenPixels,{timeout:15000}).toBeGreaterThan(50);
- await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(end).toHaveValue('150');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(end).toHaveValue('150');await expect(start).toHaveValue('100');
  await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(end).toHaveValue('1');
  await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();
  await expect(mode).toHaveValue('linear');await expect(end).toHaveValue('1');
- const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
- const saved:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ const saved=await downloadProject();
  expect(saved.environment).toEqual({...fixture.environment,fogEnabled:true,fogRange:{start:0,end:1}});
 });
