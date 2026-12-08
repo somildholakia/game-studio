@@ -1,4 +1,4 @@
-import {hudBackdrop} from './presentation';
+import {hudFontSize,hudBackdrop} from './presentation';
 import {describe,it,expect} from 'vitest';import {defaultPresentation,readPresentation,hudLines,timerText} from './presentation';
 describe('game presentation',()=>{it('validates settings and respects visibility options',()=>{expect(readPresentation(undefined)).toEqual(defaultPresentation);expect(()=>readPresentation({...defaultPresentation,distance:100})).toThrow();const s={won:false,collected:1,total:2,score:10,message:'Hello'};expect(hudLines({...defaultPresentation,hudTitle:'Test',showScore:false,showMessages:false},s)).toEqual(['Test','Collectibles 1 / 2']);expect(hudLines({...defaultPresentation,showCollectibles:false},{...s,won:true})).toContain('Level complete!');});});
 
@@ -26,4 +26,13 @@ it('picks a black or white solid backdrop with at least 4.5:1 contrast',()=>{
  expect(readPresentation({...defaultPresentation,contrastBackdrop:true}).contrastBackdrop).toBe(true);
  expect(readPresentation({...defaultPresentation,contrastBackdrop:false})).toEqual(defaultPresentation);
  expect(()=>readPresentation({...defaultPresentation,contrastBackdrop:'true'})).toThrow('Invalid game presentation');
+});
+
+it('allows two accessible HUD size overrides while preserving the original default',()=>{
+ expect(hudFontSize(readPresentation(undefined))).toBeUndefined();
+ expect(hudFontSize(readPresentation({...defaultPresentation,hudSize:'large'}))).toBe('1.25rem');
+ expect(hudFontSize(readPresentation({...defaultPresentation,hudSize:'extra-large'}))).toBe('1.5rem');
+ for(const hudSize of ['standard','huge',12,null]){
+  expect(()=>readPresentation({...defaultPresentation,hudSize})).toThrow('Invalid game presentation');
+ }
 });
