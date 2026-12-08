@@ -5,14 +5,43 @@ test('export, inspect and restore a checksummed compressed project backup',async
  const panel=page.getByRole('group',{name:'Compressed project backup'});
  const download=page.waitForEvent('download');await panel.getByRole('button',{name:'Export compressed project'}).click();const f=await download;
  await page.getByRole('button',{name:'Load Sky Steps'}).click();await expect(page.locator('header')).toContainText('Sky Steps');
- const importBundle=panel.getByLabel('Import compressed project');
+ const importBundle=panel.getByRole('button',{name:'Import compressed project',exact:true});
+ const fileInput=panel.locator('input[type=file]');
  const exportJson=panel.getByRole('button',{name:'Download validated backup JSON',exact:true});
  const valid=await readFile((await f.path())!);
  const corrupt=Buffer.from(valid);corrupt[16]^=1;
- await importBundle.setInputFiles({name:'corrupt.gstudio',mimeType:'application/octet-stream',buffer:corrupt});
+ const badChooser=page.waitForEvent('filechooser');
+ await importBundle.focus();await page.keyboard.press('Enter');
+ await (await badChooser).setFiles({name:'corrupt.gstudio',mimeType:'application/octet-stream',buffer:corrupt});
  await expect(panel.getByRole('alert')).toContainText('checksum mismatch');
  await expect(exportJson).toHaveCount(0);
- await importBundle.setInputFiles((await f.path())!);
+ await expect(importBundle).toBeFocused();
+ await page.evaluate(()=>{
+  const read=Blob.prototype.arrayBuffer;
+  let release!:()=>void;
+  const pending=new Promise<void>(resolve=>release=resolve);
+  Object.assign(window,{releaseBackupRead:release});
+  Blob.prototype.arrayBuffer=async function(){
+   if(this instanceof File&&this.name==='delayed.gstudio')await pending;
+   return read.call(this);
+  };
+ });
+ const goodChooser=page.waitForEvent('filechooser');
+ await page.keyboard.press('Space');
+ await (await goodChooser).setFiles({name:'delayed.gstudio',mimeType:'application/octet-stream',buffer:valid});
+ await expect(panel.getByText('Verifying compressed backup…',{exact:true})).toBeVisible();
+ await expect(importBundle).toBeFocused();
+ await expect(importBundle).toBeDisabled();
+ let duplicateChoosers=0;
+ const onChooser=()=>{duplicateChoosers++;};
+ page.on('filechooser',onChooser);
+ await page.keyboard.press('Enter');
+ await expect(importBundle).toBeFocused();
+ await page.evaluate(()=>{(window as Window&{releaseBackupRead:()=>void}).releaseBackupRead();});
+ await expect(importBundle).toBeEnabled();
+ await expect(importBundle).toBeFocused();
+ page.off('filechooser',onChooser);
+ expect(duplicateChoosers).toBe(0);
  await expect(panel.getByText(/Validated backup: Treasure Run/)).toBeVisible();await expect(page.locator('header')).toContainText('Sky Steps');
  await page.getByRole('button',{name:'Load Meadow Explorer'}).click();
  await expect(page.locator('header')).toContainText('Meadow Explorer');
@@ -33,7 +62,7 @@ test('export, inspect and restore a checksummed compressed project backup',async
  }finally{await isolated.close();}
  await page.getByRole('button',{name:'Undo',exact:true}).click();
  await expect(page.locator('header')).toContainText('Sky Steps');
- await importBundle.setInputFiles((await f.path())!);
+ await fileInput.setInputFiles((await f.path())!);
  await expect(panel.getByText(/Validated backup: Treasure Run/)).toBeVisible();
  await panel.getByRole('button',{name:'Open validated backup'}).click();await expect(page.locator('header')).toContainText('Treasure Run');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('header')).toContainText('Sky Steps');
