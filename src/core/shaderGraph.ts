@@ -17,15 +17,16 @@ export function readShaderGraph(raw:unknown):ShaderGraph{
  throw Error('Invalid shader node parameters');
  })};
 }
-/** Drop only nodes unreachable from the output of a previously validated graph. */
-export function pruneShaderGraph(graph:ShaderGraph):ShaderGraph{
+/** Retain one output and its dependencies from a previously validated graph. */
+export function pruneShaderGraph(graph:ShaderGraph,output=graph.nodes.length-1):ShaderGraph{
+ if(!Number.isInteger(output)||output<0||output>=graph.nodes.length)throw Error('Select an existing shader node');
  const used=new Set<number>();
  const visit=(index:number)=>{
   if(used.has(index))return;
   used.add(index);const node=graph.nodes[index];
   if('a' in node){visit(node.a);visit(node.b);}
  };
- visit(graph.nodes.length-1);
+ visit(output);
  if(used.size===graph.nodes.length)return graph;
  const indices=new Map<number,number>(),nodes:ShaderNode[]=[];
  for(const [index,node] of graph.nodes.entries()){

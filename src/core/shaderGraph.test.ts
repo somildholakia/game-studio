@@ -29,3 +29,15 @@ it('prunes disconnected branches, preserves shared inputs and keeps output last'
  expect(graph.nodes).toHaveLength(6);
  expect(pruneShaderGraph(expected)).toBe(expected);
 });
+
+it('isolates an earlier output and renumbers only its reachable inputs',()=>{
+ const graph=readShaderGraph({version:1,nodes:[
+  {kind:'base'},{kind:'color',color:'#00ff00'},{kind:'color',color:'#ffffff'},
+  {kind:'multiply',a:1,b:2},{kind:'mix',a:0,b:3,factor:.5},
+ ]});
+ const branch=pruneShaderGraph(graph,3);
+ expect(branch.nodes).toEqual([graph.nodes[1],graph.nodes[2],{kind:'multiply',a:0,b:1}]);
+ expect(compileShaderGraph(branch)).toContain('gl_FragColor=vec4(clamp(n2');
+ expect(graph.nodes).toHaveLength(5);
+ for(const index of [-1,5,1.5])expect(()=>pruneShaderGraph(graph,index)).toThrow('Select an existing shader node');
+});
