@@ -147,3 +147,38 @@ test('copy an authored pose without replacing a key or changing the object trans
  expect(saved.scale).toEqual(animated.scale);
  expect(saved.animation).toEqual({...original,keys:[...original.keys,{...original.keys[1],time:3.5}]});
 });
+
+test('deleting the last transform key clamps preview and keeps keyboard focus',async({page})=>{
+ const animated={...entity('box'),name:'Preview key prop'};
+ animated.animation={...capture(animated,0),interpolation:'smooth',pingPong:true};
+ animated.position=[4,1,0];animated.animation=capture(animated,1);
+ animated.position=[6,1,0];animated.animation=capture(animated,3);
+ const original=structuredClone(animated.animation);
+ const fixture:Project={version:1,name:'Delete animation key fixture',entities:[animated]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'delete-key.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const object=page.getByRole('button',{name:'Preview key prop',exact:true});await object.click();
+ const timeline=page.getByRole('group',{name:'Animation Studio · Transform timeline',exact:true});
+ const slider=timeline.getByRole('slider');
+ await slider.focus();await page.keyboard.press('End');
+ await expect(timeline.getByText('Preview · 3.00s',{exact:true})).toBeVisible();
+ const remove=timeline.locator('.keyframe-list > div').filter({hasText:'3.00s'}).getByRole('button',{name:'Delete',exact:true});
+ await remove.focus();await page.keyboard.press('Enter');
+ await expect(timeline.getByText('Preview · 1.00s',{exact:true})).toBeVisible({timeout:3000});
+ const time=timeline.getByRole('spinbutton',{name:'Keyframe time (seconds)',exact:true});
+ await expect(time).toBeFocused();await expect(slider).toHaveValue('1');
+ await page.keyboard.press('Tab');
+ await expect(timeline.getByRole('button',{name:'Capture pose',exact:true})).toBeFocused();
+ await page.getByRole('button',{name:'Stop preview',exact:true}).click();
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(timeline.locator('.keyframe-list').getByText('3.00s',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(timeline.locator('.keyframe-list').getByText('3.00s',{exact:true})).toHaveCount(0);
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();await object.click();
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const p:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ expect(p.entities[0].animation).toEqual({...original,keys:original.keys.slice(0,2)});
+ expect(p.entities[0].position).toEqual(animated.position);
+});

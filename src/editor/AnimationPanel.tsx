@@ -6,6 +6,7 @@ export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entit
  const duration=clip?.keys.at(-1)?.time??0;
  const [chosen,setChosen]=useState<number|null>(null),[destination,setDestination]=useState(''),[retimeError,setRetimeError]=useState('');
  const timeInput=useRef<HTMLInputElement>(null),durationInput=useRef<HTMLInputElement>(null);
+ const captureTimeInput=useRef<HTMLInputElement>(null);
  const [durationDraft,setDurationDraft]=useState(''),[durationError,setDurationError]=useState('');
  const [chosenCopy,setChosenCopy]=useState<number|null>(null),[copyDestination,setCopyDestination]=useState(''),[copyError,setCopyError]=useState('');
  const copyInput=useRef<HTMLInputElement>(null);
@@ -33,6 +34,14 @@ export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entit
    onChange(next);setChosen(to);setDestination('');setRetimeError('');
   }catch(error){setRetimeError(error instanceof Error?error.message:String(error));}
  }
+ function removeKey(at:number){
+  if(!clip||at<=0)return;
+  const keys=clip.keys.filter(key=>key.time!==at);
+  const end=keys.at(-1)!.time;
+  captureTimeInput.current?.focus({preventScroll:true});
+  if(preview!==null&&preview>end)onPreview(end);
+  onChange({...clip,keys});
+ }
  function commitDuration(){
   if(!clip||duration<=0)return;
   const nextDuration=Number(durationDraft);
@@ -52,9 +61,9 @@ export function AnimationPanel({entity,onChange,onPose,preview,onPreview}:{entit
  <label><input type="checkbox" checked={clip.loop} onChange={e=>onChange({...clip,loop:e.target.checked})}/> Loop during play</label>
  <label>Interpolation<select aria-label="Interpolation" value={clip.interpolation??'linear'} onChange={e=>onChange({...clip,interpolation:e.target.value as Interpolation})}><option value="linear">Linear</option><option value="smooth">Ease in and out</option><option value="step">Stepped</option></select></label>
  <label><input type="checkbox" checked={clip.pingPong??false} disabled={!clip.loop} onChange={e=>onChange({...clip,pingPong:e.target.checked})}/> Ping-pong loop</label>
- <label>Keyframe time (seconds)<input type="number" min="0" max="60" step=".1" value={time} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n)&&n>=0&&n<=60)setTime(n);}}/></label>
+ <label>Keyframe time (seconds)<input ref={captureTimeInput} type="number" min="0" max="60" step=".1" value={time} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n)&&n>=0&&n<=60)setTime(n);}}/></label>
  <button disabled={clip.keys.length>=128&&!clip.keys.some(k=>k.time===time)} onClick={()=>onChange(capture(entity,time))}>Capture pose</button>
- <div className="keyframe-list">{clip.keys.map(k=><div key={k.time}><span>{k.time.toFixed(2)}s</span><button onClick={()=>{onPreview(null);onPose({position:[...k.position],rotation:[...k.rotation],scale:[...k.scale]});}}>Load pose</button><button disabled={k.time===0} onClick={()=>onChange({...clip,keys:clip.keys.filter(x=>x.time!==k.time)})}>Delete</button></div>)}</div>
+ <div className="keyframe-list">{clip.keys.map(k=><div key={k.time}><span>{k.time.toFixed(2)}s</span><button onClick={()=>{onPreview(null);onPose({position:[...k.position],rotation:[...k.rotation],scale:[...k.scale]});}}>Load pose</button><button disabled={k.time===0} onClick={()=>removeKey(k.time)}>Delete</button></div>)}</div>
  {from!==undefined&&<fieldset><legend>Retime keyframe</legend>
   <label>Existing keyframe<select value={from} onChange={event=>{setChosen(Number(event.target.value));setDestination('');setRetimeError('');}}>
    {movable.map(key=><option key={key.time} value={key.time}>{key.time}s</option>)}

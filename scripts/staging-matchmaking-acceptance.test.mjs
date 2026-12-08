@@ -2,6 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import {once} from 'node:events';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {buildMatchmakingService} from '../server/matchmaking-service.mjs';
@@ -48,4 +51,22 @@ test('the staging command fails closed before loading credentials unless explici
  const path=fileURLToPath(new URL('./staging-matchmaking-acceptance.mjs',import.meta.url));
  const run=spawnSync(process.execPath,[path,'/private/nonexistent-fixture.json'],{env:{...process.env,GAME_STUDIO_STAGING_MATCHMAKING:'0'},encoding:'utf8',timeout:3000});
  assert.equal(run.status,2);assert.equal(run.stdout,'');assert.match(run.stderr,/Explicit staging opt-in/);
+});
+
+test('the staging command promptly rejects non-regular config and token files',{skip:process.platform==='win32'},t=>{
+ const root=mkdtempSync(join(tmpdir(),'studio-staging-private-'));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const path=fileURLToPath(new URL('./staging-matchmaking-acceptance.mjs',import.meta.url));
+ const fifo=join(root,'private-pipe'),config=join(root,'config.json'),a=join(root,'a.txt'),b=join(root,'b.txt');
+ const origin='https://synthetic-fixture.invalid';
+ assert.equal(spawnSync('mkfifo',['-m','600',fifo],{encoding:'utf8',timeout:3000}).status,0);
+ writeFileSync(a,'synthetic-a',{mode:0o600});
+ writeFileSync(b,'synthetic-b',{mode:0o600});
+ writeFileSync(config,JSON.stringify({origin,tokenFiles:[fifo,a,b],sharedCourse:'shared',privateCourse:'private'}),{mode:0o600});
+ for(const input of [fifo,config]){
+  const run=spawnSync(process.execPath,[path,input],{env:{...process.env,GAME_STUDIO_STAGING_MATCHMAKING:'1',GAME_STUDIO_STAGING_MATCHMAKING_ORIGIN:origin},encoding:'utf8',timeout:3000});
+  assert.equal(run.error,undefined,'Private-file preflight must not block waiting for a writer');
+  assert.equal(run.status,1);assert.equal(run.stdout,'');
+  assert.deepEqual(JSON.parse(run.stderr),{status:'failed',code:'unexpected-check-error'});
+ }
 });

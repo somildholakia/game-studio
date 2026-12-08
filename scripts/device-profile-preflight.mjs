@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {constants} from 'node:fs';
 import {open} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -44,9 +45,10 @@ export function checkDeviceTiming(report,profile){
 }
 
 async function main(){
- const [profile,path,...extra]=process.argv.slice(2);
- if(!Object.hasOwn(profiles,profile)||!path||extra.length)throw Error('Usage: node scripts/device-profile-preflight.mjs desktop|compact report.json');
- const input=await open(path,constants.O_RDONLY|constants.O_NONBLOCK);let report;
+ const [profile,path,digestFlag,expectedDigest,...extra]=process.argv.slice(2);
+ if(!Object.hasOwn(profiles,profile)||!path||extra.length||
+    (digestFlag!==undefined&&(digestFlag!=='--expect-sha256'||!/^[a-f0-9]{64}$/.test(expectedDigest??''))))throw Error('Usage: node scripts/device-profile-preflight.mjs desktop|compact report.json [--expect-sha256 lowercase-sha256]');
+ const input=await open(path,constants.O_RDONLY|constants.O_NONBLOCK);let report,reportSha256;
  try{
   if(!(await input.stat()).isFile())throw Error('Report must be a regular file');
   const bytes=Buffer.alloc(maxBytes+1);
@@ -57,10 +59,13 @@ async function main(){
    length+=bytesRead;
   }
   if(length>maxBytes)throw Error('Report exceeds 16 KiB');
-  report=JSON.parse(bytes.subarray(0,length).toString('utf8'));
+  const body=bytes.subarray(0,length);
+  reportSha256=createHash('sha256').update(body).digest('hex');
+  if(expectedDigest!==undefined&&expectedDigest!==reportSha256)throw Error('Report SHA-256 mismatch');
+  report=JSON.parse(body.toString('utf8'));
  }finally{await input.close();}
  const checked=checkDeviceTiming(report,profile);
- console.log(JSON.stringify(checked));
+ console.log(JSON.stringify({...checked,reportSha256,expectedDigestMatched:expectedDigest!==undefined}));
  if(checked.status!=='timing-target-met')process.exitCode=1;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
