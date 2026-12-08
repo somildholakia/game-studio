@@ -23,6 +23,11 @@ export function renameMaterialPreset(presets:MaterialPreset[],from:string,name:s
  if(next===from)return presets;
  return readMaterialLibrary(presets.map((preset,i)=>i===index?{...preset,name:next}:preset));
 }
+export function duplicateMaterialPreset(presets:MaterialPreset[],from:string,name:string):MaterialPreset[]{
+ const source=presets.find(p=>p.name===from);
+ if(!source)throw Error('Select an existing material preset');
+ return readMaterialLibrary([...presets,{...source,name:name.trim()}]);
+}
 export function captureMaterial(name:string,e:Entity):MaterialPreset{
  if(e.kind==='model')throw Error('Imported models use their own materials');
  if(e.shader)throw Error('Restore PBR before saving a material preset');

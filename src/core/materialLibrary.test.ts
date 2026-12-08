@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {entity,parseProject,type Project} from './project';
-import {applyMaterial,builtInMaterials,captureMaterial,readMaterialLibrary,renameMaterialPreset,MAX_MATERIAL_PRESETS} from './materialLibrary';
+import {applyMaterial,builtInMaterials,captureMaterial,duplicateMaterialPreset,readMaterialLibrary,renameMaterialPreset,MAX_MATERIAL_PRESETS} from './materialLibrary';
 import {start,commit,undo,redo} from './history';
 import {addScene} from './scenes';
 describe('material library',()=>{
@@ -26,6 +26,18 @@ describe('material library',()=>{
  expect(()=>renameMaterialPreset(source,'Brick 1',' ')).toThrow('Invalid material preset name');
  expect(()=>renameMaterialPreset(source,'Brick 1','x'.repeat(81))).toThrow('Invalid material preset name');
  expect(()=>renameMaterialPreset(source,'missing','New')).toThrow('Select an existing material preset');
+ });
+ it('duplicates nested material data independently and observes the preset limit',()=>{
+ const original={...builtInMaterials[3],name:'Wall'};
+ const list=[original],next=duplicateMaterialPreset(list,'Wall',' Side wall ');
+ expect(next).toEqual([original,{...original,name:'Side wall'}]);
+ next[1].material.texture!.repeatU=12;
+ expect(next[0].material.texture!.repeatU).toBe(4);
+ expect(original.material.texture!.repeatU).toBe(4);
+ expect(()=>duplicateMaterialPreset(list,'Wall','wALL')).toThrow('Duplicate material preset name');
+ expect(()=>duplicateMaterialPreset(list,'Missing','New')).toThrow('Select an existing material preset');
+ const full=Array.from({length:MAX_MATERIAL_PRESETS},(_,i)=>({...original,name:'Wall '+i}));
+ expect(()=>duplicateMaterialPreset(full,'Wall 0','Overflow')).toThrow('Invalid material library size');
  });
  it('rejects duplicate names, oversized libraries, invalid values and images',()=>{
  const p=builtInMaterials[0];expect(()=>readMaterialLibrary([p,{...p,name:p.name.toUpperCase()}])).toThrow(/Duplicate/);
