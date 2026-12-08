@@ -26,7 +26,13 @@ test('copy a level physics profile and verify descent in the editor and offline 
  const copy=panel.getByRole('button',{name:'Copy physics into this level',exact:true});
  await expect(source).toHaveValue('');await expect(copy).toBeDisabled();
  await source.selectOption({label:'Physics library level · source 1'});await expect(source).toHaveValue('source');
- await expect(copy).toBeEnabled();await copy.click();await expect(copy).toBeDisabled();
+ await expect(copy).toBeEnabled();await copy.focus();await page.keyboard.press('Enter');await expect(copy).toBeDisabled();
+ await expect(copy).toBeFocused({timeout:3000});
+ await expect(panel.getByText('This level already has those physics settings.',{exact:true})).toHaveAttribute('aria-live','polite');
+ await page.keyboard.press('Space');
+ await expect(copy).toBeFocused();
+ await page.keyboard.press('Tab');
+ await expect(panel.getByRole('spinbutton',{name:'Gravity',exact:true})).toBeFocused();
  await expect(cap).toHaveValue('2');
  await expect(panel.getByLabel('Movement speed',{exact:true})).toHaveValue('5.2');
  await expect(panel.getByLabel('Ledge jump grace (seconds)',{exact:true})).toHaveValue('0.12');

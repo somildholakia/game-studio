@@ -17,8 +17,8 @@ export function WorldSettings({value,onChange,disabled,otherLevels}:{value?:Phys
   <label><span id={sourceLabelId}>Source level physics</span><select aria-labelledby={sourceLabelId} value={source?.id??''} onChange={e=>setSourceId(e.target.value)}>
    <option value="">Choose a level</option>{otherLevels.map((level,index)=><option key={level.id} value={level.id}>{level.name} · source {index+1}{level.physics?'':' (default)'}</option>)}
   </select></label>
-  <button type="button" disabled={!copied||unchanged} onClick={()=>{if(copied&&!unchanged)onChange(copied);}}>Copy physics into this level</button>
-  <p className="hint">{unchanged?'This level already has those physics settings.':'Replaces this level’s physics settings. Body properties, event rules and other levels stay unchanged.'}</p>
+  <button type="button" aria-disabled={!copied||unchanged} onClick={()=>{if(!disabled&&copied&&!unchanged)onChange(copied);}}>Copy physics into this level</button>
+  <p className="hint" aria-live="polite" aria-atomic="true">{unchanged?'This level already has those physics settings.':'Replaces this level’s physics settings. Body properties, event rules and other levels stay unchanged.'}</p>
  </details>}
  {fields.map(([key,label,min,max])=><label key={key}>{label}<input type="number" step={key==='coyoteTime'||key==='jumpBuffer'?.01:.1} min={min} max={max} value={physics[key]??0} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n)&&n>=min&&n<=max)onChange({...physics,[key]:n});}}/></label>)}<label>Maximum player fall speed<input type="number" min="0" max={MAX_FALL_SPEED} step={MIN_ENABLED_FALL_SPEED} value={physics.maxFallSpeed??0} onChange={e=>{
  const n=e.target.valueAsNumber;if(!validFallSpeed(n))return;
