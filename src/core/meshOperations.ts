@@ -21,6 +21,15 @@ export function fitMeshLongestSide(raw:MeshData,length:number):MeshData{
  if(vertices.some(v=>v.some(n=>Math.abs(n)>1000)))throw Error('Fitting would place vertices beyond the local coordinate limit');
  return readMesh({...mesh,vertices});
 }
+/** Move local surface geometry around the existing pivot, without modifying object transforms. */
+export function alignMeshToPivot(raw:MeshData,alignment:'center'|'base'):MeshData{
+ const mesh=readMesh(raw),{center,size}=meshSurfaceDimensions(mesh);
+ const origin:Vec3=alignment==='base'?[center[0],center[1]-size[1]/2,center[2]]:center;
+ if(origin.every(n=>n===0))return raw;
+ const vertices=mesh.vertices.map(v=>sub(v,origin));
+ if(vertices.some(v=>v.some(n=>Math.abs(n)>1000)))throw Error('Alignment would place vertices beyond the local coordinate limit');
+ return readMesh({...mesh,vertices});
+}
 export function extrudeFace(m:MeshData,index:number,distance:number):MeshData{
  const face=m.triangles[index];if(!face||!Number.isFinite(distance)||Math.abs(distance)>100||Math.abs(distance)<1e-6)throw Error('Choose a face and nonzero extrusion distance');
  const [a,b,c]=face.map(i=>m.vertices[i]);const n=cross(sub(b,a),sub(c,a));const length=Math.hypot(...n);if(length<1e-9)throw Error('Cannot extrude a degenerate face');

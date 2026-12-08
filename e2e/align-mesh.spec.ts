@@ -1,0 +1,41 @@
+import {expect,test} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+import {entity,type Project} from '../src/core/project';
+import {meshFromObj} from '../src/core/meshOperations';
+
+test('align imported geometry to its pivot without rewriting the object transform or topology',async({page})=>{
+ const model={...entity('mesh'),name:'Offset asset',position:[7,2,1] as [number,number,number],rotation:[0,.6,0] as [number,number,number],scale:[2,1,1] as [number,number,number]};
+ const fixture:Project={version:1,name:'Mesh placement',entities:[model]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'pivot.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const object=page.getByRole('button',{name:model.name,exact:true});await object.click();
+ const raw='v 1 1 -1\nv 5 1 -1\nv 1 3 -3\nf 1 2 3\n';
+ const topology=page.getByRole('group',{name:'Model Studio · Mesh topology',exact:true});
+ await topology.locator('input[accept=".obj"]').setInputFiles({name:'offset.obj',mimeType:'text/plain',buffer:Buffer.from(raw)});
+ const panel=page.getByRole('group',{name:'Align geometry to pivot',exact:true});
+ const center=panel.getByRole('button',{name:'Center geometry on pivot',exact:true});
+ const base=panel.getByRole('button',{name:'Put mesh base at pivot',exact:true});
+ const undo=page.getByRole('button',{name:'Undo',exact:true}),redo=page.getByRole('button',{name:'Redo',exact:true});
+ await expect(panel).toContainText('Surface center: 3.00, 2.00, 2.00');
+ await center.focus();await page.keyboard.press('Enter');
+ await expect(center).toBeDisabled();await expect(center).toBeFocused();
+ await expect(panel).toContainText('Bottom Y: -1.00');
+ await undo.click();await expect(panel).toContainText('Bottom Y: 1.00');
+ await base.focus();await page.keyboard.press('Space');await expect(base).toBeDisabled();await expect(base).toBeFocused();
+ await expect(panel).toContainText('Bottom Y: 0.00');
+ await undo.click();await expect(panel).toContainText('Bottom Y: 1.00');
+ await redo.click();await expect(panel).toContainText('Bottom Y: 0.00');
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();await object.click();
+ const expected={vertices:[[-2,0,-1],[2,0,-1],[-2,2,1]],triangles:[[0,1,2]]};
+ const download=async(name:string)=>{
+  const pending=page.waitForEvent('download');await page.getByRole('button',{name,exact:true}).click();
+  return readFile((await (await pending).path())!);
+ };
+ const saved:Project=JSON.parse((await download('Export project')).toString());
+ expect(saved.entities[0]).toEqual({...model,mesh:expected});
+ expect(meshFromObj((await download('Export mesh OBJ')).toString())).toEqual(expected);
+ const glb=await download('Export mesh GLB (solid material)');
+ const doc=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
+ const accessor=doc.accessors[doc.meshes[0].primitives[0].attributes.POSITION];
+ expect(accessor.min).toEqual([-2,0,-1]);expect(accessor.max).toEqual([2,2,1]);
+});
