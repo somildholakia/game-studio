@@ -1,8 +1,33 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import type {Entity} from '../core/project';
-import {applyMaterial,builtInMaterials,captureMaterial,duplicateMaterialPreset,MAX_MATERIAL_PRESETS,readMaterialLibrary,renameMaterialPreset,updateMaterialPreset,type MaterialPreset} from '../core/materialLibrary';
+import {downloadJson} from './projectDownload';
+import {applyMaterial,builtInMaterials,captureMaterial,decodePortableMaterialPreset,duplicateMaterialPreset,MAX_MATERIAL_PRESETS,MAX_PORTABLE_MATERIAL_BYTES,portableMaterialPreset,readMaterialLibrary,renameMaterialPreset,updateMaterialPreset,type MaterialPreset} from '../core/materialLibrary';
 export function MaterialLibraryPanel({entity,presets,onApply,onChange,onError}:{entity:Entity;presets:MaterialPreset[];onApply:(e:Entity)=>void;onChange:(p:MaterialPreset[])=>void;onError:(message:string)=>void}){
  const [name,setName]=useState('');
+ const [pendingPreset,setPendingPreset]=useState<MaterialPreset|null>(null),[transferError,setTransferError]=useState(''),[importBusy,setImportBusy]=useState(false);
+ const transferInput=useRef<HTMLInputElement>(null),importing=useRef(false),alive=useRef(true);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+ async function inspectPreset(input:HTMLInputElement){
+  const file=input.files?.[0];input.value='';
+  if(!file||importing.current)return;
+  importing.current=true;setImportBusy(true);setPendingPreset(null);setTransferError('');
+  try{
+   if(file.size>MAX_PORTABLE_MATERIAL_BYTES)throw Error('Material preset file exceeds 4 KiB');
+   const preset=decodePortableMaterialPreset(new Uint8Array(await file.arrayBuffer()));
+   if(alive.current)setPendingPreset(preset);
+  }catch(error){if(alive.current)setTransferError(error instanceof Error?error.message:String(error));}
+  finally{importing.current=false;if(alive.current)setImportBusy(false);}
+ }
+ function addPreset(){
+  if(!pendingPreset||importing.current)return;
+  try{
+   const next=readMaterialLibrary([...presets,pendingPreset]);
+   transferButton.current?.focus({preventScroll:true});
+   onChange(next);setPendingPreset(null);setTransferError('');
+  }catch(error){setTransferError(error instanceof Error?error.message:String(error));}
+ }
+ const transferButton=useRef<HTMLButtonElement>(null);
+
  const [selected,setSelected]=useState(''),[draft,setDraft]=useState(''),[renameError,setRenameError]=useState('');
  const [updateName,setUpdateName]=useState('');
  const [copySource,setCopySource]=useState(''),[copyName,setCopyName]=useState(''),[copyError,setCopyError]=useState('');
@@ -64,6 +89,14 @@ export function MaterialLibraryPanel({entity,presets,onApply,onChange,onError}:{
   })}>Update preset from this object</button>
   <p className="hint">Replaces the selected preset’s color and PBR settings, including its procedural texture. Other objects keep their current materials.</p>
  </details>}
- {presets.map(p=><div key={p.name} className="tools"><button onClick={()=>safe(()=>onApply(applyMaterial(entity,p)))}>Apply saved {p.name}</button><button onClick={()=>onChange(presets.filter(x=>x.name!==p.name))}>Delete saved {p.name}</button></div>)}
+ <details><summary>Transfer a material preset</summary>
+  <button ref={transferButton} type="button" aria-disabled={importBusy} aria-busy={importBusy} onClick={()=>{if(!importing.current)transferInput.current?.click();}}>Inspect material preset JSON</button>
+  <input ref={transferInput} hidden type="file" accept=".json,application/json" disabled={importBusy} onChange={e=>void inspectPreset(e.currentTarget)}/>
+  <p aria-live="polite" aria-atomic="true">{importBusy?'Reading material preset…':pendingPreset?'Validated preset: '+pendingPreset.name:''}</p>
+  {pendingPreset&&<button type="button" onClick={addPreset}>Add validated preset</button>}
+  <p className="hint">Adds one saved preset without painting an object or replacing another saved name.</p>
+  {transferError&&<p role="alert">{transferError}</p>}
+ </details>
+ {presets.map(p=><div key={p.name} className="tools"><button onClick={()=>safe(()=>onApply(applyMaterial(entity,p)))}>Apply saved {p.name}</button><button type="button" onClick={()=>safe(()=>downloadJson(portableMaterialPreset(p),'game-studio-material-preset.json'))}>Download saved {p.name}</button><button onClick={()=>onChange(presets.filter(x=>x.name!==p.name))}>Delete saved {p.name}</button></div>)}
  </fieldset>;
 }

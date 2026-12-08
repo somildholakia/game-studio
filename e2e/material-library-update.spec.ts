@@ -83,3 +83,45 @@ test('duplicate a material preset without repainting objects and independently u
  expect(final.materialPresets).toEqual([facade,{...steel,name:'Facade alt'}]);
  expect(final.entities).toEqual(fixture.entities);
 });
+
+test('transfer one saved preset to another workspace without repainting or overwriting',async({page,browser})=>{
+ const [steel,,,brick]=builtInMaterials;
+ const original={...brick,name:'Library facade'};
+ const source={...applyMaterial(entity('box'),steel),name:'Transfer source'};
+ const target={...applyMaterial(entity('box'),steel),name:'Transfer target'};
+ const load=async(view:typeof page,object:typeof source,presets?:Project['materialPresets'])=>{
+  const fixture:Project={version:1,name:object.name,entities:[object],materialPresets:presets};
+  await view.goto('/');
+  await view.locator('header input[type=file]').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+  await view.getByRole('button',{name:object.name,exact:true}).click();
+  return view.getByRole('group',{name:'Material library',exact:true});
+ };
+ const library=await load(page,source,[original]);
+ const pending=page.waitForEvent('download');
+ await library.getByRole('button',{name:'Download saved Library facade',exact:true}).click();
+ const file=await pending,bytes=await readFile((await file.path())!);
+ expect(JSON.parse(bytes.toString())).toEqual({format:'game-studio-material-preset',version:1,preset:original});
+ const isolated=await browser.newContext();
+ try{
+  const view=await isolated.newPage();
+  const recipient=await load(view,target);
+  const transfer=recipient.getByText('Transfer a material preset',{exact:true});await transfer.click();
+  const inspect=recipient.getByRole('button',{name:'Inspect material preset JSON',exact:true});
+  const add=recipient.getByRole('button',{name:'Add validated preset',exact:true});
+  const imported=recipient.getByRole('button',{name:'Apply saved Library facade',exact:true});
+  async function choose(){
+   const chooser=view.waitForEvent('filechooser');
+   await inspect.focus();await view.keyboard.press('Enter');
+   await (await chooser).setFiles({name:file.suggestedFilename(),mimeType:'application/json',buffer:bytes});
+   await expect(add).toBeVisible();await expect(inspect).toBeFocused();
+  }
+  await choose();await expect(imported).toHaveCount(0);
+  await add.focus();await view.keyboard.press('Space');await expect(imported).toBeVisible();await expect(inspect).toBeFocused();
+  await choose();await add.click();await expect(recipient.getByRole('alert')).toHaveText('Duplicate material preset name');
+  await view.getByRole('button',{name:'Undo',exact:true}).click();await expect(imported).toHaveCount(0);
+  await view.getByRole('button',{name:'Redo',exact:true}).click();await expect(imported).toBeVisible();
+  const saved=view.waitForEvent('download');await view.getByRole('button',{name:'Export project',exact:true}).click();
+  const reopened:Project=JSON.parse(await readFile((await (await saved).path())!,'utf8'));
+  expect(reopened.materialPresets).toEqual([original]);expect(reopened.entities).toEqual([target]);
+ }finally{await isolated.close();}
+});
