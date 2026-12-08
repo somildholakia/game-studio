@@ -3,6 +3,8 @@ import {readTexture} from './textures';
 
 export type MaterialPreset={name:string;color:string;material:MaterialStyle};
 export const MAX_MATERIAL_PRESETS=64;
+export const MAX_PORTABLE_MATERIAL_BYTES=4096;
+const portableMaterialFormat='game-studio-material-preset';
 const hex=(x:unknown):x is string=>typeof x==='string'&&/^#[0-9a-f]{6}$/i.test(x);
 export function readMaterialPreset(raw:unknown):MaterialPreset{
  const p=raw as MaterialPreset;
@@ -15,6 +17,13 @@ export function readMaterialLibrary(raw:unknown):MaterialPreset[]{
  if(raw===undefined)return [];
  if(!Array.isArray(raw)||raw.length>MAX_MATERIAL_PRESETS)throw Error('Invalid material library size');
  const names=new Set<string>();return raw.map(item=>{const p=readMaterialPreset(item),key=p.name.toLowerCase();if(names.has(key))throw Error('Duplicate material preset name');names.add(key);return p;});
+}
+export const portableMaterialPreset=(preset:MaterialPreset)=>({format:portableMaterialFormat,version:1,preset:readMaterialPreset(preset)});
+export function decodePortableMaterialPreset(bytes:Uint8Array):MaterialPreset{
+ if(bytes.byteLength>MAX_PORTABLE_MATERIAL_BYTES)throw Error('Material preset file exceeds 4 KiB');
+ const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+ if(data?.format!==portableMaterialFormat||data.version!==1)throw Error('Invalid material preset file');
+ return readMaterialPreset(data.preset);
 }
 export function renameMaterialPreset(presets:MaterialPreset[],from:string,name:string):MaterialPreset[]{
  const index=presets.findIndex(p=>p.name===from);
