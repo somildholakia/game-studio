@@ -40,12 +40,20 @@ function FogDistanceEditor({range,onApply}:{range:FogRange;onApply:(range:FogRan
   {issue&&<p id={feedback} role="alert">{issue.message}</p>}
  </>;
 }
+function environmentWithScope(current:Environment,source:Environment,scope:'all'|'atmosphere'|'lighting'):Environment{
+ if(scope==='all')return source;
+ const {sky,fogEnabled,fogColor,fogDensity,fogRange,...lighting}=source;
+ if(scope==='lighting')return {...current,...lighting};
+ const {fogRange:previousRange,...base}=current;
+ return {...base,sky,fogEnabled,fogColor,fogDensity,...(fogRange?{fogRange}:{})};
+}
 export function EnvironmentPanel({value,onChange,disabled,otherLevels}:{value?:Environment;otherLevels:SceneData[];onChange:(e:Environment)=>void;disabled:boolean}){
  const env=value??defaultEnvironment;
- const [sourceId,setSourceId]=useState('');
+ const [sourceId,setSourceId]=useState(''),[scope,setScope]=useState<'all'|'atmosphere'|'lighting'>('all');
  const source=otherLevels.find(level=>level.id===sourceId);
- const copied=source?readEnvironment(source.environment):null;
- const unchanged=copied!==null&&JSON.stringify(copied)===JSON.stringify(readEnvironment(env));
+ const donor=source?readEnvironment(source.environment):null;
+ const copied=donor?environmentWithScope(env,donor,scope):null;
+ const unchanged=copied!==null&&JSON.stringify(readEnvironment(copied))===JSON.stringify(readEnvironment(env));
  const colors:[keyof Pick<Environment,'sky'|'ambient'|'sunColor'|'fogColor'>,string][]=[['sky','Sky color'],['ambient','Ambient color'],['sunColor','Sun color'],['fogColor','Fog color']];
  const values:[keyof Pick<Environment,'ambientIntensity'|'sunIntensity'|'sunAzimuth'|'sunElevation'|'fogDensity'>,string,number,number,number][]=[['ambientIntensity','Ambient intensity',0,3,.05],['sunIntensity','Sun intensity',0,8,.05],['sunAzimuth','Sun direction',-360,360,1],['sunElevation','Sun elevation',-90,90,1],['fogDensity','Fog density',0,.5,.005]];
  return <fieldset disabled={disabled}><legend>Environment Studio</legend><p className="hint">Set lighting and atmospheric colors for the scene and exported game.</p><div className="tools">{Object.entries(environmentPresets).map(([name,preset])=><button key={name} onClick={()=>onChange({...preset})}>{name}</button>)}</div>
@@ -53,8 +61,11 @@ export function EnvironmentPanel({value,onChange,disabled,otherLevels}:{value?:E
   <label>Source level environment<select value={source?.id??''} onChange={e=>setSourceId(e.target.value)}>
    <option value="">Choose a level</option>{otherLevels.map((level,index)=><option key={level.id} value={level.id}>{level.name} · source {index+1}{level.environment?'':' (default)'}</option>)}
   </select></label>
+  <label>Environment copy scope<select value={scope} onChange={e=>{const next=e.target.value;if(next==='all'||next==='atmosphere'||next==='lighting')setScope(next);}}>
+   <option value="all">Everything</option><option value="atmosphere">Sky and fog only</option><option value="lighting">Lighting only</option>
+  </select></label>
   <button type="button" disabled={!copied||unchanged} onClick={()=>{if(copied&&!unchanged)onChange(copied);}}>Copy environment into this level</button>
-  <p className="hint">{unchanged?'This level already has those environment settings.':'Replaces this level’s lighting, sky and fog. Other levels and objects stay unchanged.'}</p>
+  <p className="hint">{unchanged?'This level already has those environment settings.':scope==='atmosphere'?'Replaces sky and fog. Lighting stays unchanged.':scope==='lighting'?'Replaces lighting. Sky and fog stay unchanged.':'Replaces this level’s lighting, sky and fog. Other levels and objects stay unchanged.'}</p>
  </details>}
  {colors.map(([key,label])=><label key={key}>{label}<input type="color" value={env[key]} onChange={e=>onChange({...env,[key]:e.target.value})}/></label>)}
  <label><input type="checkbox" checked={env.fogEnabled} onChange={e=>onChange({...env,fogEnabled:e.target.checked})}/> Enable fog</label>

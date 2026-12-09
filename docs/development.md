@@ -273,3 +273,5 @@ In **3D models**, Tab to **Import GLB** and use Enter or Space to open the file 
 When you confirm **Delete level** from Level Manager with the keyboard, focus returns to the surviving active level's heading, even when the deleted level was not the one you were editing. The next Tab reaches its first available action. Cancelling leaves the delete control focused; Undo, Redo and reload do not steal focus. This is automated desktop-browser keyboard coverage.
 
 When deleting a focused rule in **Gameplay Studio · Events**, focus goes to the next rule, or the previous rule if the last row was deleted. Tab starts editing the surviving rule. Deleting the only rule focuses **Add event rule**. Undo restores a deleted rule and its position.
+
+In **Copy environment from another level**, use **Environment copy scope** to copy everything, just sky and fog, or just lighting. The untouched settings and source level are preserved; identical settings do not add an Undo step.
