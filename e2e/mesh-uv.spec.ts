@@ -122,3 +122,34 @@ test('mirror each texture axis without changing the mesh or its placement',async
  await expect(horizontal).not.toBeChecked();await expect(vertical).not.toBeChecked();
  expect(await glbUv(page)).toEqual([0,1,1,1,1,0]);
 });
+
+test('load a UV recipe into a draft then apply it without changing either mesh',async({page})=>{
+ const {entity}=await import('../src/core/project');
+ const donor={...entity('mesh'),name:'Pattern sample',uvProjection:'xz' as const,uvTransform:{scaleU:1,scaleV:1,offsetU:0,offsetV:0,rotation:0 as const,flipU:true}};
+ const target={...entity('mesh'),name:'Target mesh',position:[3,2,1] as [number,number,number],uvProjection:'xy' as const};
+ const spare={...entity('mesh'),name:'Unconfigured mesh'};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'uv-reuse.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,name:'UV transfer',entities:[donor,target,spare]}))});
+ const object=page.getByRole('button',{name:'Target mesh',exact:true});await object.click();
+ const panel=page.getByRole('group',{name:'Mesh texture placement',exact:true});
+ await panel.getByText('Reuse UV placement from another mesh',{exact:true}).click();
+ const selector=panel.getByRole('combobox',{name:'UV source mesh',exact:true});
+ await expect(selector.locator('option')).toHaveText(['Choose a mesh','Pattern sample · mesh 1']);
+ await selector.selectOption(donor.id);
+ const load=panel.getByRole('button',{name:'Load UV placement into draft',exact:true}),apply=panel.getByRole('button',{name:'Apply UV placement',exact:true});
+ const mirror=panel.getByRole('checkbox',{name:'Mirror texture horizontally',exact:true});
+ expect(await glbUv(page)).toEqual([0,1,1,1,1,0]);
+ await load.focus();await page.keyboard.press('Enter');await expect(load).toBeFocused();
+ await expect(mirror).toBeChecked();
+ expect(await glbUv(page)).toEqual([0,1,1,1,1,0]);
+ await apply.click();
+ expect(await glbUv(page)).toEqual([1,1,0,1,0,0]);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(mirror).not.toBeChecked();expect(await glbUv(page)).toEqual([0,1,1,1,1,0]);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(mirror).toBeChecked();
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();await object.click();
+ await expect(mirror).toBeChecked();await expect(panel.getByRole('combobox',{name:'UV projection',exact:true})).toHaveValue('xy');
+ expect(await glbUv(page)).toEqual([1,1,0,1,0,0]);
+ const saved=JSON.parse(await readFile(await download(page,page.getByRole('button',{name:'Export project',exact:true})),'utf8'));
+ expect(saved.entities).toEqual([donor,{...target,uvTransform:donor.uvTransform},spare]);
+});
