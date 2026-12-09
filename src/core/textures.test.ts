@@ -15,3 +15,14 @@ it('stores normalized image pixels and enforces per-project reference limits',()
  expect(()=>parseProject(JSON.stringify({...p,entities:Array.from({length:MAX_IMAGE_TEXTURES+1},(_,i)=>({...e,id:String(i)}))}))).toThrow('texture limit');
  expect(()=>parseProject(JSON.stringify({...p,entities:[{...e,material:{...e.material,texture:{pattern:'checker',color:'#000000',repeatU:1,repeatV:1}}}]}))).toThrow('one material texture');
 });
+
+it('renders both authored pattern colors and preserves classic white defaults',()=>{
+ const classic=readTexture({pattern:'checker',color:'#220044',repeatU:2,repeatV:1});
+ expect(readTexture({...classic,background:'#FFFFFF'})).toEqual(classic);
+ const style=readTexture({...classic,background:'#1dee23'}),bytes=texturePixels(style);
+ expect([...bytes.slice(0,4)]).toEqual([34,0,68,255]);
+ expect([...bytes.slice(32*4,32*4+4)]).toEqual([29,238,35,255]);
+ expect([...texturePixels(classic).slice(32*4,32*4+4)]).toEqual([255,255,255,255]);
+ expect(()=>readTexture({...classic,background:'red'})).toThrow('Invalid procedural background color');
+ expect(()=>readTexture({...classic,background:null})).toThrow('Invalid procedural background color');
+});
