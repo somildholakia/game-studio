@@ -31,3 +31,15 @@ it('only treats an unmodified nonrepeating P as a viewport pause shortcut',async
   expect(isPauseShortcut({...press,[key]:true})).toBe(false);
  }
 });
+
+
+it('only treats an unmodified nonrepeating F as a viewport framing shortcut',async()=>{
+ const {isFrameShortcut}=await import('./controls');
+ const press={key:'f',repeat:false,isComposing:false,defaultPrevented:false,altKey:false,ctrlKey:false,metaKey:false,shiftKey:false};
+ expect(isFrameShortcut(press)).toBe(true);
+ expect(isFrameShortcut({...press,key:'F'})).toBe(true);
+ expect(isFrameShortcut({...press,key:'p'})).toBe(false);
+ for(const key of ['repeat','isComposing','defaultPrevented','altKey','ctrlKey','metaKey','shiftKey'] as const){
+  expect(isFrameShortcut({...press,[key]:true})).toBe(false);
+ }
+});

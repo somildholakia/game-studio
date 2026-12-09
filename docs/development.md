@@ -226,7 +226,7 @@ The viewport's **Select**, **Move**, **Rotate**, and **Scale** controls make up 
 
 ### Frame objects without dragging the camera
 
-Select a scene object and activate **Frame selection** in the viewport toolbar by mouse, touch, or keyboard. The camera centers the object's current bounds and fits them to the visible viewport without changing the project. The toolbar announces the new center. **Reset view** returns to the default editor view. Framing is unavailable while playtesting or when no object is selected; actual physical-device and assistive-technology signoff still requires manual evidence.
+Select a scene object and activate **Frame selection** in the viewport toolbar by mouse, touch, or keyboard. The camera centers the object's current bounds and fits them to the visible viewport without changing the project. The toolbar announces the new center. **Reset view** returns to the default editor view. Framing is unavailable while playtesting or when no object is selected; actual physical-device and assistive-technology signoff still requires manual evidence. With focus on the 3D canvas, press **F** in edit mode for the same action. It does not intercept typing, modified shortcuts, or key repeats.
 
 ### Accessible on-screen game controls
 

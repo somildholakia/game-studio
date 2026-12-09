@@ -5,11 +5,15 @@ import {treasureTemplate} from '../src/core/templates';
 
 test('keyboard framing centers a distant selected object and never edits the project',async({page})=>{
  const project=treasureTemplate();
- project.entities.push({...entity('box'),id:'distant-cube',name:'Distant cube',position:[800,12,-1800],scale:[2,2,2]});
+ project.entities.push({...entity('box'),id:'distant-cube',name:'Distant cube',position:[800,12,-1800],scale:[2,2,2],color:'#f90090'});
  await page.goto('/');
  await page.locator('header input[type=file]').setInputFiles({name:'distant.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
  const tools=page.getByLabel('Transform tools'),frame=tools.getByRole('button',{name:'Frame selection',exact:true});
  await expect(frame).toBeDisabled();
+ const canvas=page.getByLabel('3D game viewport',{exact:true});
+ await canvas.focus();await page.keyboard.press('f');
+ const note=tools.getByText('Viewport centered on Distant cube (800, 12, -1800).',{exact:true});
+ await expect(note).toHaveCount(0);
  const exportProject=async()=>{
   const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
   const down=await pending;return readFile((await down.path())!,'utf8');
@@ -25,6 +29,28 @@ test('keyboard framing centers a distant selected object and never edits the pro
  const reset=tools.getByRole('button',{name:'Reset view',exact:true});
  await reset.focus();await page.keyboard.press('Space');
  await expect(tools.getByText('Viewport reset.',{exact:true})).toBeVisible();
+ const pixels=async()=>{
+  const rect=await canvas.boundingBox();
+  if(!rect)return 0;
+  const clip={x:Math.round(rect.x+rect.width/2)-40,y:Math.round(rect.y+rect.height/2)-40,width:80,height:80};
+  const png=(await page.screenshot({clip})).toString('base64');
+  return page.evaluate(async png=>{
+   const img=new Image();img.src='data:image/png;base64,'+png;await img.decode();
+   const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+   const ctx=c.getContext('2d')!;ctx.drawImage(img,0,0);
+   const p=ctx.getImageData(0,0,c.width,c.height).data;
+   let magenta=0;for(let i=0;i<p.length;i+=4)if(p[i]>90&&p[i+2]>30&&p[i]>2*p[i+1]&&p[i+2]>2*p[i+1])magenta++;
+   return magenta;
+  },png);
+ };
+ await expect(frame).toHaveAttribute('aria-keyshortcuts','F');
+ await frame.focus();await page.keyboard.press('f');await expect(note).toHaveCount(0);
+ await canvas.focus();
+ await expect.poll(pixels).toBeLessThan(10);
+ await page.keyboard.press('f');await expect(note).toBeVisible();
+ await expect(canvas).toBeFocused();
+ await expect.poll(pixels,{timeout:10000}).toBeGreaterThan(100);
+ expect(await exportProject()).toBe(before);
  await page.getByRole('button',{name:'Load Sky Steps',exact:true}).click();await expect(frame).toBeDisabled();
 });
 
