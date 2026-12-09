@@ -56,3 +56,31 @@ test('author a smoothing crease, observe the renderer, and export the sharp GLB 
  await expect(page.locator('#hud')).toContainText('Collectibles 0 / 0');
  expect(errors).toEqual([]);
 });
+
+test('apply complete mesh shading presets as one reversible edit with real exported normals',async({page})=>{
+ const {entity}=await import('../src/core/project');
+ const mesh={...entity('mesh'),name:'Preset block',position:[1,2,-1],material:{metallic:.2,roughness:.75,emissive:'#010203'}};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'shading-presets.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,name:'Preset normals',entities:[mesh]}))});
+ const object=page.getByRole('button',{name:'Preset block',exact:true});await object.click();
+ const panel=page.getByRole('group',{name:'Mesh shading',exact:true}),presets=panel.getByRole('group',{name:'Mesh shading presets',exact:true});
+ const flat=presets.getByRole('button',{name:'Flat faces',exact:true}),smooth=presets.getByRole('button',{name:'Smooth all edges',exact:true});
+ const hard=presets.getByRole('button',{name:'Smooth with 45-degree edges',exact:true}),angle=panel.getByRole('spinbutton',{name:'Smoothing angle (degrees)',exact:true});
+ const undo=page.getByRole('button',{name:'Undo',exact:true}),redo=page.getByRole('button',{name:'Redo',exact:true});
+ expect(await grabModel(page)).toEqual([0,0,1]);
+ await expect(flat).toBeDisabled();
+ await smooth.click();expect(Math.abs((await grabModel(page))[0])).toBeGreaterThan(.1);
+ await hard.focus();await page.keyboard.press('Enter');
+ await expect(hard).toBeFocused();await expect(hard).toBeDisabled();
+ await expect(angle).toHaveValue('45');expect(await grabModel(page)).toEqual([0,0,1]);
+ await hard.focus();await page.keyboard.press('Space');
+ await undo.click();await expect(angle).toHaveCount(0);
+ expect(Math.abs((await grabModel(page))[0])).toBeGreaterThan(.1);
+ await redo.click();await expect(angle).toHaveValue('45');
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();await object.click();
+ await expect(angle).toHaveValue('45');expect(await grabModel(page)).toEqual([0,0,1]);
+ const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+ expect(JSON.parse(await readFile((await (await pending).path())!,'utf8')).entities).toEqual([{...mesh,smoothNormals:true,creaseDegrees:45}]);
+ await flat.click();await expect(flat).toBeDisabled();await expect(angle).toHaveCount(0);
+ expect(await grabModel(page)).toEqual([0,0,1]);
+});

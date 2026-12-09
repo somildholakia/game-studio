@@ -279,3 +279,5 @@ In **Copy environment from another level**, use **Environment copy scope** to co
 In **Terrain Studio**, **Reuse a terrain profile** copies a heightfield recipe from another terrain in this level: grid resolution, seed, amplitude, frequency and edge blend. It preserves object placement, scale and material and never changes the source. The copy is one Undo step.
 
 In **Mesh texture placement**, **Reuse UV placement from another mesh** loads scale, offsets, rotation and mirroring from a configured mesh into the editable draft. Nothing changes until **Apply UV placement**; the recipient keeps its projection, material, geometry and position.
+
+**Mesh shading** presets set flat faces, smooth all edges, or smooth except creases over 45 degrees in one Undo step. They change normals only, not geometry or surface material. Reapplying an identical preset does not add history.
