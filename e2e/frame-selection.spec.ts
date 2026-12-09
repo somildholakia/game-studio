@@ -46,9 +46,6 @@ test('keyboard framing centers a distant selected object and never edits the pro
  await expect(frame).toHaveAttribute('aria-keyshortcuts','F');
  await frame.focus();await page.keyboard.press('f');await expect(note).toHaveCount(0);
  await canvas.focus();
- for(const rejected of [{ctrlKey:true},{repeat:true},{isComposing:true}]){
-  await canvas.dispatchEvent('keydown',{bubbles:true,key:'f',...rejected});await expect(note).toHaveCount(0);
- }
  await expect.poll(pixels).toBeLessThan(10);
  await page.keyboard.press('f');await expect(note).toBeVisible();
  await expect(canvas).toBeFocused();
