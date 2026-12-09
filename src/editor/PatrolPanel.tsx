@@ -7,6 +7,12 @@ export function PatrolPanel({value,sources,onChange}:{value?:Patrol;sources:Enti
  const named=new Map<string,number>();for(const donor of donors)named.set(donor.name,(named.get(donor.name)??0)+1);
  const source=donors.find(entity=>entity.id===sourceId)?.patrol;
  const unchanged=source&&value&&source.period===value.period&&source.easing===value.easing&&(source.startDelay??0)===(value.startDelay??0)&&(source.mode??'round-trip')===(value.mode??'round-trip')&&source.offset.every((n,i)=>n===value.offset[i]);
+ function mirror(axis:0|2){
+  if(!value?.offset[axis])return;
+  const offset=[...value.offset] as Vec3;
+  offset[axis]=-offset[axis];
+  onChange({...value,offset});
+ }
  return <fieldset><legend>Moving gameplay object</legend><label><input type="checkbox" checked={!!value} onChange={e=>onChange(e.target.checked?structuredClone(defaultPatrol):undefined)}/> Enable patrol</label>
  {donors.length>0&&<><label>Copy patrol from<select value={source?sourceId:''} onChange={e=>setSourceId(e.target.value)}><option value="">Choose another moving object</option>{donors.map((entity,i)=><option key={entity.id} value={entity.id}>{(named.get(entity.name)??0)>1?entity.name+' (object '+(i+1)+')':entity.name}</option>)}</select></label>
  <button type="button" aria-disabled={!source||!!unchanged} onClick={()=>{if(source&&!unchanged)onChange(structuredClone(source));}}>Apply copied patrol</button><p className="hint">Copy movement settings only. The destination object keeps its own start position and gameplay role.</p></>}
@@ -20,6 +26,10 @@ export function PatrolPanel({value,sources,onChange}:{value?:Patrol;sources:Enti
  }}><option value="linear">Constant speed</option><option value="smooth">Ease in and out</option></select></label>
  <label>Start delay (seconds)<input type="number" min="0" max={MAX_PATROL_START_DELAY} step=".1" value={value.startDelay??0} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n)&&n>=0&&n<=MAX_PATROL_START_DELAY){const {startDelay:_,...path}=value;onChange(n?{...path,startDelay:n}:path);}}}/></label>
  <p className="hint">Wait at the authored position once at level start, then begin movement. A one-way object stays at its destination until the level restarts.</p>
- <fieldset><legend>Destination offset</legend>{value.offset.map((n,i)=><label key={i}>{['X','Y','Z'][i]}<input type="number" min="-100" max="100" step=".1" value={n} onChange={e=>{const v=e.target.valueAsNumber;if(Number.isFinite(v)&&Math.abs(v)<=100){const offset=[...value.offset] as Vec3;offset[i]=v;onChange({...value,offset});}}}/></label>)}</fieldset></>}
+ <fieldset><legend>Destination offset</legend>{value.offset.map((n,i)=><label key={i}>{['X','Y','Z'][i]}<input type="number" min="-100" max="100" step=".1" value={n} onChange={e=>{const v=e.target.valueAsNumber;if(Number.isFinite(v)&&Math.abs(v)<=100){const offset=[...value.offset] as Vec3;offset[i]=v;onChange({...value,offset});}}}/></label>)}
+ <button type="button" aria-disabled={!value.offset[0]} onClick={()=>mirror(0)}>Mirror patrol on X</button>
+ <button type="button" aria-disabled={!value.offset[2]} onClick={()=>mirror(2)}>Mirror patrol on Z</button>
+ <p className="hint">Flip one horizontal destination offset around this object's start position. Timing and the other offsets do not change.</p>
+ </fieldset></>}
  </fieldset>;
 }
