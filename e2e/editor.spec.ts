@@ -388,17 +388,25 @@ test('smoothly subdivide mesh topology and undo the operation',async({page})=>{
 test('pause and resume the simulation clock in editor and exported play',async({page},testInfo)=>{
  await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByLabel('Show level timer').check();
  await page.getByRole('button',{name:'▶ Play',exact:true}).click();
- const timer=page.getByRole('timer');
+ const timer=page.getByRole('timer'),canvas=page.getByLabel('3D game viewport',{exact:true});
+ const pause=page.getByRole('button',{name:'Pause',exact:true});
+ await expect(pause).toHaveAttribute('aria-keyshortcuts','P');
+ await expect(canvas).toBeFocused();
+ await page.keyboard.press('Shift+p');await expect(pause).toBeVisible();
  await expect(timer).toHaveText('Time: 0:00');
- await page.getByRole('button',{name:'Pause',exact:true}).click();
+ await page.keyboard.down('p');await page.keyboard.down('p');await page.keyboard.up('p'); // held P cannot resume
+ await expect(canvas).toBeFocused();
  await expect(page.getByRole('status')).toContainText('Paused');const frozen=await timer.textContent();
  await page.waitForTimeout(1300);await expect(timer).toHaveText(frozen!);
- await page.getByRole('button',{name:'Resume',exact:true}).click();await expect(timer).not.toHaveText(frozen!,{timeout:10000});
+ const resume=page.getByRole('button',{name:'Resume',exact:true});
+ await resume.focus();await page.keyboard.press('p');await expect(resume).toBeVisible();
+ await canvas.focus();await page.keyboard.press('p');
+ await expect(canvas).toBeFocused();await expect(timer).not.toHaveText(frozen!,{timeout:10000});
  await page.getByRole('button',{name:'■ Stop',exact:true}).click();
  const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export playable HTML'}).click();
- const file=await pending,path=testInfo.outputPath('pause.html');await copyFile((await file.path())!,path);await page.goto(pathToFileURL(path).href);
+ const file=await pending,path=testInfo.outputPath('pause.html');await copyFile((await file.path())!,path);await page.context().setOffline(true);await page.goto(pathToFileURL(path).href);
  await expect(page.locator('#hud')).toContainText('Collectibles 0 / 2',{timeout:30000});
- await page.getByRole('button',{name:'Pause',exact:true}).click();const exported=await page.locator('#timer').textContent();
+ await expect(canvas).toBeFocused();await page.keyboard.press('p');const exported=await page.locator('#timer').textContent();
  await expect(page.locator('#pause-notice')).toBeVisible();await page.waitForTimeout(1300);await expect(page.locator('#timer')).toHaveText(exported!);
  await page.getByRole('button',{name:'Resume',exact:true}).click();await expect(page.locator('#timer')).not.toHaveText(exported!,{timeout:10000});
 });

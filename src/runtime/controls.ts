@@ -1,3 +1,7 @@
+/** Single-letter gameplay shortcuts are called only on the focused viewport. */
+export function isPauseShortcut(event:Pick<KeyboardEvent,'key'|'repeat'|'isComposing'|'defaultPrevented'|'altKey'|'ctrlKey'|'metaKey'|'shiftKey'>):boolean{
+ return event.key.toLowerCase()==='p'&&!event.repeat&&!event.isComposing&&!event.defaultPrevented&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey;
+}
 export type Control='up'|'down'|'left'|'right'|'jump';
 export type PadInput={x:number;z:number;jump:boolean};
 /** Read the first connected standard gamepad. Ignore noisy stick motion near rest. */
