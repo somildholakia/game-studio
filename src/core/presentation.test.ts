@@ -36,3 +36,10 @@ it('allows two accessible HUD size overrides while preserving the original defau
   expect(()=>readPresentation({...defaultPresentation,hudSize})).toThrow('Invalid game presentation');
  }
 });
+
+it('round-trips side-on gameplay cameras without changing classic defaults',()=>{
+ expect(readPresentation({...defaultPresentation,camera:'side'}).camera).toBe('side');
+ expect(readPresentation(undefined).camera).toBe('follow');
+ expect(readPresentation({...defaultPresentation,camera:'overhead'}).camera).toBe('overhead');
+ expect(()=>readPresentation({...defaultPresentation,camera:'free'})).toThrow('Invalid game presentation');
+});

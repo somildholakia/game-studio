@@ -1,8 +1,8 @@
 import {defaultPresentation,type Presentation} from '../core/presentation';
 export function PresentationPanel({value,onChange,disabled}:{value?:Presentation;onChange:(p:Presentation)=>void;disabled:boolean}){
  const p=value??defaultPresentation;
- return <fieldset disabled={disabled}><legend>Game UI and camera</legend><p className="hint">Shared across all levels. Movement uses world axes in both camera modes.</p>
- <label>Camera mode<select value={p.camera} onChange={e=>onChange({...p,camera:e.target.value as Presentation['camera']})}><option value="follow">Follow</option><option value="overhead">Overhead</option></select></label>
+ return <fieldset disabled={disabled}><legend>Game UI and camera</legend><p className="hint">Shared across all levels. Movement always uses world axes. Side view looks along Z, keeping X and height visible.</p>
+ <label>Camera mode<select value={p.camera} onChange={e=>onChange({...p,camera:e.target.value as Presentation['camera']})}><option value="follow">Follow</option><option value="overhead">Overhead</option><option value="side">Side-on</option></select></label>
  <label>Camera distance<input type="range" min="4" max="40" step=".5" value={p.distance} onChange={e=>onChange({...p,distance:e.target.valueAsNumber})}/>{p.distance}</label>
  <label>HUD title<input maxLength={100} value={p.hudTitle} onChange={e=>onChange({...p,hudTitle:e.target.value})}/></label>
  <label>HUD text size<select value={p.hudSize??'standard'} onChange={e=>{
