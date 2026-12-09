@@ -14,12 +14,21 @@ test('make an editable exact terrain mesh without replacing the colliding source
  await expect(copy).toBeVisible({timeout:4000});
  await resolution.fill('64');await expect(copy).toBeDisabled();
  await resolution.fill('8');await expect(copy).toBeEnabled();
+ const blend=panel.getByRole('slider',{name:'Edge blend',exact:true});
+ await blend.focus();await page.keyboard.press('Home');
+ for(let step=0;step<25;step++)await page.keyboard.press('ArrowRight');
+ await expect(blend).toHaveAttribute('aria-valuetext','25 percent');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(blend).toHaveValue('24');
+ await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(blend).toHaveValue('25');
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();await source.click();
+ await expect(blend).toHaveValue('25');
  const download=async()=>{
   const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
   return JSON.parse(await readFile((await (await pending).path())!,'utf8')) as Project;
  };
  const original=await download();
  const terrain=original.entities.find(e=>e.name==='Rolling meadow')!;
+ expect(terrain.terrain?.edgeBlend).toBe(25);
  await copy.focus();await page.keyboard.press('Enter');
  await expect(page.getByTestId('mesh-topology-stats')).toContainText('81 vertices · 128 triangles');
  const copyName='Rolling meadow mesh copy';
@@ -35,4 +44,6 @@ test('make an editable exact terrain mesh without replacing the colliding source
  const expected=terrainGeometry(terrain.terrain!);
  expect(mesh.mesh?.vertices.flat()).toEqual(expected.positions);
  expect(mesh.mesh?.triangles.flat()).toEqual(expected.indices);
+ expect(mesh.mesh?.vertices.filter(([x,,z])=>Math.abs(x)===6||Math.abs(z)===6).every(([,y])=>y===0)).toBe(true);
+ expect(mesh.mesh?.vertices.some(([,y])=>y!==0)).toBe(true);
 });

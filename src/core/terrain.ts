@@ -1,21 +1,26 @@
 import type {Entity,Vec3} from './project';
 import {MAX_VERTICES,MAX_TRIANGLES,readMesh,type MeshData} from './mesh';
-export type TerrainSettings={resolution:number;seed:number;amplitude:number;frequency:number};
+export type TerrainSettings={resolution:number;seed:number;amplitude:number;frequency:number;edgeBlend?:number};
+export const MAX_EDGE_BLEND=50;
 export const defaultTerrain:TerrainSettings={resolution:32,seed:42,amplitude:.7,frequency:2};
 export function readTerrain(raw:unknown):TerrainSettings{
  const t=(raw??defaultTerrain) as TerrainSettings;
  if(!t||!Number.isInteger(t.resolution)||t.resolution<8||t.resolution>64||!Number.isInteger(t.seed)||Math.abs(t.seed)>1000000||typeof t.amplitude!=='number'||!Number.isFinite(t.amplitude)||t.amplitude<0||t.amplitude>5||typeof t.frequency!=='number'||!Number.isFinite(t.frequency)||t.frequency<.25||t.frequency>8)throw Error('Invalid terrain settings');
- return {resolution:t.resolution,seed:t.seed,amplitude:t.amplitude,frequency:t.frequency};
+ const edgeBlend=t.edgeBlend===undefined?0:t.edgeBlend;
+ if(!Number.isInteger(edgeBlend)||edgeBlend<0||edgeBlend>MAX_EDGE_BLEND)throw Error('Invalid terrain edge blend');
+ return {resolution:t.resolution,seed:t.seed,amplitude:t.amplitude,frequency:t.frequency,...(edgeBlend?{edgeBlend}:{})};
 }
 export function validTerrainTransform(e:Pick<Entity,'rotation'|'scale'>):boolean{return e.rotation.every(n=>Math.abs(n)<1e-7)&&e.scale.every(n=>Number.isFinite(n)&&n>=.1&&n<=1000);}
 export type TerrainGrid={n:number;heights:Float32Array};
 const SIZE=12;
 export function makeTerrain(settings:TerrainSettings):TerrainGrid{
  const {resolution:n,seed,amplitude,frequency}=settings;const heights=new Float32Array((n+1)*(n+1));
- const phase=seed*.0137;
+ const phase=seed*.0137,width=n*(settings.edgeBlend??0)/100;
  for(let z=0;z<=n;z++)for(let x=0;x<=n;x++){
  const u=x/n*frequency*Math.PI*2,v=z/n*frequency*Math.PI*2;
- heights[z*(n+1)+x]=amplitude*(.5*Math.sin(u+phase)*Math.cos(v-phase)+.25*Math.sin(u*.53+v*.81+phase*2)+.15*Math.cos(u*1.5-v*.5+phase));
+ const height=amplitude*(.5*Math.sin(u+phase)*Math.cos(v-phase)+.25*Math.sin(u*.53+v*.81+phase*2)+.15*Math.cos(u*1.5-v*.5+phase));
+ const fraction=width>0?Math.min(1,Math.min(x,z,n-x,n-z)/width):1;
+ heights[z*(n+1)+x]=fraction===0?0:height*fraction*fraction*(3-2*fraction);
  }
  return {n,heights};
 }
