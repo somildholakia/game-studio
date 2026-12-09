@@ -1,5 +1,5 @@
 import {useRef,useState} from 'react';
-import {canAnimateTransform,capture,copyTranslationPath,copyKeyframe,retimeKeyframe,scaleClipDuration,reverseClip,type Clip,type Pose,type Interpolation} from '../core/animation';
+import {canAnimateTransform,capture,copyTranslationPath,mirrorTranslationPath,copyKeyframe,retimeKeyframe,scaleClipDuration,reverseClip,type Clip,type Pose,type Interpolation} from '../core/animation';
 import type {Entity} from '../core/project';
 export function AnimationPanel({entity,sources,onChange,onPose,preview,onPreview}:{entity:Entity;sources:Entity[];onChange:(clip:Clip|undefined)=>void;onPose:(pose:Pose)=>void;preview:number|null;onPreview:(time:number|null)=>void}){
  const [time,setTime]=useState(1);const clip=entity.animation;
@@ -28,7 +28,13 @@ export function AnimationPanel({entity,sources,onChange,onPose,preview,onPreview
    requestAnimationFrame(()=>copiedStatus.current?.focus({preventScroll:true}));
   }catch(error){setPathError(error instanceof Error?error.message:String(error));}
  }
- const [reverseError,setReverseError]=useState('');
+ const [reverseError,setReverseError]=useState(''),[mirrorError,setMirrorError]=useState('');
+ const canMirror=(axis:0|2)=>!!clip?.keys.some(key=>key.position[axis]!==clip.keys[0].position[axis]);
+ function mirror(axis:0|2){
+  if(!clip||!canMirror(axis))return;
+  try{const next=mirrorTranslationPath(clip,axis);setMirrorError('');onChange(next);}
+  catch(error){setMirrorError(error instanceof Error?error.message:String(error));}
+ }
  const copyFrom=clip?.keys.find(key=>key.time===chosenCopy)?.time??clip?.keys[0]?.time;
  function commitCopy(){
   if(!clip||copyFrom===undefined)return;
@@ -128,6 +134,12 @@ export function AnimationPanel({entity,sources,onChange,onPose,preview,onPreview
    }catch(error){setReverseError(error instanceof Error?error.message:String(error));}
   }}>Reverse keyframe order</button>
   {reverseError&&<p role="alert">{reverseError}</p>}
+ </details>}
+ {duration>0&&<details><summary>Mirror a movement path</summary>
+  <p className="hint">Reflect positions around the first keyframe. Other axes, orientation, scale and timing stay unchanged.</p>
+  <button type="button" aria-disabled={!canMirror(0)} onClick={()=>mirror(0)}>Mirror path on X</button>
+  <button type="button" aria-disabled={!canMirror(2)} onClick={()=>mirror(2)}>Mirror path on Z</button>
+  {mirrorError&&<p role="alert">{mirrorError}</p>}
  </details>}
  <label>Preview · {(preview??0).toFixed(2)}s<input type="range" min="0" max={Math.max(.01,duration)} step=".01" value={Math.min(preview??0,duration)} onChange={e=>onPreview(e.target.valueAsNumber)}/></label>
  <button onClick={()=>onPreview(preview===null?0:null)}>{preview===null?'Preview pose':'Stop preview'}</button>
