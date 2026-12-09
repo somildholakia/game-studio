@@ -2,7 +2,7 @@ import {importWav,exportNormalizedWav} from '../runtime/wav';
 import {useEffect,useRef,useState} from 'react';
 import {cues,defaultAudio,createAudio,type AudioSettings,type Cue,type Tone} from '../runtime/audio';
 export function AudioPanel({value,onChange,disabled}:{value?:AudioSettings;onChange:(a:AudioSettings)=>void;disabled:boolean}){
- const audio=value??defaultAudio;const [cue,setCue]=useState<Cue>('collect'),[toneSource,setToneSource]=useState<Cue|''>('');const [error,setError]=useState('');const preview=useRef<ReturnType<typeof createAudio>|null>(null);const latest=useRef(value),alive=useRef(true),blocked=useRef(disabled);latest.current=value;blocked.current=disabled;const [busy,setBusy]=useState(false);
+ const audio=value??defaultAudio;const [cue,setCue]=useState<Cue>('collect'),[toneSource,setToneSource]=useState<Cue|''>(''),[wavSource,setWavSource]=useState<Cue|''>('');const [error,setError]=useState('');const preview=useRef<ReturnType<typeof createAudio>|null>(null);const latest=useRef(value),alive=useRef(true),blocked=useRef(disabled);latest.current=value;blocked.current=disabled;const [busy,setBusy]=useState(false);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;preview.current?.dispose();};},[]);
  const auditionId=useRef(0),wavInput=useRef<HTMLInputElement>(null),importing=useRef(false);
  function cancelAudition(){auditionId.current++;preview.current?.stop();}
@@ -22,6 +22,13 @@ export function AudioPanel({value,onChange,disabled}:{value?:AudioSettings;onCha
   if(blocked.current||importing.current||!sourceTone||matchingTone)return;
   cancelAudition();
   onChange({...audio,tones:{...audio.tones,[cue]:{...sourceTone}}});
+ }
+ const eligibleWavs=cues.filter(source=>source!==cue&&audio.samples?.[source]);
+ const chosenWav=wavSource&&eligibleWavs.includes(wavSource)?audio.samples?.[wavSource]:undefined;
+ function copyWav(){
+  if(blocked.current||importing.current||sample||!chosenWav)return;
+  cancelAudition();setError('');
+  onChange({...audio,samples:{...audio.samples,[cue]:{...chosenWav}}});
  }
  function downloadSample(){
   if(!sample)return;
@@ -48,7 +55,7 @@ export function AudioPanel({value,onChange,disabled}:{value?:AudioSettings;onCha
  }
  return <fieldset disabled={disabled}><legend>Audio Studio · Event sounds</legend><label><input type="checkbox" checked={audio.enabled} onChange={e=>onChange({...audio,enabled:e.target.checked})}/> Enable game sounds</label>
  <label>Master volume<input type="range" min="0" max="1" step=".01" value={audio.volume} onChange={e=>onChange({...audio,volume:e.target.valueAsNumber})}/></label>
- <label>Sound event<select value={cue} onChange={e=>{cancelAudition();setCue(e.target.value as Cue);setToneSource('');}}>{cues.map(c=><option key={c}>{c}</option>)}</select></label>
+ <label>Sound event<select value={cue} onChange={e=>{cancelAudition();setCue(e.target.value as Cue);setToneSource('');setWavSource('');}}>{cues.map(c=><option key={c}>{c}</option>)}</select></label>
  <label>Event sound volume<input type="range" min="0" max="1" step=".05" value={audio.cueVolumes?.[cue]??1}
   aria-valuetext={Math.round((audio.cueVolumes?.[cue]??1)*100)+' percent'}
   onChange={e=>{
@@ -60,7 +67,13 @@ export function AudioPanel({value,onChange,disabled}:{value?:AudioSettings;onCha
   }}/></label>
  <p className="hint">Balances this event's WAV or synthesized tone against master volume. Zero mutes only this event.</p>
  <button type="button" aria-label="Import WAV effect" aria-busy={busy} aria-disabled={busy} onClick={()=>{if(!importing.current)wavInput.current?.click();}}>{busy?'Importing…':'Import WAV effect'}</button>
- <input ref={wavInput} hidden type="file" accept=".wav,audio/wav" disabled={busy} onChange={e=>void readEffect(e.currentTarget)}/>{sample&&<><p>{sample.name}</p><button type="button" onClick={downloadSample}>Download normalized WAV</button><button onClick={()=>{const samples={...audio.samples};delete samples[cue];onChange({...audio,samples});}}>Remove WAV effect</button></>}<p className="hint">PCM16 WAV effects up to 2 seconds, converted to 16 kHz mono. An imported effect overrides the synthesized tone for that event.</p><fieldset><legend>{sample?'Synthesized fallback (WAV stays active)':'Synthesized tone'}</legend><label>Frequency (Hz)<input type="range" min="40" max="2000" step="1" value={tone.frequency} onChange={e=>update({frequency:e.target.valueAsNumber})}/>{tone.frequency}</label>
+ <input ref={wavInput} hidden type="file" accept=".wav,audio/wav" disabled={busy} onChange={e=>void readEffect(e.currentTarget)}/>{sample&&<><p>{sample.name}</p><button type="button" onClick={downloadSample}>Download normalized WAV</button><button onClick={()=>{const samples={...audio.samples};delete samples[cue];onChange({...audio,samples});}}>Remove WAV effect</button></>}<p className="hint">PCM16 WAV effects up to 2 seconds, converted to 16 kHz mono. An imported effect overrides the synthesized tone for that event.</p>{eligibleWavs.length>0&&<details><summary>Reuse imported WAV</summary>
+  <label>WAV source event<select value={chosenWav?wavSource:''} onChange={event=>setWavSource(event.target.value as Cue|'')}>
+   <option value="">Choose another event</option>{eligibleWavs.map(source=><option key={source}>{source}</option>)}
+  </select></label>
+  <button type="button" aria-disabled={!!sample||!chosenWav||busy} onClick={copyWav}>Copy WAV into empty event</button>
+  <p className="hint" aria-live="polite" aria-atomic="true">{sample?'This event already has a WAV. Remove it to reuse a different effect.':'Copies the selected event’s imported WAV into this slot. All tone and volume settings stay unchanged.'}</p>
+ </details>}<fieldset><legend>{sample?'Synthesized fallback (WAV stays active)':'Synthesized tone'}</legend><label>Frequency (Hz)<input type="range" min="40" max="2000" step="1" value={tone.frequency} onChange={e=>update({frequency:e.target.valueAsNumber})}/>{tone.frequency}</label>
  <label>Duration (seconds)<input type="range" min=".03" max="1" step=".01" value={tone.duration} onChange={e=>update({duration:e.target.valueAsNumber})}/>{tone.duration}</label>
  <label>Waveform<select value={tone.wave} onChange={e=>update({wave:e.target.value as OscillatorType})}>{['sine','triangle','square','sawtooth'].map(w=><option key={w}>{w}</option>)}</select></label>
  <details><summary>Copy a synthesized tone</summary>
