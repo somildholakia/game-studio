@@ -21,6 +21,16 @@ export function RulePanel({value,onChange,disabled,entities}:{value?:Logic;onCha
   const rules=[...logic.rules];[rules[index],rules[next]]=[rules[next],rules[index]];
   onChange({...logic,rules});
  }
+ const addRuleButton=useRef<HTMLButtonElement>(null);
+ function deleteRule(id:string,button:HTMLButtonElement){
+  const row=button.closest('fieldset');
+  if(row&&row.ownerDocument.activeElement===button){
+   const next=row.nextElementSibling,previous=row.previousElementSibling;
+   const destination=next instanceof HTMLFieldSetElement?next:previous instanceof HTMLFieldSetElement?previous:addRuleButton.current;
+   destination?.focus();
+  }
+  onChange({...logic,rules:logic.rules.filter(rule=>rule.id!==id)});
+ }
  const sourceIndex=logic.rules.findIndex(rule=>rule.id===selectedRule);
  const targetIndex=Number(newPosition)-1;
  const canMove=sourceIndex>=0&&Number.isInteger(targetIndex)&&targetIndex>=0&&targetIndex<logic.rules.length&&sourceIndex!==targetIndex;
@@ -64,6 +74,6 @@ export function RulePanel({value,onChange,disabled,entities}:{value?:Logic;onCha
    const n=e.target.valueAsNumber,previous=r.action as Extract<Action,{kind:'counter'}>;
    if(Number.isInteger(n)&&Math.abs(n)<=10000&&(previous.mode!=='toggle'||n!==0))edit(r.id,{action:{...previous,amount:n}});
   }}/></label>{r.action.mode==='toggle'&&<p className="hint">Set a zero counter to the on value (nonzero). Any nonzero value switches back to zero.</p>}</>}{r.action.kind==='message'&&<label>Message<input maxLength={200} value={r.action.text} onChange={e=>edit(r.id,{action:{kind:'message',text:e.target.value}})}/></label>}
- <button disabled={i===0} onClick={e=>moveAdjacent(i,-1,e.currentTarget)}>Move up</button><button disabled={i===logic.rules.length-1} onClick={e=>moveAdjacent(i,1,e.currentTarget)}>Move down</button><button disabled={logic.rules.length>=128} onClick={()=>{const rules=[...logic.rules];rules.splice(i+1,0,{...structuredClone(r),id:crypto.randomUUID()});onChange({...logic,rules});}}>Duplicate rule</button><button onClick={()=>onChange({...logic,rules:logic.rules.filter(x=>x.id!==r.id)})}>Delete rule</button></fieldset>)}
- <button disabled={logic.rules.length>=128} onClick={()=>onChange({...logic,rules:[...logic.rules,{id:crypto.randomUUID(),event:'collect',minScore:0,action:{kind:'score',amount:10}}]})}>+ Add event rule</button></fieldset>;
+ <button disabled={i===0} onClick={e=>moveAdjacent(i,-1,e.currentTarget)}>Move up</button><button disabled={i===logic.rules.length-1} onClick={e=>moveAdjacent(i,1,e.currentTarget)}>Move down</button><button disabled={logic.rules.length>=128} onClick={()=>{const rules=[...logic.rules];rules.splice(i+1,0,{...structuredClone(r),id:crypto.randomUUID()});onChange({...logic,rules});}}>Duplicate rule</button><button onClick={e=>deleteRule(r.id,e.currentTarget)}>Delete rule</button></fieldset>)}
+ <button ref={addRuleButton} disabled={logic.rules.length>=128} onClick={()=>onChange({...logic,rules:[...logic.rules,{id:crypto.randomUUID(),event:'collect',minScore:0,action:{kind:'score',amount:10}}]})}>+ Add event rule</button></fieldset>;
 }

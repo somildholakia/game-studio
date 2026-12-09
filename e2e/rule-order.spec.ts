@@ -68,3 +68,39 @@ test('keyboard rule arrows preserve focus on the moved rule through both ends',a
  await page.reload();
  await expect(row(2).getByRole('textbox',{name:'Message'})).toHaveValue('Last');
 });
+
+test('keyboard deletion keeps focus in Gameplay Studio and affects actual play',async({page})=>{
+ const rules:Rule[]=[7,11,13].map(amount=>({id:'score-'+amount,event:'start',minScore:0,action:{kind:'score',amount}}));
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'rule-delete.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...treasureTemplate(),logic:{autoWin:true,rules}}))});
+ const panel=page.getByRole('group',{name:'Gameplay Studio · Events',exact:true});
+ const row=(position:number)=>panel.getByRole('group',{name:'Rule '+position,exact:true});
+ const remove=async(position:number,key:string)=>{
+  await row(position).getByRole('button',{name:'Delete rule',exact:true}).focus();
+  await page.keyboard.press(key);
+ };
+ await remove(2,'Enter');
+ await expect(row(2)).toBeFocused();
+ await expect(row(2).getByRole('spinbutton',{name:'Amount',exact:true})).toHaveValue('13');
+ await page.keyboard.press('Tab');
+ await expect(row(2).getByRole('combobox',{name:'When',exact:true})).toBeFocused();
+ await remove(2,'Space');
+ await expect(row(1)).toBeFocused();
+ await remove(1,'Enter');
+ await expect(panel.getByRole('button',{name:'+ Add event rule',exact:true})).toBeFocused();
+ const score=async(value:number)=>{
+  await page.getByRole('button',{name:'▶ Play',exact:true}).click();
+  await expect(page.locator('.game-hud')).toContainText('Score: '+value);
+  await page.getByRole('button',{name:'■ Stop',exact:true}).click();
+ };
+ await score(0);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await score(7);
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await score(7);
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ expect(saved.logic?.rules).toEqual([rules[0]]);
+});
