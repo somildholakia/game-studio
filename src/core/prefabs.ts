@@ -6,6 +6,14 @@ export function savePrefab(p:Project,e:Entity):Project {
  const source=structuredClone(e);delete source.prefabId;source.role=source.role==='player'?'decoration':source.role;
  return {...p,prefabs:[...(p.prefabs??[]),{id:crypto.randomUUID(),name:e.name.slice(0,200),source}]};
 }
+export function renamePrefab(p:Project,id:string,draft:string):Project {
+ const name=draft.trim();
+ if(!name||name.length>200)throw Error('Enter a prefab name of 1–200 characters.');
+ const prefab=p.prefabs?.find(item=>item.id===id);
+ if(!prefab)throw Error('Prefab not found.');
+ if(prefab.name===name)return p;
+ return {...p,prefabs:p.prefabs!.map(item=>item.id===id?{...item,name}:item)};
+}
 export function instantiatePrefab(prefab:Prefab,linked=false):Entity {
  const instance=duplicateEntity(prefab.source);instance.name=prefab.name;if(linked)instance.prefabId=prefab.id;return instance;
 }

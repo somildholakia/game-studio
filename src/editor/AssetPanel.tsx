@@ -1,12 +1,16 @@
 import {useMemo,useRef,useState} from 'react';
 import {decodeAsset,importGlb,validateGlb,type ModelAsset} from '../core/assets';
-import {instantiatePrefab,removeModel,savePrefab,indexModelUsage,indexPrefabUsage,updatePrefab,removePrefab,detachPrefab,linkExistingPrefab} from '../core/prefabs';
+import {instantiatePrefab,removeModel,savePrefab,renamePrefab,indexModelUsage,indexPrefabUsage,updatePrefab,removePrefab,detachPrefab,linkExistingPrefab} from '../core/prefabs';
 import {entity,type Entity,type Project} from '../core/project';
 type Props={project:Project;selected?:Entity;disabled:boolean;onChange:(project:Project)=>void;onSelect:(id:string)=>void;onInspectObject:(levelId:string,objectId:string)=>void;onImport:(asset:ModelAsset)=>void;onError:(message:string)=>void};
 export function AssetPanel({project,selected,disabled,onChange,onSelect,onInspectObject,onImport,onError}:Props){
  const [busy,setBusy]=useState(false),[inspected,setInspected]=useState<string|null>(null);
  const [inspectedModel,setInspectedModel]=useState<string|null>(null);
  const [linkChoice,setLinkChoice]=useState<{object:string;prefab:string}|null>(null);
+ const [renameChoice,setRenameChoice]=useState(''),[renameDraft,setRenameDraft]=useState('');
+ const renameSource=project.prefabs?.find(item=>item.id===renameChoice);
+ const canRename=!!renameSource&&!!renameDraft.trim()&&renameDraft.trim()!==renameSource.name;
+ const renameField=useRef<HTMLInputElement>(null);
  const prefabPanel=useRef<HTMLFieldSetElement>(null);
  const modelInput=useRef<HTMLInputElement>(null),importing=useRef(false);
  const compatible=selected&&!selected.prefabId?(project.prefabs??[]).filter(f=>f.source.kind===selected.kind):[];
@@ -64,6 +68,18 @@ export function AssetPanel({project,selected,disabled,onChange,onSelect,onInspec
   <button type="button" disabled={!chosen} onClick={()=>{if(chosen)try{
    const next=linkExistingPrefab(project,chosen.id,selected.id);prefabPanel.current?.focus({preventScroll:true});setLinkChoice(null);onChange(next);
   }catch(error){onError(error instanceof Error?error.message:String(error));}}}>Apply appearance and link object</button>
+ </details>}
+ {!!project.prefabs?.length&&<details><summary>Rename saved prefab</summary>
+  <label>Prefab to rename<select value={renameSource?.id??''} onChange={e=>{setRenameChoice(e.target.value);setRenameDraft('');}}>
+   <option value="">Choose a prefab</option>{project.prefabs.map((item,index)=><option key={item.id} value={item.id}>{item.name} · prefab {index+1}</option>)}
+  </select></label>
+  {renameSource&&<><label>New prefab name<input ref={renameField} maxLength={200} value={renameDraft} onChange={e=>setRenameDraft(e.target.value)}/></label>
+   <button type="button" disabled={!canRename} onClick={()=>{if(!canRename)return;try{
+    const next=renamePrefab(project,renameSource.id,renameDraft);
+    renameField.current?.focus({preventScroll:true});setRenameDraft('');onChange(next);
+   }catch(error){onError(error instanceof Error?error.message:String(error));}}}>Apply prefab name</button>
+  </>}
+  <p className="hint">Changes the library label and names of future placements. Existing objects keep their names and links.</p>
  </details>}
  {(project.prefabs??[]).map(f=>{
   const entry=usage.get(f.id),total=entry?.total??0,levels=entry?.levels.length??0,isOpen=inspected===f.id;
