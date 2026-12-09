@@ -11,6 +11,7 @@ on:
       - 'vite*.ts'
       - 'vite*.mjs'
       - 'tsconfig.json'
+      - 'scripts/firefox-webgl-probe*.mjs'
       - '.github/workflows/browser-compatibility.yml'
 concurrency:
   group: browser-compatibility-${{ github.event.pull_request.number || github.ref }}
@@ -81,6 +82,7 @@ jobs:
         run: |
           node scripts/verify-browser-shards.mjs test-results/webkit-coverage/{full,list-1,list-2,run-1,run-2}.json
       - name: Run full browser suite
+        id: firefox_gate
         if: matrix.browser == 'firefox'
         # Firefox uses one software-rendered worker. Keep individual test limits unchanged.
         timeout-minutes: 22
@@ -103,6 +105,17 @@ jobs:
             test "$(pactl get-default-sink)" = game_studio_ci
           fi
           xvfb-run -a npm run test:e2e
+      - name: Diagnose native Firefox WebGL after the required suite
+        if: ${{ !cancelled() && matrix.browser == 'firefox' && (steps.firefox_gate.conclusion == 'success' || steps.firefox_gate.conclusion == 'failure') }}
+        timeout-minutes: 2
+        run: xvfb-run -a node scripts/firefox-webgl-probe.mjs test-results/firefox-webgl/report.json
+      - name: Archive native Firefox WebGL diagnostic
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && matrix.browser == 'firefox' }}
+        with:
+          name: firefox-webgl-diagnostic
+          path: test-results/firefox-webgl/report.json
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
