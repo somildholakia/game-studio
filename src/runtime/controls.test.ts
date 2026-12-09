@@ -20,3 +20,14 @@ it('continues with neutral input when gamepad polling is restricted',()=>{
  expect(pollGamepad(()=>{throw new Error('Gamepad API unavailable');})).toEqual({x:0,z:0,jump:false});
  expect(pollGamepad(()=>[pad([.8,-.5])])).toEqual({x:.8,z:.5,jump:false});
 });
+
+it('only treats an unmodified nonrepeating P as a viewport pause shortcut',async()=>{
+ const {isPauseShortcut}=await import('./controls');
+ const press={key:'p',repeat:false,isComposing:false,defaultPrevented:false,altKey:false,ctrlKey:false,metaKey:false,shiftKey:false};
+ expect(isPauseShortcut(press)).toBe(true);
+ expect(isPauseShortcut({...press,key:'P'})).toBe(true);
+ expect(isPauseShortcut({...press,key:'x'})).toBe(false);
+ for(const key of ['repeat','isComposing','defaultPrevented','altKey','ctrlKey','metaKey','shiftKey'] as const){
+  expect(isPauseShortcut({...press,[key]:true})).toBe(false);
+ }
+});

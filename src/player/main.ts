@@ -1,7 +1,7 @@
 import {defaultPresentation,hudBackdrop,hudFontSize,hudLines,timerText} from '../core/presentation';
 import {makeProgress,readProgress,projectFingerprint,keepBestProgress,type CampaignProgress} from '../runtime/progress';
 import {campaign} from '../core/scenes';
-import {bindTouchControls} from '../runtime/controls';
+import {bindTouchControls,isPauseShortcut} from '../runtime/controls';
 import {parseProject,type Project} from '../core/project';
 import {readHostedManifest,hostedProgressProject,loadHostedLevel} from '../core/hostedCampaign';
 import {mountViewport} from '../engine/viewport';
@@ -98,7 +98,14 @@ async function main(){
   if(!lost){returnTransferFocus(deferredTransferFocus);deferredTransferFocus=null;}
  };
  const updatePause=()=>{pause.textContent=paused?'Resume':'Pause';pauseNotice.hidden=!paused;refreshControls();};
- pause.addEventListener('click',()=>{if(!loading&&viewport.setPaused(!paused)){paused=!paused;updatePause();}});
+ const togglePause=()=>{
+  if(pause.disabled||loading||!viewport.setPaused(!paused))return false;
+  paused=!paused;updatePause();return true;
+ };
+ pause.addEventListener('click',togglePause,{signal:life.signal});
+ canvas.addEventListener('keydown',event=>{
+  if(event.target===canvas&&isPauseShortcut(event)&&togglePause())event.preventDefault();
+ },{signal:life.signal});
  const play=()=>{
   if(!graphicsNotice.hidden||loading)return;
   gameControls?.reset();generation++;paused=false;finished=false;resumeAfterGraphics=false;deferredTransferFocus=null;
