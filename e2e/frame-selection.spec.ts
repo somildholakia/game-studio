@@ -67,3 +67,44 @@ test('viewport transform modes have one keyboard stop and activate only on Enter
  await rotate.click();
  await expect(rotate).toHaveAttribute('aria-pressed','true');
 });
+
+test('F frames actual selected geometry only when the editor canvas has focus',async({page})=>{
+ const project={...treasureTemplate(),entities:[{...entity('box'),id:'shortcut-cube',name:'Shortcut cube',position:[800,12,-1800] as [number,number,number],scale:[2,2,2] as [number,number,number],color:'#f90090'}]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'shortcut.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
+ const tools=page.getByRole('group',{name:'Transform tools',exact:true});
+ const frame=tools.getByRole('button',{name:'Frame selection',exact:true});
+ const note=tools.getByText('Viewport centered on Shortcut cube (800, 12, -1800).',{exact:true});
+ const canvas=page.getByLabel('3D game viewport',{exact:true});
+ await canvas.focus();await page.keyboard.press('f');
+ await expect(frame).toBeDisabled();await expect(note).toHaveCount(0);
+ await page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:'Shortcut cube',exact:true}).click();
+ await expect(frame).toHaveAttribute('aria-keyshortcuts','F');
+ const exported=async()=>{
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+  return readFile((await (await download).path())!,'utf8');
+ };
+ const before=await exported();
+ const pixels=async()=>{
+  const png=(await canvas.screenshot()).toString('base64');
+  return page.evaluate(async png=>{
+   const img=new Image();img.src='data:image/png;base64,'+png;await img.decode();
+   const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+   const ctx=c.getContext('2d')!;ctx.drawImage(img,0,0);
+   const p=ctx.getImageData(Math.floor(c.width/4),Math.floor(c.height/4),Math.floor(c.width/2),Math.floor(c.height/2)).data;
+   let magenta=0;for(let i=0;i<p.length;i+=4)if(p[i]>90&&p[i+2]>30&&p[i]>2*p[i+1]&&p[i+2]>2*p[i+1])magenta++;
+   return magenta;
+  },png);
+ };
+ await expect.poll(pixels).toBeLessThan(10);
+ await frame.focus();await page.keyboard.press('f');await expect(note).toHaveCount(0);
+ await canvas.focus();
+ for(const rejected of [{ctrlKey:true},{repeat:true},{isComposing:true}]){
+  await canvas.dispatchEvent('keydown',{bubbles:true,key:'f',...rejected});await expect(note).toHaveCount(0);
+ }
+ await page.keyboard.press('f');
+ await expect(note).toBeVisible();
+ await expect(canvas).toBeFocused();
+ await expect.poll(pixels,{timeout:10000}).toBeGreaterThan(100);
+ expect(await exported()).toBe(before);
+});
