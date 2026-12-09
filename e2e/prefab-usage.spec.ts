@@ -79,3 +79,36 @@ test('inspect the first linked prefab object using the chosen level ID',async({p
  await expect(name).toHaveValue(local.name);
  expect(await exportProject()).toEqual(before);
 });
+
+
+test('rename only the chosen prefab and use its new label when placing a linked object',async({page})=>{
+ const source={...entity('box'),name:'Archive crate',color:'#a0987b'};
+ const first:Prefab={id:'first',name:'Crate',source},second:Prefab={id:'second',name:'Crate',source:{...source,color:'#094572'}};
+ const linked={...instantiatePrefab(second,true),name:'Existing linked crate'},other={...instantiatePrefab(second,true),name:'Remote linked crate'};
+ const fixture:Project={version:1,name:'Prefab rename',sceneId:'main',sceneName:'Dock',entities:[linked],prefabs:[first,second],
+  levels:[{id:'remote',name:'Remote',entities:[other]}],sceneOrder:['main','remote']};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'prefab-rename.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const group=page.getByRole('group',{name:'Reusable prefabs',exact:true});
+ await group.getByText('Rename saved prefab',{exact:true}).click();
+ const chooser=group.getByRole('combobox',{name:'Prefab to rename',exact:true});
+ await expect(chooser.locator('option')).toHaveText(['Choose a prefab','Crate · prefab 1','Crate · prefab 2']);
+ await chooser.selectOption(second.id);
+ const field=group.getByRole('textbox',{name:'New prefab name',exact:true}),apply=group.getByRole('button',{name:'Apply prefab name',exact:true});
+ await field.fill('  Crate  ');await expect(apply).toBeDisabled();
+ await field.fill('  Harbor chest  ');await apply.focus();await page.keyboard.press('Enter');await expect(field).toBeFocused();
+ await expect(chooser.locator('option')).toHaveText(['Choose a prefab','Crate · prefab 1','Harbor chest · prefab 2']);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(chooser.locator('option')).toHaveText(['Choose a prefab','Crate · prefab 1','Crate · prefab 2']);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(chooser.locator('option')).toHaveText(['Choose a prefab','Crate · prefab 1','Harbor chest · prefab 2']);
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();
+ const row=group.locator('.asset-item').filter({has:page.getByText('Harbor chest · 2 linked',{exact:true})});
+ await row.getByRole('button',{name:'Place linked',exact:true}).click();
+ const newObject=page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:'Harbor chest',exact:true});
+ await expect(newObject).toHaveAttribute('aria-pressed','true');
+ const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved:Project=JSON.parse(await readFile((await (await pending).path())!,'utf8'));
+ expect(saved.prefabs).toEqual([first,{...second,name:'Harbor chest'}]);
+ expect(saved.entities[0]).toEqual(linked);
+ expect(saved.levels?.[0].entities).toEqual([other]);
+ expect(saved.entities[1]).toMatchObject({name:'Harbor chest',prefabId:second.id,color:second.source.color});
+});
