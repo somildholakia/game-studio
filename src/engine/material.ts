@@ -9,7 +9,7 @@ export function updateMaterial(mesh:Mesh,e:Entity):void{
  m.albedoColor=Color3.FromHexString(e.color).toLinearSpace();
  m.metallic=e.material?.metallic??0;m.roughness=e.material?.roughness??.65;
  m.emissiveColor=Color3.FromHexString(e.material?.emissive??'#000000').toLinearSpace();
- const image=e.material?.imageTexture,style=e.material?.texture;const signature=image?'image:'+image.data:style?JSON.stringify([style.pattern,style.color]):'';
+ const image=e.material?.imageTexture,style=e.material?.texture;const signature=image?'image:'+image.data:style?JSON.stringify([style.pattern,style.color,style.background??'#ffffff']):'';
  if(textureCache.get(m)!==signature){m.albedoTexture?.dispose();m.albedoTexture=null;if(image||style){const size=image?IMAGE_TEXTURE_SIZE:TEXTURE_SIZE;const t=RawTexture.CreateRGBATexture(image?decodeImageTexture(image):texturePixels(style!),size,size,mesh.getScene(),true,false,Texture.TRILINEAR_SAMPLINGMODE);t.wrapU=Texture.WRAP_ADDRESSMODE;t.wrapV=Texture.WRAP_ADDRESSMODE;t.gammaSpace=true;m.albedoTexture=t;}textureCache.set(m,signature);}
  const repeat=image??style;if(repeat&&m.albedoTexture instanceof Texture){m.albedoTexture.uScale=repeat.repeatU;m.albedoTexture.vScale=repeat.repeatV;}
 }
