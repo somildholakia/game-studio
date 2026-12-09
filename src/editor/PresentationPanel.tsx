@@ -1,6 +1,10 @@
 import {defaultPresentation,type Presentation} from '../core/presentation';
+const {camera:defaultCamera,distance:defaultDistance,...defaultHud}=defaultPresentation;
+const hudKeys=Object.keys(defaultHud) as (keyof typeof defaultHud)[];
 export function PresentationPanel({value,onChange,disabled}:{value?:Presentation;onChange:(p:Presentation)=>void;disabled:boolean}){
  const p=value??defaultPresentation;
+ const resetCamera=p.camera!==defaultCamera||p.distance!==defaultDistance;
+ const resetHud=hudKeys.some(key=>(p[key]??false)!==defaultHud[key])||!!p.contrastBackdrop||p.hudSize!==undefined;
  return <fieldset disabled={disabled}><legend>Game UI and camera</legend><p className="hint">Shared across all levels. Movement always uses world axes. Side view looks along Z, keeping X and height visible.</p>
  <label>Camera mode<select value={p.camera} onChange={e=>onChange({...p,camera:e.target.value as Presentation['camera']})}><option value="follow">Follow</option><option value="overhead">Overhead</option><option value="side">Side-on</option></select></label>
  <label>Camera distance<input type="range" min="4" max="40" step=".5" value={p.distance} onChange={e=>onChange({...p,distance:e.target.valueAsNumber})}/>{p.distance}</label>
@@ -16,5 +20,6 @@ export function PresentationPanel({value,onChange,disabled}:{value?:Presentation
  }}/> Use solid contrast backdrop</label>
  <p className="hint">Automatic black or white behind HUD text and the timer, whichever gives better contrast.</p>
  {(['showScore','showCollectibles','showMessages','showCounters','showTimer'] as const).map(k=><label key={k}><input type="checkbox" checked={p[k]??false} onChange={e=>onChange({...p,[k]:e.target.checked})}/>{({showScore:'Show score',showCollectibles:'Show collectibles',showMessages:'Show messages',showCounters:'Show named counters',showTimer:'Show level timer'})[k]}</label>)}
- <button onClick={()=>onChange({...defaultPresentation})}>Reset game UI</button></fieldset>;
+ <button type="button" aria-disabled={!resetHud} onClick={()=>{if(!disabled&&resetHud)onChange({...defaultHud,camera:p.camera,distance:p.distance});}}>Reset HUD only</button>
+ <button type="button" aria-disabled={!resetCamera} onClick={()=>{if(!disabled&&resetCamera)onChange({...p,camera:defaultCamera,distance:defaultDistance});}}>Reset camera only</button></fieldset>;
 }
