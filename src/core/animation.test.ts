@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';import {capture,copyKeyframe,sample,readClip,retimeKeyframe,scaleClipDuration} from './animation';import {entity,duplicateEntity} from './project';
+import {describe,it,expect} from 'vitest';import {capture,mirrorTranslationPath,copyKeyframe,sample,readClip,retimeKeyframe,scaleClipDuration} from './animation';import {entity,duplicateEntity} from './project';
 describe('transform clips',()=>{it('captures and interpolates ordered poses',()=>{let e=entity('box');e.position=[0,0,0];e.animation=capture(e,0);e.position=[4,2,-2];const clip=capture(e,2);expect(sample(clip,1).position).toEqual([2,1,-1]);expect(sample(clip,3).position).toEqual([2,1,-1]);expect(sample({...clip,loop:false},9).position).toEqual([4,2,-2]);});it('rejects missing zero, duplicates and non-finite values',()=>{const e=entity('box'),clip=capture(e,0);expect(()=>readClip({...clip,keys:[{...clip.keys[0],time:1}]})).toThrow();expect(()=>readClip({...clip,keys:[clip.keys[0],clip.keys[0]]})).toThrow();});});
 
 it('offsets animation positions when duplicating an object',()=>{const e=entity('box');e.animation=capture(e,0);const copy=duplicateEntity(e);expect(copy.animation?.keys[0].position[0]).toBe(e.position[0]+1);expect(e.animation.keys[0].position[0]).toBe(e.position[0]);});
@@ -71,4 +71,18 @@ it('copies authored poses without aliasing arrays, mutating the clip or overwrit
  for(const time of [0,-1,61,NaN,Infinity])expect(()=>copyKeyframe(clip,0,time)).toThrow('above 0');
  const full={...clip,keys:Array.from({length:128},(_,i)=>({...source,time:i/4}))};
  expect(()=>copyKeyframe(full,0,60)).toThrow('128 keyframes');
+});
+
+it('mirrors a path relative to its first coordinate, rejecting an out-of-bounds result',()=>{
+ const object=entity('box');object.position=[7,1,9];object.animation=capture(object,0);
+ object.position=[8,2,12];const original=capture(object,2);
+ const mirrored=mirrorTranslationPath(original,2);
+ expect(mirrored.keys[0]).toEqual(original.keys[0]);
+ expect(mirrored.keys[1]).toEqual({...original.keys[1],position:[8,2,6]});
+ expect(mirrorTranslationPath(mirrored,2)).toEqual(original);
+ const edge={...object,position:[100000,0,0] as [number,number,number],animation:undefined};
+ const atLimit=capture(edge,0);
+ const retreat=capture({...edge,position:[99999,0,0],animation:atLimit},1);
+ expect(()=>mirrorTranslationPath(retreat,0)).toThrow('Invalid animation keyframe');
+ expect(retreat.keys[1].position[0]).toBe(99999);
 });

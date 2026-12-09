@@ -62,6 +62,15 @@ export function reverseClip(clip:Clip):Clip{
  });
  return readClip({...clip,keys});
 }
+/** Reflect positions around frame zero; time, rotation and scale are untouched. */
+export function mirrorTranslationPath(clip:Clip,axis:0|2):Clip{
+ const origin=clip.keys[0].position[axis];
+ return readClip({...clip,keys:clip.keys.map(key=>{
+  const position=[...key.position] as Vec3;
+  position[axis]=origin-(position[axis]-origin);
+  return {...key,position};
+ })});
+}
 /** Rebase the source's translation offsets onto a new object without copying its pose. */
 export function copyTranslationPath(source:Clip,target:Pose):Clip{
  const clip=readClip(source);
