@@ -2,6 +2,7 @@ import {expect,test} from '@playwright/test';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {meshToGlb} from '../src/core/glbExport';
+import {orderedScenes} from '../src/core/scenes';
 import {entity,type Project} from '../src/core/project';
 
 test('find model dependencies across inactive levels and prefab definitions without editing',async({page})=>{
@@ -11,7 +12,7 @@ test('find model dependencies across inactive levels and prefab definitions with
  }
  const used=modelAsset('Warehouse.glb','#2277bb'),unused=modelAsset('Spare.glb','#e22571');
  const model=(id:string)=>({...entity('model'),id,assetId:used.id,name:id});
- const fixture:Project={version:1,name:'Model library usage',sceneId:'shop',sceneName:'Shop',
+ const fixture:Project={version:1,name:'Model library usage',sceneId:'shop',sceneName:'Warehouse',
   sceneOrder:['warehouse','shop'],assets:[used,unused],entities:[model('Shop display')],
   levels:[{id:'warehouse',name:'Warehouse',entities:[model('Warehouse display A'),model('Warehouse display B')]}],
   prefabs:[{id:'display-prefab',name:'Reusable display',source:model('Prefab source')}]};
@@ -32,14 +33,26 @@ test('find model dependencies across inactive levels and prefab definitions with
  const opened=models.getByRole('button',{name:'Hide usage for Warehouse.glb',exact:true});
  await expect(opened).toBeFocused();await expect(opened).toHaveAttribute('aria-expanded','true');
  const usage=models.getByRole('list',{name:'Model usage for Warehouse.glb',exact:true});
- await expect(usage.getByRole('listitem')).toHaveText(['Warehouse: 2 objects','Shop (current): 1 object','Prefab: Reusable display']);
+ await expect(usage.getByRole('listitem')).toHaveText(['Warehouse: 2 objects Inspect object','Warehouse (current): 1 object Inspect object','Prefab: Reusable display']);
  await page.keyboard.press('Enter');await expect(toggle).toBeFocused();await expect(usage).toHaveCount(0);
  expect(await exportBytes()).toBe(before);
  await expect(page.locator('footer')).toContainText('Saved on this device');
  await page.reload();
  await models.getByRole('button',{name:'Show usage for Warehouse.glb',exact:true}).click();
- await expect(usage.getByRole('listitem')).toHaveText(['Warehouse: 2 objects','Shop (current): 1 object','Prefab: Reusable display']);
+ await expect(usage.getByRole('listitem')).toHaveText(['Warehouse: 2 objects Inspect object','Warehouse (current): 1 object Inspect object','Prefab: Reusable display']);
  expect(await exportBytes()).toBe(before);
+ const jump=usage.getByRole('button',{name:'Inspect first model instance in level 1: Warehouse',exact:true});
+ await jump.focus();await page.keyboard.press('Enter');
+ await expect(page.getByRole('heading',{name:'Inspector',exact:true})).toBeFocused();
+ const inspector=page.getByRole('complementary',{name:'Inspector',exact:true});
+ await expect(inspector.getByRole('textbox',{name:'Name',exact:true})).toHaveValue('Warehouse display A');
+ const prior:Project=JSON.parse(before),after:Project=JSON.parse(await exportBytes());
+ expect(after.sceneId).toBe('warehouse');
+ expect(orderedScenes(after)).toEqual(orderedScenes(prior));
+ expect(after.assets).toEqual(prior.assets);expect(after.prefabs).toEqual(prior.prefabs);
+ const current=usage.getByRole('button',{name:'Inspect first model instance in level 2: Warehouse',exact:true});
+ await current.focus();await page.keyboard.press('Space');
+ await expect(inspector.getByRole('textbox',{name:'Name',exact:true})).toHaveValue('Shop display');
 });
 
 test('download the original imported GLB and reimport it into a separate workspace',async({page,browser})=>{

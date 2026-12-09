@@ -2,8 +2,8 @@ import {useMemo,useRef,useState} from 'react';
 import {decodeAsset,importGlb,validateGlb,type ModelAsset} from '../core/assets';
 import {instantiatePrefab,removeModel,savePrefab,indexModelUsage,indexPrefabUsage,updatePrefab,removePrefab,detachPrefab,linkExistingPrefab} from '../core/prefabs';
 import {entity,type Entity,type Project} from '../core/project';
-type Props={project:Project;selected?:Entity;disabled:boolean;onChange:(project:Project)=>void;onSelect:(id:string)=>void;onImport:(asset:ModelAsset)=>void;onError:(message:string)=>void};
-export function AssetPanel({project,selected,disabled,onChange,onSelect,onImport,onError}:Props){
+type Props={project:Project;selected?:Entity;disabled:boolean;onChange:(project:Project)=>void;onSelect:(id:string)=>void;onInspectModel:(levelId:string,objectId:string)=>void;onImport:(asset:ModelAsset)=>void;onError:(message:string)=>void};
+export function AssetPanel({project,selected,disabled,onChange,onSelect,onInspectModel,onImport,onError}:Props){
  const [busy,setBusy]=useState(false),[inspected,setInspected]=useState<string|null>(null);
  const [inspectedModel,setInspectedModel]=useState<string|null>(null);
  const [linkChoice,setLinkChoice]=useState<{object:string;prefab:string}|null>(null);
@@ -47,7 +47,9 @@ export function AssetPanel({project,selected,disabled,onChange,onSelect,onImport
    <button aria-label={'Remove '+a.name} disabled={busy||!!uses} onClick={()=>{try{onChange(removeModel(project,a.id));}catch(err){onError(String(err));}}}>Remove</button>
    {uses&&isOpen&&<><p className="hint">This model cannot be removed while any object or prefab uses it.</p>
     <ul aria-label={'Model usage for '+a.name}>
-     {uses.levels.map(level=><li key={'level:'+level.id}>{level.name}{level.id===(project.sceneId??'main')?' (current)':''}: {level.count} {level.count===1?'object':'objects'}</li>)}
+     {uses.levels.map(level=><li key={'level:'+level.id}>{level.name}{level.id===(project.sceneId??'main')?' (current)':''}: {level.count} {level.count===1?'object':'objects'} <button type="button" disabled={busy}
+      aria-label={'Inspect first model instance in level '+level.order+': '+level.name}
+      onClick={()=>onInspectModel(level.id,level.firstObjectId)}>Inspect object</button></li>)}
      {uses.prefabs.map(prefab=><li key={'prefab:'+prefab.id}>Prefab: {prefab.name}</li>)}
     </ul></>}
   </div>;
