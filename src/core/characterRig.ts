@@ -48,6 +48,16 @@ export function mirrorJointPose(pose:JointPose):JointPose{
  for(const [left,right] of pairs){next[left]=pose[right];next[right]=pose[left];}
  return next;
 }
+/** Mirror authored keys only; a clip with no asymmetric keys is unchanged. */
+export function mirrorJointClip(clip:JointClip):JointClip{
+ let changed=false;
+ const keys=clip.keys.map(key=>{
+  const pose=mirrorJointPose(key.pose);
+  if(pose===key.pose)return key;
+  changed=true;return {...key,pose};
+ });
+ return changed?readJointClip({...clip,keys}):clip;
+}
 export function motionPose(base:JointPose,time:number,moving:boolean,grounded:boolean):JointPose{
  if(!grounded)return {...base,leftShoulder:-35,rightShoulder:-35,leftHip:-28,rightHip:16,leftKnee:35,rightKnee:18};
  if(!moving)return {...base};

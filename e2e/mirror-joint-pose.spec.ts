@@ -1,6 +1,6 @@
 import {expect,test} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
-import {defaultRig,type JointPose} from '../src/core/characterRig';
+import {defaultRig,neutralPose,type JointPose} from '../src/core/characterRig';
 import {entity,type Project} from '../src/core/project';
 
 test('mirror the current character pose and capture it only when requested',async({page})=>{
@@ -31,4 +31,38 @@ test('mirror the current character pose and capture it only when requested',asyn
  await expect(page.locator('footer')).toContainText('Saved on this device');
  await page.reload();await object.click();await expect(left).toHaveValue('-8');
  expect((await exportProject()).entities[0].rig).toEqual({...character.rig,pose:mirrored,clip:{...clip,keys:[...clip.keys,{time:1,pose:mirrored}]}});
+});
+
+test('mirror all saved primary keys as one edit without changing base pose or secondary blend',async({page})=>{
+ const base={...neutralPose,head:12,leftElbow:44,rightElbow:-8};
+ const first={...neutralPose,head:6,leftShoulder:60,rightShoulder:13};
+ const second={...neutralPose,head:14,leftShoulder:35,rightShoulder:-23};
+ const clip={loop:true,keys:[{time:0,pose:first},{time:2.5,pose:second}]};
+ const blend={weight:.25,speed:1,clip:{loop:false,keys:[{time:0,pose:base},{time:1,pose:first}]}};
+ const model={...entity('character'),name:'Gesture rehearsal',rig:{...defaultRig,pose:base,clip,blend}};
+ const fixture:Project={version:1,name:'Mirror key authoring',entities:[model]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'joint-keys.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const object=page.getByRole('button',{name:model.name,exact:true});await object.click();
+ const rig=page.getByRole('group',{name:'Character Studio · Appearance and joints',exact:true});
+ const panel=rig.getByRole('group',{name:'Joint animation timeline',exact:true});
+ const mirror=panel.getByRole('button',{name:'Mirror joint animation',exact:true});
+ const exportRig=async()=>{
+  const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+  const saved:Project=JSON.parse(await readFile((await (await pending).path())!,'utf8'));
+  return saved.entities[0].rig;
+ };
+ await mirror.focus();await page.keyboard.press('Enter');await expect(mirror).toBeFocused();
+ const expected={...model.rig,clip:{...clip,keys:[
+  {time:0,pose:{...first,leftShoulder:13,rightShoulder:60}},
+  {time:2.5,pose:{...second,leftShoulder:-23,rightShoulder:35}},
+ ]}};
+ expect(await exportRig()).toEqual(expected);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await exportRig()).toEqual(model.rig);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();await object.click();
+ expect(await exportRig()).toEqual(expected);
+ await panel.getByRole('button',{name:'Load joints',exact:true}).last().click();
+ await expect(rig.getByRole('slider',{name:/^rightShoulder/})).toHaveValue('35');
+ await expect(rig.getByRole('slider',{name:/^head ·/})).toHaveValue('14');
 });
