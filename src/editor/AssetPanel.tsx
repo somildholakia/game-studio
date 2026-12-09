@@ -2,8 +2,8 @@ import {useMemo,useRef,useState} from 'react';
 import {decodeAsset,importGlb,validateGlb,type ModelAsset} from '../core/assets';
 import {instantiatePrefab,removeModel,savePrefab,indexModelUsage,indexPrefabUsage,updatePrefab,removePrefab,detachPrefab,linkExistingPrefab} from '../core/prefabs';
 import {entity,type Entity,type Project} from '../core/project';
-type Props={project:Project;selected?:Entity;disabled:boolean;onChange:(project:Project)=>void;onSelect:(id:string)=>void;onInspectModel:(levelId:string,objectId:string)=>void;onImport:(asset:ModelAsset)=>void;onError:(message:string)=>void};
-export function AssetPanel({project,selected,disabled,onChange,onSelect,onInspectModel,onImport,onError}:Props){
+type Props={project:Project;selected?:Entity;disabled:boolean;onChange:(project:Project)=>void;onSelect:(id:string)=>void;onInspectObject:(levelId:string,objectId:string)=>void;onImport:(asset:ModelAsset)=>void;onError:(message:string)=>void};
+export function AssetPanel({project,selected,disabled,onChange,onSelect,onInspectObject,onImport,onError}:Props){
  const [busy,setBusy]=useState(false),[inspected,setInspected]=useState<string|null>(null);
  const [inspectedModel,setInspectedModel]=useState<string|null>(null);
  const [linkChoice,setLinkChoice]=useState<{object:string;prefab:string}|null>(null);
@@ -49,7 +49,7 @@ export function AssetPanel({project,selected,disabled,onChange,onSelect,onInspec
     <ul aria-label={'Model usage for '+a.name}>
      {uses.levels.map(level=><li key={'level:'+level.id}>{level.name}{level.id===(project.sceneId??'main')?' (current)':''}: {level.count} {level.count===1?'object':'objects'} <button type="button" disabled={busy}
       aria-label={'Inspect first model instance in level '+level.order+': '+level.name}
-      onClick={()=>onInspectModel(level.id,level.firstObjectId)}>Inspect object</button></li>)}
+      onClick={()=>onInspectObject(level.id,level.firstObjectId)}>Inspect object</button></li>)}
      {uses.prefabs.map(prefab=><li key={'prefab:'+prefab.id}>Prefab: {prefab.name}</li>)}
     </ul></>}
   </div>;
@@ -72,7 +72,9 @@ export function AssetPanel({project,selected,disabled,onChange,onSelect,onInspec
   {entry&&<button type="button" aria-expanded={isOpen} onClick={()=>setInspected(isOpen?null:f.id)}>{isOpen?'Hide':'Show'} linked levels for {f.name}</button>}
   <button disabled={!selected||selected.kind!==f.source.kind} onClick={()=>{if(selected&&confirm(`Update this prefab? Appearance will change for ${impact}. Independent copies are unchanged.`))try{onChange(updatePrefab(project,f.id,selected));}catch(e){onError(String(e));}}}>Update from selected</button>
   <button aria-label={'Remove prefab '+f.name} onClick={()=>{if(confirm(`Remove prefab? This detaches ${impact}. Existing objects remain in their levels.`))onChange(removePrefab(project,f.id));}}>Remove</button>
-  {entry&&isOpen&&<ul aria-label={'Linked levels for '+f.name}>{entry.levels.map(level=><li key={level.id}>{level.name}{level.id===(project.sceneId??'main')?' (current)':''}: {level.count} linked {level.count===1?'instance':'instances'}</li>)}</ul>}
+  {entry&&isOpen&&<ul aria-label={'Linked levels for '+f.name}>{entry.levels.map(level=><li key={level.id}>{level.name}{level.id===(project.sceneId??'main')?' (current)':''}: {level.count} linked {level.count===1?'instance':'instances'} <button type="button"
+  aria-label={'Inspect first linked prefab in level '+level.order+': '+level.name}
+  onClick={()=>onInspectObject(level.id,level.firstObjectId)}>Inspect object</button></li>)}</ul>}
   </div>;
  })}{selected?.prefabId&&<button onClick={()=>onChange({...project,entities:project.entities.map(e=>e.id===selected.id?detachPrefab(e):e)})}>Detach selected instance</button>}</fieldset></section>;
 }

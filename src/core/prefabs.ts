@@ -19,25 +19,27 @@ export function removeModel(p:Project,id:string):Project {
  return {...p,assets:(p.assets??[]).filter(a=>a.id!==id)};
 }
 
-type LinkedPrefabLevel={id:string;name:string;count:number};
-export function indexPrefabUsage(project:Project):Map<string,{total:number;levels:LinkedPrefabLevel[]}>{
- const usage=new Map<string,{total:number;levels:LinkedPrefabLevel[]}>();
- for(const level of orderedScenes(project)){
-  const counts=new Map<string,number>();
+type UsageLevel={id:string;name:string;count:number;order:number;firstObjectId:string};
+export function indexPrefabUsage(project:Project):Map<string,{total:number;levels:UsageLevel[]}>{
+ const usage=new Map<string,{total:number;levels:UsageLevel[]}>();
+ for(const [levelIndex,level] of orderedScenes(project).entries()){
+  const counts=new Map<string,{count:number;firstObjectId:string}>();
   for(const object of level.entities){
    const id=object.prefabId;
-   if(id)counts.set(id,(counts.get(id)??0)+1);
+   if(!id)continue;
+   const previous=counts.get(id);
+   if(previous)previous.count++;
+   else counts.set(id,{count:1,firstObjectId:object.id});
   }
-  for(const [id,count] of counts){
+  for(const [id,use] of counts){
    const entry=usage.get(id)??{total:0,levels:[]};
-   entry.total+=count;entry.levels.push({id:level.id,name:level.name,count});usage.set(id,entry);
+   entry.total+=use.count;entry.levels.push({id:level.id,name:level.name,order:levelIndex+1,...use});usage.set(id,entry);
   }
  }
  return usage;
 }
-type ModelUsageLevel=LinkedPrefabLevel&{order:number;firstObjectId:string};
-export function indexModelUsage(project:Project):Map<string,{levels:ModelUsageLevel[];prefabs:{id:string;name:string}[]}>{
- const usage=new Map<string,{levels:ModelUsageLevel[];prefabs:{id:string;name:string}[]}>();
+export function indexModelUsage(project:Project):Map<string,{levels:UsageLevel[];prefabs:{id:string;name:string}[]}>{
+ const usage=new Map<string,{levels:UsageLevel[];prefabs:{id:string;name:string}[]}>();
  function entry(id:string){
   let found=usage.get(id);if(!found){found={levels:[],prefabs:[]};usage.set(id,found);}return found;
  }
