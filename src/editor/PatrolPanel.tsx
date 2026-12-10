@@ -1,12 +1,19 @@
 import {defaultPatrol,MAX_PATROL_START_DELAY,type Patrol} from '../runtime/patrol';
 import {useState} from 'react';
 import type {Entity,Vec3} from '../core/project';
-export function PatrolPanel({value,sources,onChange}:{value?:Patrol;sources:Entity[];onChange:(p:Patrol|undefined)=>void}){
+export function PatrolPanel({value,position,sources,onChange,onSwap}:{value?:Patrol;position:Vec3;sources:Entity[];onChange:(p:Patrol|undefined)=>void;onSwap:(position:Vec3,patrol:Patrol)=>void}){
  const [sourceId,setSourceId]=useState('');
  const donors=sources.filter(entity=>entity.patrol&&(entity.role==='platform'||entity.role==='hazard'||entity.role==='collectible'));
  const named=new Map<string,number>();for(const donor of donors)named.set(donor.name,(named.get(donor.name)??0)+1);
  const source=donors.find(entity=>entity.id===sourceId)?.patrol;
  const unchanged=source&&value&&source.period===value.period&&source.easing===value.easing&&(source.startDelay??0)===(value.startDelay??0)&&(source.mode??'round-trip')===(value.mode??'round-trip')&&source.offset.every((n,i)=>n===value.offset[i]);
+ const destination=value?position.map((coordinate,axis)=>coordinate+value.offset[axis]) as Vec3:undefined;
+ const reachable=destination?.every(coordinate=>Number.isFinite(coordinate)&&Math.abs(coordinate)<=100000);
+ const canSwap=!!reachable&&!!value?.offset.some(n=>n!==0);
+ function swap(){
+  if(!canSwap||!destination||!value)return;
+  onSwap(destination,{...value,offset:value.offset.map(n=>n===0?0:-n) as Vec3});
+ }
  function mirror(axis:0|2){
   if(!value?.offset[axis])return;
   const offset=[...value.offset] as Vec3;
@@ -27,6 +34,8 @@ export function PatrolPanel({value,sources,onChange}:{value?:Patrol;sources:Enti
  <label>Start delay (seconds)<input type="number" min="0" max={MAX_PATROL_START_DELAY} step=".1" value={value.startDelay??0} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n)&&n>=0&&n<=MAX_PATROL_START_DELAY){const {startDelay:_,...path}=value;onChange(n?{...path,startDelay:n}:path);}}}/></label>
  <p className="hint">Wait at the authored position once at level start, then begin movement. A one-way object stays at its destination until the level restarts.</p>
  <fieldset><legend>Destination offset</legend>{value.offset.map((n,i)=><label key={i}>{['X','Y','Z'][i]}<input type="number" min="-100" max="100" step=".1" value={n} onChange={e=>{const v=e.target.valueAsNumber;if(Number.isFinite(v)&&Math.abs(v)<=100){const offset=[...value.offset] as Vec3;offset[i]=v;onChange({...value,offset});}}}/></label>)}
+ <button type="button" aria-disabled={!canSwap} onClick={swap}>Swap patrol start and destination</button>
+ <p className="hint">{!reachable?"The destination is outside the editable scene bounds.":"Swap the same two endpoints in one edit. The start delay will happen at the new start."}</p>
  <button type="button" aria-disabled={!value.offset[0]} onClick={()=>mirror(0)}>Mirror patrol on X</button>
  <button type="button" aria-disabled={!value.offset[2]} onClick={()=>mirror(2)}>Mirror patrol on Z</button>
  <p className="hint">Flip one horizontal destination offset around this object's start position. Timing and the other offsets do not change.</p>

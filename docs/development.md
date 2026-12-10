@@ -281,3 +281,5 @@ In **Terrain Studio**, **Reuse a terrain profile** copies a heightfield recipe f
 In **Mesh texture placement**, **Reuse UV placement from another mesh** loads scale, offsets, rotation and mirroring from a configured mesh into the editable draft. Nothing changes until **Apply UV placement**; the recipient keeps its projection, material, geometry and position.
 
 **Mesh shading** presets set flat faces, smooth all edges, or smooth except creases over 45 degrees in one Undo step. They change normals only, not geometry or surface material. Reapplying an identical preset does not add history.
+
+Under **Moving gameplay object → Destination offset**, **Swap patrol start and destination** reverses which end of the same route the object starts at. One Undo restores both the authored position and route direction. Travel time, easing, delay and role are unchanged; the delay happens at the new start. Zero-length and out-of-bounds swaps are unavailable.
