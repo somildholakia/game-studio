@@ -9,5 +9,5 @@ export function readPhysics(raw:unknown):PhysicsSettings{
  function number(key:keyof PhysicsSettings,min:number,max:number){const n=p[key];if(typeof n!=='number'||!Number.isFinite(n)||n<min||n>max)throw Error('Invalid physics setting: '+key);return n;}
  const maxFallSpeed=p.maxFallSpeed===undefined?0:number('maxFallSpeed',0,MAX_FALL_SPEED);
  if(!validFallSpeed(maxFallSpeed))throw Error('Invalid physics setting: maxFallSpeed');
- return {gravity:number('gravity',1,100),moveSpeed:number('moveSpeed',.1,30),jumpSpeed:number('jumpSpeed',.1,30),fallLimit:number('fallLimit',-10000,-1),...(p.coyoteTime!==undefined?{coyoteTime:number('coyoteTime',0,.3)}:{}),...(p.jumpBuffer!==undefined?{jumpBuffer:number('jumpBuffer',0,.3)}:{}),...(maxFallSpeed>0?{maxFallSpeed}:{})};
+ return {gravity:number('gravity',1,100),moveSpeed:number('moveSpeed',.1,30),jumpSpeed:number('jumpSpeed',0,30),fallLimit:number('fallLimit',-10000,-1),...(p.coyoteTime!==undefined?{coyoteTime:number('coyoteTime',0,.3)}:{}),...(p.jumpBuffer!==undefined?{jumpBuffer:number('jumpBuffer',0,.3)}:{}),...(maxFallSpeed>0?{maxFallSpeed}:{})};
 }

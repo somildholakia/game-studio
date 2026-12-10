@@ -174,3 +174,45 @@ test('downloaded offline player accepts a delayed virtual Jump and cancels it on
  await resumeFrames(page);
  await expect(hud).toContainText('Score: 10');
 });
+
+test('author a walking-only level without jump actions, retaining movement and restoring Jump in a later level',async({page},testInfo)=>{
+ const project=controlCourse();
+ project.logic!.autoWin=false;
+ project.logic!.rules.push({id:'win-stage',event:'collect',minScore:0,action:{kind:'win'}});
+ project.physics={...defaults,coyoteTime:.2,jumpBuffer:.2};
+ project.sceneId='walking';project.sceneName='Walking stage';project.sceneOrder=['walking','jumping'];
+ project.levels=[{id:'jumping',name:'Jumping stage',entities:controlCourse().entities,logic:controlCourse().logic}];
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'walking.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
+ const speed=page.getByRole('spinbutton',{name:'Jump speed',exact:true});
+ await expect(speed).toHaveValue('7');await speed.fill('0');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(speed).toHaveValue('7');
+ await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(speed).toHaveValue('0');
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();
+ await expect(speed).toHaveValue('0');
+ async function checkWalking(hud:Locator){
+  await expect(hud).toContainText('Collectibles 0 / 2');
+  await expect(page.getByRole('button',{name:'Jump',exact:true})).toHaveCount(0);
+  await page.locator('canvas').focus();
+  await page.keyboard.down('Space');
+  await page.keyboard.down('ArrowRight');
+  try{await expect(hud).toContainText('Level complete!');await expect(hud).toContainText('Score: 0');}
+  finally{await page.keyboard.up('ArrowRight');await page.keyboard.up('Space');}
+ }
+ await page.getByRole('button',{name:'▶ Play',exact:true}).click();await checkWalking(page.locator('.game-hud'));
+ await page.getByRole('button',{name:'■ Stop',exact:true}).click();
+ const pending=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export playable HTML',exact:true}).click();
+ const path=testInfo.outputPath('walking-campaign.html');await copyFile((await (await pending).path())!,path);
+ await page.context().setOffline(true);await page.goto(pathToFileURL(path).href);
+ await expect(page.locator('#jump-hint')).toBeHidden();
+ await checkWalking(page.locator('#hud'));
+ await page.getByRole('button',{name:'Next level',exact:true}).click();
+ await expect(page.locator('#hud')).toContainText('Jumping stage');
+ await expect(page.locator('#jump-hint')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Jump',exact:true})).toBeVisible();
+ await expect(page.getByRole('timer')).not.toHaveText('Time: 0:00',{timeout:10000});
+ await page.locator('canvas').focus();await page.keyboard.down('Space');
+ try{await expect(page.locator('#hud')).toContainText('Score: 10');}
+ finally{await page.keyboard.up('Space');}
+});

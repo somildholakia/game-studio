@@ -106,8 +106,13 @@ async function main(){
  canvas.addEventListener('keydown',event=>{
   if(event.target===canvas&&isPauseShortcut(event)&&togglePause())event.preventDefault();
  },{signal:life.signal});
+ const jumpButton=controls?.querySelector<HTMLButtonElement>('[data-control="jump"]');
+ const jumpHint=document.querySelector<HTMLElement>('#jump-hint');
  const play=()=>{
   if(!graphicsNotice.hidden||loading)return;
+  const canJump=current.physics?.jumpSpeed!==0;
+  if(jumpButton)jumpButton.hidden=!canJump;
+  if(jumpHint)jumpHint.hidden=!canJump;
   gameControls?.reset();generation++;paused=false;finished=false;resumeAfterGraphics=false;deferredTransferFocus=null;
   updatePause();updateReplay(true);next.hidden=true;timer.textContent=timerText();
   viewport.start(current,s=>{
