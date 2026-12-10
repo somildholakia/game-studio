@@ -153,3 +153,34 @@ test('load a UV recipe into a draft then apply it without changing either mesh',
  const saved=JSON.parse(await readFile(await download(page,page.getByRole('button',{name:'Export project',exact:true})),'utf8'));
  expect(saved.entities).toEqual([donor,{...target,uvTransform:donor.uvTransform},spare]);
 });
+
+test('discard donor or invalid UV drafts without replacing the applied GLB coordinates or adding history',async({page})=>{
+ const {entity}=await import('../src/core/project');
+ const donor={...entity('mesh'),name:'Copy sample',uvProjection:'xz' as const,uvTransform:{scaleU:1,scaleV:1,offsetU:0,offsetV:0,rotation:90 as const,flipU:true}};
+ const target={...entity('mesh'),name:'Original label',uvProjection:'xy' as const,uvTransform:{scaleU:1.5,scaleV:1,offsetU:.25,offsetV:0,rotation:0 as const}};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'uv-discard.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,name:'UV discard',entities:[donor,target]}))});
+ await page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:target.name,exact:true}).click();
+ const panel=page.getByRole('group',{name:'Mesh texture placement',exact:true});
+ const undo=page.getByRole('button',{name:'Undo',exact:true}),scale=panel.getByRole('spinbutton',{name:'U scale',exact:true});
+ const rotation=panel.getByRole('combobox',{name:'UV rotation',exact:true});
+ const discard=panel.getByRole('button',{name:'Discard UV draft',exact:true});
+ const initial=await glbUv(page);
+ await expect(undo).toBeDisabled();
+ await expect(discard).toBeDisabled();
+ await panel.getByText('Reuse UV placement from another mesh',{exact:true}).click();
+ await panel.getByRole('combobox',{name:'UV source mesh',exact:true}).selectOption(donor.id);
+ await panel.getByRole('button',{name:'Load UV placement into draft',exact:true}).click();
+ await expect(rotation).toHaveValue('90');await expect(discard).toBeEnabled();
+ await expect(panel.getByText('UV draft not applied.',{exact:false})).toHaveAttribute('aria-live','polite');
+ expect(await glbUv(page)).toEqual(initial);
+ await discard.focus();await page.keyboard.press('Enter');await expect(discard).toBeFocused();
+ await expect(discard).toBeDisabled();await expect(rotation).toHaveValue('0');
+ await expect(scale).toHaveValue('1.5');await expect(undo).toBeDisabled();
+ await scale.fill('20');await page.keyboard.press('Escape');
+ await expect(scale).toBeFocused();await expect(scale).toHaveValue('1.5');await expect(discard).toBeDisabled();
+ expect(await glbUv(page)).toEqual(initial);
+ await expect(undo).toBeDisabled();
+ const saved=JSON.parse(await readFile(await download(page,page.getByRole('button',{name:'Export project',exact:true})),'utf8'));
+ expect(saved.entities).toEqual([donor,target]);
+});

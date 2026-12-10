@@ -16,8 +16,14 @@ export function MeshUvPanel({projection,value,sources,onProjection,onChange}:{pr
  const [donorId,setDonorId]=useState('');
  const candidates=sources.filter(item=>item.uvTransform&&!equal(item.uvTransform,defaultUvTransform));
  const donor=candidates.find(item=>item.id===donorId);
+ const applied=toDraft(value??defaultUvTransform);
+ const dirty=Object.keys(draft).some(key=>draft[key as keyof typeof draft]!==applied[key as keyof typeof applied]);
  if(value!==source){setSource(value);setDraft(toDraft(value??defaultUvTransform));}
- return <fieldset>
+ return <fieldset onKeyDown={e=>{
+  if(dirty&&e.key==='Escape'&&!e.nativeEvent.isComposing&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){
+   e.preventDefault();e.stopPropagation();setDraft(applied);
+  }
+ }}>
   <legend>Mesh texture placement</legend>
   <label>UV projection<select value={projection??'auto'} onChange={e=>onProjection(e.target.value as Projection)}>{projections.map(p=><option key={p}>{p}</option>)}</select></label>
   <p className="hint">Scale, rotate and mirror around the center of the projection, then shift it. One offset unit equals a full texture tile before material repeats.</p>
@@ -38,6 +44,8 @@ export function MeshUvPanel({projection,value,sources,onProjection,onChange}:{pr
    <label><input type="checkbox" checked={draft.flipU} onChange={e=>setDraft({...draft,flipU:e.target.checked})}/> Mirror texture horizontally</label>
    <label><input type="checkbox" checked={draft.flipV} onChange={e=>setDraft({...draft,flipV:e.target.checked})}/> Mirror texture vertically</label>
    <button type="submit">Apply UV placement</button>
+   <button type="button" aria-disabled={!dirty} onClick={()=>{if(dirty)setDraft(applied);}}>Discard UV draft</button>
+   <p className="hint" aria-live="polite">{dirty?'UV draft not applied. Exports use the last applied placement.':'No unapplied UV changes.'}</p>
    <button type="button" onClick={()=>{setDraft(toDraft(defaultUvTransform));if(value)onChange(undefined);}}>Reset UV placement</button>
   </form>
  </fieldset>;
