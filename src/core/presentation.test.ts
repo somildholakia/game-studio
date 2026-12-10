@@ -51,3 +51,13 @@ it('retains the optional top-right HUD position without changing legacy project 
   expect(()=>readPresentation({...defaultPresentation,hudPosition})).toThrow('Invalid game presentation');
  }
 });
+
+it('hides only the authored lives counter without suppressing the game-over message',()=>{
+ const status={won:false,lost:true,livesRemaining:0,collected:1,total:2,score:1,message:'Try again'};
+ expect(hudLines(defaultPresentation,status)).toContain('Lives: 0');
+ const hidden=readPresentation({...defaultPresentation,showLives:false});
+ expect(hidden.showLives).toBe(false);
+ expect(hudLines(hidden,status)).toEqual(['Game over!','Score: 1','Try again']);
+ expect(readPresentation({...defaultPresentation,showLives:true})).toEqual(defaultPresentation);
+ expect(()=>readPresentation({...defaultPresentation,showLives:'no'})).toThrow('Invalid game presentation');
+});
