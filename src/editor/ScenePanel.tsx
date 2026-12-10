@@ -19,7 +19,7 @@ export function ScenePanel({project,onChange,disabled}:{project:Project;onChange
   focusDestination.current=null;
   if(destination===active)currentLevelHeading.current?.focus();
  },[active,name,scenes.length]);
- const problems=useMemo(()=>showReadiness&&scenes.length>1?campaignReadiness(project):[],[showReadiness,project,scenes.length]);
+ const problems=useMemo(()=>showReadiness?campaignReadiness(project):[],[showReadiness,project]);
  const [placement,setPlacement]=useState<{active:string;from:number;count:number;to:number}|null>(null);
  const positionInput=useRef<HTMLSelectElement>(null);
  const position=placement?.active===active&&placement.from===currentIndex&&placement.count===scenes.length?placement.to:currentIndex;
@@ -69,10 +69,9 @@ export function ScenePanel({project,onChange,disabled}:{project:Project;onChange
    apply(()=>moveSceneTo(project,active,position));setPlacement(null);
   }}>Move current level</button>
  </div>}
- {scenes.length>1&&<>
   <button type="button" aria-expanded={showReadiness} aria-controls={readinessId} onClick={()=>setShowReadiness(value=>!value)}>Check campaign readiness</button>
   <div id={readinessId} role="region" aria-label="Campaign readiness" hidden={!showReadiness}>
-   <p className="hint" aria-live="polite">{problems.length?problems.length+(problems.length===1?' requirement needs attention.':' requirements need attention.'):'All campaign levels meet the player and win requirements.'}</p>
+   <p className="hint" aria-live="polite">{problems.length?problems.length+(problems.length===1?' requirement needs attention.':' requirements need attention.'):scenes.length===1?'This level meets the player requirement. A win condition is optional for one level.':'All campaign levels meet the player and win requirements.'}</p>
    <p className="hint">This checks campaign structure, not whether the game can be completed.</p>
    {problems.length>0&&<ol>{scenes.map((scene,index)=>{
     const messages=problems.filter(problem=>problem.levelId===scene.id);
@@ -84,7 +83,6 @@ export function ScenePanel({project,onChange,disabled}:{project:Project;onChange
     </li>;
    })}</ol>}
   </div>
- </>}
  <label>Level name<input maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label>
  <button disabled={!name.trim()||scenes.length>=MAX_SCENES} onClick={event=>saveLevelName(event,true)}>Add level</button><button disabled={!name.trim()} onClick={event=>saveLevelName(event,false)}>Rename current level</button>{error&&<p role="alert">{error}</p>}</fieldset>;
 }
