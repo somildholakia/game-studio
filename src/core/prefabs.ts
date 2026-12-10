@@ -14,7 +14,7 @@ export function renamePrefab(p:Project,id:string,draft:string):Project {
  if(prefab.name===name)return p;
  return {...p,prefabs:p.prefabs!.map(item=>item.id===id?{...item,name}:item)};
 }
-export function duplicatePrefab(p:Project,id:string):Project {
+export function duplicatePrefab(p:Project,id:string):Project&{prefabs:Prefab[]} {
  const prefabs=p.prefabs??[];
  const original=prefabs.find(f=>f.id===id);
  if(!original)throw Error('Prefab not found.');
