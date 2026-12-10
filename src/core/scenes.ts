@@ -43,6 +43,15 @@ export function duplicateScene(p:Project,id:string,name?:string):Project{
  const order=scenes.map(s=>s.id);order.splice(index+1,0,copy.id);
  return {...sceneProject(p,copy),levels:scenes,sceneOrder:order};
 }
+export function copyDecorationToLevel(p:Project,objectId:string,levelId:string):Project{
+ const source=p.entities.find(e=>e.id===objectId);
+ if(!source||(source.role&&source.role!=='decoration'))throw Error('Choose a decoration in the current level.');
+ const level=p.levels?.find(item=>item.id===levelId);
+ if(!level||levelId===(p.sceneId??MAIN_SCENE))throw Error('Choose another level.');
+ if(level.entities.length>=10000||orderedScenes(p).reduce((total,item)=>total+item.entities.length,0)>=20000)throw Error('The destination or campaign has reached its object limit.');
+ const copy={...structuredClone(source),id:crypto.randomUUID()};
+ return {...p,levels:p.levels!.map(item=>item.id===levelId?{...item,entities:[...item.entities,copy]}:item)};
+}
 export function copyRuleToLevel(p:Project,ruleId:string,levelId:string,destinationSourceId?:string):Project{
  const rule=p.logic?.rules.find(r=>r.id===ruleId);
  if(!rule)throw Error('Choose a rule from the current level.');
