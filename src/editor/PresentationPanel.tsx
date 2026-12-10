@@ -4,7 +4,7 @@ const hudKeys=Object.keys(defaultHud) as (keyof typeof defaultHud)[];
 export function PresentationPanel({value,onChange,disabled}:{value?:Presentation;onChange:(p:Presentation)=>void;disabled:boolean}){
  const p=value??defaultPresentation;
  const resetCamera=p.camera!==defaultCamera||p.distance!==defaultDistance;
- const resetHud=hudKeys.some(key=>(p[key]??false)!==defaultHud[key])||!!p.contrastBackdrop||p.hudSize!==undefined;
+ const resetHud=hudKeys.some(key=>(p[key]??false)!==defaultHud[key])||!!p.contrastBackdrop||p.hudSize!==undefined||p.hudPosition!==undefined;
  return <fieldset disabled={disabled}><legend>Game UI and camera</legend><p className="hint">Shared across all levels. Movement always uses world axes. Side view looks along Z, keeping X and height visible.</p>
  <label>Camera mode<select value={p.camera} onChange={e=>onChange({...p,camera:e.target.value as Presentation['camera']})}><option value="follow">Follow</option><option value="overhead">Overhead</option><option value="side">Side-on</option></select></label>
  <label>Camera distance<input type="range" min="4" max="40" step=".5" value={p.distance} onChange={e=>onChange({...p,distance:e.target.valueAsNumber})}/>{p.distance}</label>
@@ -13,6 +13,10 @@ export function PresentationPanel({value,onChange,disabled}:{value?:Presentation
   const {hudSize:_,...base}=p;const size=e.target.value;
   onChange(size==='large'||size==='extra-large'?{...base,hudSize:size}:base);
  }}><option value="standard">Standard</option><option value="large">Large</option><option value="extra-large">Extra large</option></select></label>
+ <label>HUD position<select value={p.hudPosition??'top-left'} onChange={e=>{
+  const {hudPosition:_,...base}=p;
+  onChange(e.target.value==='top-right'?{...base,hudPosition:'top-right'}:base);
+ }}><option value="top-left">Top left</option><option value="top-right">Top right</option></select></label>
  <label>HUD text color<input type="color" value={p.hudColor} onChange={e=>onChange({...p,hudColor:e.target.value})}/></label>
  <label><input type="checkbox" checked={!!p.contrastBackdrop} onChange={e=>{
   const {contrastBackdrop:_,...base}=p;

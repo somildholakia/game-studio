@@ -43,3 +43,11 @@ it('round-trips side-on gameplay cameras without changing classic defaults',()=>
  expect(readPresentation({...defaultPresentation,camera:'overhead'}).camera).toBe('overhead');
  expect(()=>readPresentation({...defaultPresentation,camera:'free'})).toThrow('Invalid game presentation');
 });
+
+it('retains the optional top-right HUD position without changing legacy project settings',()=>{
+ expect(readPresentation(defaultPresentation)).not.toHaveProperty('hudPosition');
+ expect(readPresentation({...defaultPresentation,hudPosition:'top-right'}).hudPosition).toBe('top-right');
+ for(const hudPosition of ['top-left','bottom-right',null,123]){
+  expect(()=>readPresentation({...defaultPresentation,hudPosition})).toThrow('Invalid game presentation');
+ }
+});
