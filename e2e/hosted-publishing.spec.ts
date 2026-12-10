@@ -21,7 +21,7 @@ test('download and host a generated campaign, then recover corrupt cached level 
  const logic={autoWin:false,rules:[{id:'win',event:'start',minScore:0,action:{kind:'win'}}]};
  const asset=(name:string,color:string)=>{const bytes=meshToGlb({...entity('mesh'),color});const hash=createHash('sha256').update(bytes).digest('hex');return {id:'sha256:'+hash,name,format:'glb',data:Buffer.from(bytes).toString('base64')};};
  const a=asset('first.glb','#ff8844'),b=asset('second.glb','#44aaff');const model=(id:string,assetId:string)=>({...entity('model'),id,assetId,position:[3,1,3]});
- const fixture={version:1,name:'Hosted campaign test',sceneId:'a',sceneName:'First stage',sceneOrder:['a','b'],assets:[a,b],entities:[player('p1'),model('m1',a.id)],logic,levels:[{id:'b',name:'Second stage',entities:[player('p2'),model('m2',b.id)],logic}]};
+ const fixture={version:1,name:'Hosted campaign test',sceneId:'a',sceneName:'First stage',presentation:{...defaultPresentation,hudPosition:'top-right'},sceneOrder:['a','b'],assets:[a,b],entities:[player('p1'),model('m1',a.id)],logic,levels:[{id:'b',name:'Second stage',entities:[player('p2'),model('m2',b.id)],logic}]};
  await page.goto('/');await page.locator('header input[type=file]').setInputFiles({name:'campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText('Hosted campaign test');
  const publish=page.getByRole('group',{name:'Hosted game publishing',exact:true});
@@ -56,6 +56,8 @@ test('download and host a generated campaign, then recover corrupt cached level 
  try{
   await page.goto('http://127.0.0.1:'+(server.address() as AddressInfo).port+'/game/index.html');
   await expect(page.locator('#hud')).toContainText('First stage');
+  await expect(page.locator('aside')).toHaveCSS('right','12px');
+  expect(await page.locator('aside').evaluate(el=>innerWidth-el.getBoundingClientRect().right)).toBe(12);
   const next=page.getByRole('button',{name:'Next level'});
   await expect(next).toBeVisible();expect(requests.filter(x=>x.endsWith('.gstudio'))).toEqual(['levels/00.gstudio',assetA]);
   await next.focus();await page.keyboard.press('Enter');
