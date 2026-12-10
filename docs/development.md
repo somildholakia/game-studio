@@ -283,3 +283,5 @@ In **Mesh texture placement**, **Reuse UV placement from another mesh** loads sc
 **Mesh shading** presets set flat faces, smooth all edges, or smooth except creases over 45 degrees in one Undo step. They change normals only, not geometry or surface material. Reapplying an identical preset does not add history.
 
 Under **Moving gameplay object → Destination offset**, **Swap patrol start and destination** reverses which end of the same route the object starts at. One Undo restores both the authored position and route direction. Travel time, easing, delay and role are unchanged; the delay happens at the new start. Zero-length and out-of-bounds swaps are unavailable.
+
+Select a decoration and open **Copy decoration to another level**. The new object gets its own ID but retains the same authored position, appearance, animation and shared asset/prefab links. The current level and selection stay put. Gameplay roles and rules are not transferred. The copy is one Undo step.
