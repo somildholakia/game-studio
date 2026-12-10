@@ -104,3 +104,45 @@ test('keyboard deletion keeps focus in Gameplay Studio and affects actual play',
  const saved:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
  expect(saved.logic?.rules).toEqual([rules[0]]);
 });
+
+test('keyboard rule creation focuses the exact new rule and preserves real gameplay and export',async({page})=>{
+ const award:Rule={id:'award',event:'start',minScore:0,action:{kind:'score',amount:7}};
+ const other:Rule={...award,id:'identical-controls'};
+ const fixture={...treasureTemplate(),logic:{autoWin:true,rules:[award,other]}};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'rule-creation.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const panel=page.getByRole('group',{name:'Gameplay Studio · Events',exact:true});
+ const row=(position:number)=>panel.getByRole('group',{name:'Rule '+position,exact:true});
+ const play=page.getByRole('button',{name:'▶ Play',exact:true}),stop=page.getByRole('button',{name:'■ Stop',exact:true});
+ async function checkScore(score:number){
+  await play.click(); await expect(page.locator('.game-hud')).toContainText('Score: '+score); await stop.click();
+ }
+ const duplicate=row(1).getByRole('button',{name:'Duplicate rule'});
+ await duplicate.focus(); await page.keyboard.press('Enter');
+ await expect(row(2)).toBeFocused();
+ await page.keyboard.press('Tab'); await expect(row(2).getByRole('combobox',{name:'When'})).toBeFocused();
+ await row(2).getByRole('spinbutton',{name:'Amount',exact:true}).fill('9');
+ await expect(row(3).getByRole('spinbutton',{name:'Amount',exact:true})).toHaveValue('7');
+ await checkScore(23);
+ const add=panel.getByRole('button',{name:'+ Add event rule',exact:true});
+ await add.focus(); await page.keyboard.press('Space');
+ await expect(row(4)).toBeFocused();
+ await page.keyboard.press('Tab'); await expect(row(4).getByRole('combobox',{name:'When'})).toBeFocused();
+ const undo=page.getByRole('button',{name:'Undo',exact:true});
+ await undo.click(); await expect(row(4)).toHaveCount(0);
+ await checkScore(23);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(row(4).getByRole('combobox',{name:'When'})).toHaveValue('collect');
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ const rules=saved.logic!.rules;
+ expect(rules).toHaveLength(4);
+ expect(new Set(rules.map(rule=>rule.id)).size).toBe(4);
+ expect(rules[0]).toEqual(award);
+ expect(rules[2]).toEqual(other);
+ expect(rules[1].action).toEqual({kind:'score',amount:9});
+ expect(rules[3].event).toBe('collect');
+});
