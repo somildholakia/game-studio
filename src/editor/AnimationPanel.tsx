@@ -30,8 +30,8 @@ export function AnimationPanel({entity,sources,onChange,onPose,preview,onPreview
   }catch(error){setPathError(error instanceof Error?error.message:String(error));}
  }
  const [reverseError,setReverseError]=useState(''),[mirrorError,setMirrorError]=useState('');
- const canMirror=(axis:0|2)=>!!clip?.keys.some(key=>key.position[axis]!==clip.keys[0].position[axis]);
- function mirror(axis:0|2){
+ const canMirror=(axis:0|1|2)=>!!clip?.keys.some(key=>key.position[axis]!==clip.keys[0].position[axis]);
+ function mirror(axis:0|1|2){
   if(!clip||!canMirror(axis))return;
   try{const next=mirrorTranslationPath(clip,axis);setMirrorError('');onChange(next);}
   catch(error){setMirrorError(error instanceof Error?error.message:String(error));}
@@ -139,6 +139,7 @@ export function AnimationPanel({entity,sources,onChange,onPose,preview,onPreview
  {duration>0&&<details><summary>Mirror a movement path</summary>
   <p className="hint">Reflect positions around the first keyframe. Other axes, orientation, scale and timing stay unchanged.</p>
   <button type="button" aria-disabled={!canMirror(0)} onClick={()=>mirror(0)}>Mirror path on X</button>
+  <button type="button" aria-disabled={!canMirror(1)} onClick={()=>mirror(1)}>Mirror path on Y</button>
   <button type="button" aria-disabled={!canMirror(2)} onClick={()=>mirror(2)}>Mirror path on Z</button>
   {mirrorError&&<p role="alert">{mirrorError}</p>}
  </details>}

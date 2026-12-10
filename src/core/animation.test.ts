@@ -80,9 +80,18 @@ it('mirrors a path relative to its first coordinate, rejecting an out-of-bounds 
  expect(mirrored.keys[0]).toEqual(original.keys[0]);
  expect(mirrored.keys[1]).toEqual({...original.keys[1],position:[8,2,6]});
  expect(mirrorTranslationPath(mirrored,2)).toEqual(original);
+ const vertical=mirrorTranslationPath(original,1);
+ expect(vertical.keys[0]).toEqual(original.keys[0]);
+ expect(vertical.keys[1]).toEqual({...original.keys[1],position:[8,0,12]});
+ expect(mirrorTranslationPath(vertical,1)).toEqual(original);
  const edge={...object,position:[100000,0,0] as [number,number,number],animation:undefined};
  const atLimit=capture(edge,0);
  const retreat=capture({...edge,position:[99999,0,0],animation:atLimit},1);
  expect(()=>mirrorTranslationPath(retreat,0)).toThrow('Invalid animation keyframe');
  expect(retreat.keys[1].position[0]).toBe(99999);
+ const top={...object,position:[0,100000,0] as [number,number,number],animation:undefined};
+ const atTop=capture(top,0);
+ const descent=capture({...top,position:[0,99999,0],animation:atTop},1);
+ expect(()=>mirrorTranslationPath(descent,1)).toThrow('Invalid animation keyframe');
+ expect(descent.keys[1].position[1]).toBe(99999);
 });
