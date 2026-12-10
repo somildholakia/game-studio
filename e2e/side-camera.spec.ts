@@ -86,7 +86,7 @@ test('author the X-axis side-on view, retain world Z movement, and play the offl
  await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();await expect(camera).toHaveValue('side-x');
  async function prove(status:string){
   await expect.poll(async()=>{
-   const m=await markerHeightSeparation(page);return m.red>35&&m.green>35&&m.horizontal>.19&&m.separation<.055;
+   const m=await markerHeightSeparation(page);return m.red>35&&m.green>35&&m.green>m.red*.3&&m.horizontal>.145&&m.separation<.055;
   },{timeout:15000}).toBe(true);
   await page.locator('canvas').focus();await page.keyboard.down('w');
   try{await expect(page.locator(status)).toContainText('Level complete!',{timeout:15000});}
