@@ -104,7 +104,7 @@ test('switching sound events cancels its pending WAV import without interrupting
  },name);
  await selectFile('old-pending.wav');
  await event.selectOption('jump');
- await expect(audio.getByRole('status')).toHaveText('WAV import canceled because the sound event changed.');
+ await expect(audio.getByText('WAV import canceled because the sound event changed.',{exact:true})).toBeVisible();
  await expect(button).toHaveAttribute('aria-busy','false');
  await selectFile('new-pending.wav');
  await release('old-pending.wav');

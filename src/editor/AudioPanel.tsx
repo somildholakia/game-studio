@@ -75,7 +75,7 @@ export function AudioPanel({value,onChange,disabled}:{value?:AudioSettings;onCha
   }}/></label>
  <p className="hint">Balances this event's WAV or synthesized tone against master volume. Zero mutes only this event.</p>
  <button type="button" aria-label="Import WAV effect" aria-busy={busy} aria-disabled={busy} onClick={()=>{if(!importing.current)wavInput.current?.click();}}>{busy?'Importing…':'Import WAV effect'}</button>
- <p className={importStatus?'hint':undefined} style={!importStatus?{margin:0}:undefined} role="status">{importStatus}</p>
+ <p className={importStatus?'hint':undefined} style={!importStatus?{margin:0}:undefined} aria-live="polite" aria-atomic="true">{importStatus}</p>
  <input ref={wavInput} hidden type="file" accept=".wav,audio/wav" disabled={busy} onChange={e=>void readEffect(e.currentTarget)}/>{sample&&<><p>{sample.name}</p><button type="button" onClick={downloadSample}>Download normalized WAV</button><button onClick={()=>{const samples={...audio.samples};delete samples[cue];onChange({...audio,samples});}}>Remove WAV effect</button></>}<p className="hint">PCM16 WAV effects up to 2 seconds, converted to 16 kHz mono. An imported effect overrides the synthesized tone for that event.</p>{eligibleWavs.length>0&&<details><summary>Reuse imported WAV</summary>
   <label>WAV source event<select value={chosenWav?wavSource:''} onChange={event=>setWavSource(event.target.value as Cue|'')}>
    <option value="">Choose another event</option>{eligibleWavs.map(source=><option key={source}>{source}</option>)}
