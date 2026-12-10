@@ -1,23 +1,24 @@
 import {memo,useId,useLayoutEffect,useMemo,useRef,useState,type FocusEvent,type KeyboardEvent} from 'react';
-import type {Entity} from '../core/project';
+import {roles,type Entity,type Role} from '../core/project';
 
 const rowsPerPage=128;
-type PageChoice={page:number;query:string;selected:string};
+type RoleFilter='all'|Role;
+type PageChoice={page:number;query:string;role:RoleFilter;selected:string};
 const pageOf=(index:number)=>Math.floor(index/rowsPerPage);
 const modifiers=(event:KeyboardEvent)=>event.altKey||event.ctrlKey||event.metaKey||event.shiftKey;
 
 export const SceneObjectBrowser=memo(function SceneObjectBrowser({entities,selected,disabled,onSelect}:{entities:readonly Entity[];selected:string;disabled:boolean;onSelect:(id:string)=>void}){
- const [search,setSearch]=useState(''),[focused,setFocused]=useState<string|null>(null),[choice,setChoice]=useState<PageChoice|null>(null);
+ const [search,setSearch]=useState(''),[role,setRole]=useState<RoleFilter>('all'),[focused,setFocused]=useState<string|null>(null),[choice,setChoice]=useState<PageChoice|null>(null);
  const input=useRef<HTMLInputElement>(null),pager=useRef<HTMLDivElement>(null),buttons=useRef(new Map<string,HTMLButtonElement>()),pendingFocus=useRef<string|null>(null),instructions=useId();
  const query=search.toLowerCase().trim();
  const {results,indices}=useMemo(()=>{
-  const results=query?entities.filter(object=>(object.name+' '+object.kind+' '+(object.role??'')).toLowerCase().includes(query)):entities;
+  const results=query||role!=='all'?entities.filter(object=>(role==='all'||(object.role??'decoration')===role)&&(!query||(object.name+' '+object.kind+' '+(object.role??'')).toLowerCase().includes(query))):entities;
   return {results,indices:new Map(results.map((object,i)=>[object.id,i]))};
- },[entities,query]);
+ },[entities,query,role]);
  const focusedIndex=focused===null?-1:indices.get(focused)??-1;
  const selectedIndex=indices.get(selected)??-1;
  const lastPage=pageOf(Math.max(0,results.length-1));
- const explicit=choice?.query===query&&choice.selected===selected?choice.page:pageOf(Math.max(0,selectedIndex));
+ const explicit=choice?.query===query&&choice.role===role&&choice.selected===selected?choice.page:pageOf(Math.max(0,selectedIndex));
  const page=focusedIndex>=0?pageOf(focusedIndex):Math.min(lastPage,explicit);
  const start=page*rowsPerPage,rows=results.slice(start,start+rowsPerPage);
  const tabIndex=focusedIndex>=0?focusedIndex:selectedIndex>=start&&selectedIndex<start+rows.length?selectedIndex:start;
@@ -46,21 +47,26 @@ export const SceneObjectBrowser=memo(function SceneObjectBrowser({entities,selec
  }
  function choosePage(next:number){
   if(disabled||next<0||next>lastPage)return;
-  pendingFocus.current=null;setFocused(null);setChoice({query,selected,page:next});
+  pendingFocus.current=null;setFocused(null);setChoice({query,role,selected,page:next});
  }
  function leave(event:FocusEvent<HTMLDivElement>){
   const next=event.relatedTarget;
   if(pendingFocus.current!==null||(next instanceof Node&&event.currentTarget.contains(next)))return;
   // Moving into the paging controls keeps them relative to the page just left.
-  if(next instanceof Node&&pager.current?.contains(next))setChoice({query,selected,page});
+  if(next instanceof Node&&pager.current?.contains(next))setChoice({query,role,selected,page});
   setFocused(null);
  }
  return <>
+  <label>Filter scene objects by role<select disabled={disabled} value={role} onChange={e=>{
+   const next=e.target.value as RoleFilter;
+   if(next!=='all'&&!roles.includes(next))return;
+   pendingFocus.current=null;setFocused(null);setChoice(null);setRole(next);
+  }}><option value="all">All roles</option>{roles.map(item=><option key={item} value={item}>{item[0].toUpperCase()+item.slice(1)}</option>)}</select></label>
   <label>Find scene objects<input ref={input} type="search" value={search} placeholder="Search by name or role"
    onChange={e=>{pendingFocus.current=null;setFocused(null);setChoice(null);setSearch(e.target.value);}}
    onKeyDown={e=>{if(e.key==='ArrowDown'&&!modifiers(e)&&results.length&&!disabled){e.preventDefault();focusObject(tabIndex);}}}/></label>
   <p id={instructions} className="hint">Use ↑ or ↓ to move, Home or End to jump, and Enter or Space to select. Escape returns to search.{lastPage>0?' Page Up and Page Down move through large results. From search, ↓ jumps into the list.':''}</p>
-  <p className="hint" aria-live="polite" aria-atomic="true">{results.length?(results.length+' '+(results.length===1?'object':'objects')+(lastPage>0?' · Showing '+(start+1)+'–'+(start+rows.length):'')):(query?'No matching objects.':'No scene objects yet.')}</p>
+  <p className="hint" aria-live="polite" aria-atomic="true">{results.length?(results.length+' '+(results.length===1?'object':'objects')+(lastPage>0?' · Showing '+(start+1)+'–'+(start+rows.length):'')):(query||role!=='all'?'No matching objects.':'No scene objects yet.')}</p>
   {lastPage>0&&<div ref={pager} className="scene-object-pages" role="group" aria-label="Scene object pages">
    <button disabled={disabled} aria-disabled={page===0||disabled} onClick={()=>choosePage(page-1)}>Previous object page</button>
    <button disabled={disabled} aria-disabled={page===lastPage||disabled} onClick={()=>choosePage(page+1)}>Next object page</button>
