@@ -3,12 +3,17 @@ import {readFile} from 'node:fs/promises';
 import {importWav} from '../src/runtime/wav';
 import type {Project} from '../src/core/project';
 
-test('keyboard WAV import keeps focus after rejection and preserves normalized cue on reuse',async({page})=>{
+function stereoWav(){
  const wav=Buffer.alloc(44+8*4);
  wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);
  wav.writeUInt16LE(1,20);wav.writeUInt16LE(2,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(32000,28);
  wav.writeUInt16LE(4,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(wav.length-44,40);
  for(let i=0;i<8;i++){wav.writeInt16LE(i%2===0?20000:-16000,44+i*4);wav.writeInt16LE(1000,46+i*4);}
+ return wav;
+}
+
+test('keyboard WAV import keeps focus after rejection and preserves normalized cue on reuse',async({page})=>{
+ const wav=stereoWav();
  const expected=importWav('source.wav',wav);
  await page.goto('/');
  const audio=page.getByRole('group',{name:'Audio Studio · Event sounds',exact:true});
@@ -68,4 +73,54 @@ test('keyboard WAV import keeps focus after rejection and preserves normalized c
  const checkpoint=await reused;expect(checkpoint.suggestedFilename()).toBe('checkpoint-normalized.wav');
  expect(await readFile((await checkpoint.path())!)).toEqual(normalizedBytes);
  expect(JSON.parse(await exportProject()).audio).toEqual(nextAudio);
+});
+
+test('switching sound events cancels its pending WAV import without interrupting the next import',async({page})=>{
+ await page.addInitScript(()=>{
+  const originals=File.prototype.arrayBuffer;
+  const release:Record<string,()=>void>={};
+  Object.assign(window,{releaseWavRead:release});
+  File.prototype.arrayBuffer=function(){
+   if(!this.name.endsWith('-pending.wav'))return originals.call(this);
+   return new Promise<ArrayBuffer>((resolve,reject)=>{
+    release[this.name]=()=>{originals.call(this).then(resolve,reject);};
+   });
+  };
+ });
+ await page.goto('/');
+ const audio=page.getByRole('group',{name:'Audio Studio · Event sounds',exact:true});
+ const event=audio.getByLabel('Sound event');
+ const button=audio.getByRole('button',{name:'Import WAV effect',exact:true});
+ const wav=stereoWav();
+ const selectFile=async(name:string)=>{
+  await button.focus();
+  const file=page.waitForEvent('filechooser'); await page.keyboard.press('Enter');
+  await (await file).setFiles({name,mimeType:'audio/wav',buffer:wav});
+  await expect(button).toHaveAttribute('aria-busy','true');
+ };
+ const release=async(name:string)=>page.evaluate(name=>{
+  const callbacks=(window as unknown as {releaseWavRead:Record<string,()=>void>}).releaseWavRead;
+  callbacks[name]();
+ },name);
+ await selectFile('old-pending.wav');
+ await event.selectOption('jump');
+ await expect(audio.getByRole('status')).toHaveText('WAV import canceled because the sound event changed.');
+ await expect(button).toHaveAttribute('aria-busy','false');
+ await selectFile('new-pending.wav');
+ await release('old-pending.wav');
+ await expect(button).toHaveAttribute('aria-busy','true');
+ await expect(audio.getByRole('button',{name:'Remove WAV effect'})).toHaveCount(0);
+ await release('new-pending.wav');
+ await expect(audio.getByText('new-pending.wav',{exact:true})).toBeVisible();
+ await expect(button).toHaveAttribute('aria-busy','false');
+ await event.selectOption('collect');
+ await expect(audio.getByRole('button',{name:'Remove WAV effect'})).toHaveCount(0);
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await event.selectOption('jump');
+ await expect(audio.getByText('new-pending.wav',{exact:true})).toBeVisible();
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const exported:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ expect(exported.audio?.samples).toEqual({jump:importWav('new-pending.wav',wav)});
 });
