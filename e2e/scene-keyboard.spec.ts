@@ -152,3 +152,31 @@ test('undo and redo keep keyboard focus when the final history action becomes di
  await page.reload();
  await expect(header).toContainText('Treasure Run');
 });
+
+test('role filter combines with search without selecting or editing an object',async({page})=>{
+ await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
+ const workspace=page.getByRole('complementary',{name:'Workspace'});
+ const inspector=page.getByRole('complementary',{name:'Inspector'});
+ const roles=workspace.getByRole('combobox',{name:'Filter scene objects by role',exact:true});
+ const search=workspace.getByRole('searchbox',{name:'Find scene objects'});
+ const list=workspace.getByRole('toolbar',{name:'Scene objects'}),rows=list.getByRole('button');
+ await list.getByRole('button',{name:'Player player',exact:true}).click();
+ const name=inspector.getByLabel('Name',{exact:true});await name.fill('Gem decoy');
+ await search.fill('Gem');
+ await expect(rows).toHaveCount(3);
+ await roles.focus();await roles.selectOption('collectible');await expect(roles).toBeFocused();
+ await expect(search).toHaveValue('Gem');
+ await expect(rows).toHaveCount(2);
+ await expect(rows.filter({hasText:'Gem decoy'})).toHaveCount(0);
+ await expect(name).toHaveValue('Gem decoy');
+ await search.focus();await page.keyboard.press('ArrowDown');
+ const first=list.getByRole('button',{name:'Gem A collectible',exact:true});
+ await expect(first).toBeFocused();await expect(first).toHaveAttribute('aria-pressed','false');
+ await page.keyboard.press('Enter');await expect(name).toHaveValue('Gem A');
+ await roles.focus();await roles.selectOption('hazard');
+ await expect(workspace.getByText('No matching objects.',{exact:true})).toBeVisible();
+ await expect(name).toHaveValue('Gem A');
+ await expect(roles).toBeFocused();
+ await roles.selectOption('all');await expect(rows).toHaveCount(3);await expect(search).toHaveValue('Gem');
+ await search.focus();await page.keyboard.press('ArrowDown');await expect(first).toBeFocused();
+});
