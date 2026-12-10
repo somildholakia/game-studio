@@ -39,7 +39,20 @@ export function WorldSettings({value,onChange,disabled,otherLevels}:{value?:Phys
  const {maxFallSpeed:_,...base}=physics;onChange(n?{...base,maxFallSpeed:n}:base);
  }}/></label><p className="hint">Limits downward player speed only. Use zero for no cap, or 0.5–100 scene units per second.</p><p className="hint">Set Jump speed to zero for walking-only gameplay. Ledge grace allows a brief jump after leaving a platform. Jump buffer remembers an early press until landing. Zero disables either aid.</p><button onClick={()=>onChange({...defaults})}>Reset physics</button></fieldset>;
 }
-export function MaterialSettings({entity,onChange,onError}:{entity:Entity;onChange:(m:MaterialStyle)=>void;onError:(message:string)=>void}){
+export function MaterialSettings({entity,sources,onChange,onError}:{entity:Entity;sources:readonly Entity[];onChange:(m:MaterialStyle)=>void;onError:(message:string)=>void}){
  const material=entity.material??{metallic:0,roughness:.65,emissive:'#000000'};
- return <fieldset disabled={entity.kind==='model'}><legend>Material Studio</legend>{(['metallic','roughness'] as const).map(key=><label key={key}>{key} · {material[key].toFixed(2)}<input type="range" min="0" max="1" step=".01" value={material[key]} onChange={e=>onChange({...material,[key]:e.target.valueAsNumber})}/></label>)}<label>Emission<input type="color" value={material.emissive} onChange={e=>onChange({...material,emissive:e.target.value})}/></label><TexturePanel value={material.texture} onChange={texture=>onChange({...material,texture,imageTexture:texture?undefined:material.imageTexture})}/><ImageTexturePanel key={entity.id} value={material.imageTexture} onChange={imageTexture=>onChange({...material,imageTexture,texture:imageTexture?undefined:material.texture})} onError={onError}/><button onClick={()=>onChange({metallic:0,roughness:.65,emissive:'#000000'})}>Reset material</button></fieldset>;
+ const [showFinish,setShowFinish]=useState(false),[finishId,setFinishId]=useState('');
+ const donors=showFinish?sources.filter(source=>source.id!==entity.id&&source.kind!=='model'&&source.material):[];
+ const labels=new Map<string,number>();for(const source of donors)labels.set(source.name,(labels.get(source.name)??0)+1);
+ const finish=donors.find(source=>source.id===finishId)?.material;
+ const finishMatches=!!finish&&finish.metallic===material.metallic&&finish.roughness===material.roughness&&finish.emissive.toLowerCase()===material.emissive.toLowerCase();
+ return <fieldset disabled={entity.kind==='model'}><legend>Material Studio</legend><button type="button" aria-expanded={showFinish} onClick={()=>setShowFinish(value=>!value)}>Reuse material finish</button>
+ {showFinish&&<div role="group" aria-label="Reuse material finish">
+ <label>Finish source<select value={finish?finishId:''} onChange={e=>setFinishId(e.target.value)}>
+ <option value="">Choose another object</option>{donors.map((source,index)=><option key={source.id} value={source.id}>{(labels.get(source.name)??0)>1?source.name+' (object '+(index+1)+')':source.name}</option>)}</select></label>
+ <button type="button" aria-disabled={!finish||finishMatches||entity.kind==='model'} onClick={()=>{
+  if(finish&&!finishMatches&&entity.kind!=='model')onChange({...material,metallic:finish.metallic,roughness:finish.roughness,emissive:finish.emissive});
+ }}>Apply material finish</button>
+ <p className="hint" aria-live="polite">{finishMatches?'This object already has that finish.':donors.length?'Copy metallic, roughness and emission only. Object color, texture and shader stay unchanged.':'No other objects in this level have an authored material finish.'}</p>
+ </div>}{(['metallic','roughness'] as const).map(key=><label key={key}>{key} · {material[key].toFixed(2)}<input type="range" min="0" max="1" step=".01" value={material[key]} onChange={e=>onChange({...material,[key]:e.target.valueAsNumber})}/></label>)}<label>Emission<input type="color" value={material.emissive} onChange={e=>onChange({...material,emissive:e.target.value})}/></label><TexturePanel value={material.texture} onChange={texture=>onChange({...material,texture,imageTexture:texture?undefined:material.imageTexture})}/><ImageTexturePanel key={entity.id} value={material.imageTexture} onChange={imageTexture=>onChange({...material,imageTexture,texture:imageTexture?undefined:material.texture})} onError={onError}/><button onClick={()=>onChange({metallic:0,roughness:.65,emissive:'#000000'})}>Reset material</button></fieldset>;
 }
