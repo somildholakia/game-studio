@@ -207,3 +207,37 @@ test('campaign readiness lists all missing requirements and clears as levels are
  await page.getByRole('button',{name:'Play campaign',exact:true}).click();
  await expect(page.locator('.game-hud')).toContainText('Landing · 1/2');
 });
+
+test('single-level readiness shows the real export blocker and accepts a playable goal-free sandbox',async({page},testInfo)=>{
+ const sandbox:Project={version:1,name:'One-level sandbox',sceneName:'Practice yard',entities:[
+  entity('Ground','ground','decoration',[0,0,0]),
+  entity('Learner','box','decoration',[0,.6,0]),
+  entity('Practice gem','sphere','collectible',[2,.6,0]),
+ ]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'single-readiness.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(sandbox))});
+ const manager=page.getByRole('group',{name:'Level Manager',exact:true});
+ const check=manager.getByRole('button',{name:'Check campaign readiness',exact:true});
+ const readiness=manager.getByRole('region',{name:'Campaign readiness',exact:true});
+ const explain='Add a player to Practice yard';
+ await check.focus();await page.keyboard.press('Enter');
+ await expect(check).toBeFocused();
+ await expect(readiness).toContainText(explain);
+ const exportButton=page.getByRole('button',{name:'Export playable HTML',exact:true});
+ await exportButton.click();await expect(page.getByRole('alert').filter({hasText:explain})).toBeVisible();
+ await page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:'Learner',exact:true}).click();
+ await page.getByRole('combobox',{name:'Gameplay role',exact:true}).selectOption('player');
+ const valid='This level meets the player requirement. A win condition is optional for one level.';
+ await expect(readiness).toContainText(valid);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(readiness).toContainText(explain);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(readiness).toContainText(valid);
+ const pending=page.waitForEvent('download');await exportButton.click();
+ const path=testInfo.outputPath('practice-yard.html');await copyFile((await (await pending).path())!,path);
+ await page.context().setOffline(true);await page.goto(pathToFileURL(path).href);
+ const hud=page.locator('#hud');
+ await expect(hud).toContainText('Collectibles 0 / 1');await expect(page.locator('#game')).toBeFocused();
+ await page.keyboard.down('d');
+ try{await expect(hud).toContainText('Collectibles 1 / 1');}
+ finally{await page.keyboard.up('d');}
+ await expect(page.getByRole('button',{name:'Next level',exact:true})).toBeHidden();
+});

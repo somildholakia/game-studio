@@ -7,7 +7,7 @@ Load Treasure Run, Sky Steps, Meadow Explorer, Physics Playground, Sky Transit (
 
 ## Level Manager and game presentation
 
-Use **Check campaign readiness** in Level Manager to see missing players and win conditions across every level before attempting a full playtest or export. Open an affected level from the results and make the edit; the check updates while open. It shares the same structural requirements as **Play campaign** and **Export playable HTML**, but cannot tell whether the game is solvable.
+Use **Check campaign readiness** in Level Manager to see missing players and win conditions across every level before attempting a full playtest or export. Open an affected level from the results and make the edit; the check updates while open. It shares the same structural requirements as **Play campaign** and **Export playable HTML**, but cannot tell whether the game is solvable. Single-level projects can check their player requirement too; a goal or win rule is optional for those projects.
 
 
 In a multi-level project, use **Export current level HTML** to download a one-level browser demo without exporting the whole campaign. It embeds the current level and the GLBs it uses, not inactive levels, the unused model library or editable prefab definitions. The standalone file uses the level name, opens offline and has no campaign progress controls. This does not edit the workspace or relax the normal **Export playable HTML** requirements.
