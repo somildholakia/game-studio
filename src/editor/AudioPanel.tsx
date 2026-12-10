@@ -5,15 +5,19 @@ export function AudioPanel({value,onChange,disabled}:{value?:AudioSettings;onCha
  const audio=value??defaultAudio;const [cue,setCue]=useState<Cue>('collect'),[toneSource,setToneSource]=useState<Cue|''>(''),[wavSource,setWavSource]=useState<Cue|''>('');const [error,setError]=useState('');const preview=useRef<ReturnType<typeof createAudio>|null>(null);const latest=useRef(value),alive=useRef(true),blocked=useRef(disabled);latest.current=value;blocked.current=disabled;const [busy,setBusy]=useState(false);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;preview.current?.dispose();};},[]);
  const auditionId=useRef(0),wavInput=useRef<HTMLInputElement>(null),importing=useRef(false);
- function cancelAudition(){auditionId.current++;preview.current?.stop();}
+ const [previewState,setPreviewState]=useState<'idle'|'starting'|'playing'>('idle');
+ function cancelAudition(){auditionId.current++;preview.current?.stop();setPreviewState('idle');}
  useEffect(()=>{if(disabled)cancelAudition();},[disabled]);
  async function audition(fallback=false){
-  cancelAudition();const id=auditionId.current;
+  cancelAudition();const id=auditionId.current;setPreviewState('starting');
   try{
    const player=preview.current??=createAudio();await player.unlock();
    if(!alive.current||blocked.current||id!==auditionId.current)return;
-   player.play({...audio,enabled:true,...(fallback?{samples:undefined}:{})},cue);setError('');
-  }catch{if(alive.current&&id===auditionId.current)setError('Audio is unavailable in this browser.');}
+   const started=player.play({...audio,enabled:true,...(fallback?{samples:undefined}:{})},cue,()=>{
+    if(alive.current&&id===auditionId.current)setPreviewState('idle');
+   });
+   setPreviewState(started?'playing':'idle');setError('');
+  }catch{if(alive.current&&id===auditionId.current){setPreviewState('idle');setError('Audio is unavailable in this browser.');}}
  }
  const tone=audio.tones[cue]??defaultAudio.tones[cue];const sample=audio.samples?.[cue];function update(patch:Partial<Tone>){onChange({...audio,tones:{...audio.tones,[cue]:{...tone,...patch}}});}
  const sourceTone=toneSource&&toneSource!==cue?(audio.tones[toneSource]??defaultAudio.tones[toneSource]):null;
@@ -83,7 +87,9 @@ export function AudioPanel({value,onChange,disabled}:{value?:AudioSettings;onCha
   <button type="button" aria-disabled={!sourceTone||matchingTone||busy} onClick={copyTone}>Copy tone into this event</button>
   <p className="hint" aria-live="polite" aria-atomic="true">{matchingTone?'This event already has the selected tone.':'Copies frequency, duration, and waveform only. Imported WAV effects stay assigned.'}</p>
  </details></fieldset>
- <button type="button" onClick={()=>void audition()}>Preview sound</button>{sample&&<>
+ <button type="button" onClick={()=>void audition()}>Preview sound</button>
+ <button type="button" aria-disabled={previewState==='idle'} onClick={()=>{if(previewState!=='idle')cancelAudition();}}>Stop sound preview</button>
+ <p className="hint" aria-live="polite">{previewState==='starting'?'Starting sound preview…':previewState==='playing'?'Sound preview playing.':'No sound preview playing.'}</p>{sample&&<>
  <button type="button" onClick={()=>void audition(true)}>Preview synthesized fallback</button>
  <p className="hint">Edit and preview the fallback without removing the WAV. The game uses the WAV while it is assigned. Each preview stops the previous one.</p>
  </>}{error&&<p role="alert">{error}</p>}</fieldset>;
