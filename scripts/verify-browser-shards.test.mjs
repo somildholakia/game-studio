@@ -14,3 +14,12 @@ test('requires exact disjoint execution of the complete browser suite',()=>{
  assert.throws(()=>verifyShards(report(['a','b']),[a,b],[a,report(['b'],'skipped','skipped')]),/did not pass exactly once/);
  assert.throws(()=>verifyShards(report(['a','b']),[a,b],[a,report(['b'],'unexpected','failed')]),/did not pass exactly once/);
 });
+
+test('Firefox audit rejects retries as well as skipped expected cases',()=>{
+ const retried=report(['b']);
+ retried.suites[0].suites[0].specs[0].tests[0].results.unshift({status:'failed'});
+ assert.throws(()=>verifyShards(report(['a','b']),[a,b],[a,retried],'Firefox'),/Firefox shard 2 execution: test did not pass exactly once/);
+ const skipped=report(['b']);
+ skipped.suites[0].suites[0].specs[0].tests[0].expectedStatus='skipped';
+ assert.throws(()=>verifyShards(report(['a','b']),[a,skipped],[a,b],'Firefox'),/Firefox shard 2 discovery: unexpected test definition/);
+});

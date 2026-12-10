@@ -21,11 +21,11 @@ function cases(report, label, executed) {
  return found;
 }
 
-export function verifyShards(full, discoveries, executed) {
+export function verifyShards(full, discoveries, executed, browser = 'WebKit') {
  const expected=cases(full,'unsharded discovery',false), actual=new Map(), counts=[];
- if(discoveries.length!==2||executed.length!==2)throw Error('Expected exactly two WebKit shards');
+ if(discoveries.length!==2||executed.length!==2)throw Error('Expected exactly two '+browser+' shards');
  for (let i=0;i<2;i++) {
-  const label='WebKit shard '+(i+1);
+  const label=browser+' shard '+(i+1);
   const discovered=cases(discoveries[i],label+' discovery',false);
   const passed=cases(executed[i],label+' execution',true);
   if(passed.size!==discovered.size||[...discovered.keys()].some(id=>!passed.has(id)))throw Error(label+': executed tests differ from discovery');
@@ -44,6 +44,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
  const paths=process.argv.slice(2);
  if(paths.length!==5)throw Error('Usage: verify-browser-shards.mjs full-list shard1-list shard2-list shard1-results shard2-results');
  const reports=paths.map(file=>JSON.parse(readFileSync(file,'utf8')));
- const {total,counts}=verifyShards(reports[0],reports.slice(1,3),reports.slice(3));
- console.log(`WebKit coverage verified: ${total} unique tests passed across required file shards (${counts.join(' + ')}), no skips or duplicates.`);
+ const browser=process.env.GAME_STUDIO_BROWSER==='firefox'?'Firefox':'WebKit';
+ const {total,counts}=verifyShards(reports[0],reports.slice(1,3),reports.slice(3),browser);
+ console.log(`${browser} coverage verified: ${total} unique tests passed across required file shards (${counts.join(' + ')}), no skips or duplicates.`);
 }
