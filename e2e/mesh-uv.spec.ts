@@ -160,8 +160,10 @@ test('discard donor or invalid UV drafts without replacing the applied GLB coord
  const target={...entity('mesh'),name:'Original label',uvProjection:'xy' as const,uvTransform:{scaleU:1.5,scaleV:1,offsetU:.25,offsetV:0,rotation:0 as const}};
  await page.goto('/');
  await page.locator('header input[type=file]').setInputFiles({name:'uv-discard.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,name:'UV discard',entities:[donor,target]}))});
+ const object=page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:target.name,exact:true});
+ await expect(object).toBeVisible();
  await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();
- await page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:target.name,exact:true}).click();
+ await object.click();
  const panel=page.getByRole('group',{name:'Mesh texture placement',exact:true});
  const undo=page.getByRole('button',{name:'Undo',exact:true}),scale=panel.getByRole('spinbutton',{name:'U scale',exact:true});
  const rotation=panel.getByRole('combobox',{name:'UV rotation',exact:true});
