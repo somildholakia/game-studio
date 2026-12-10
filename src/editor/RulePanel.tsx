@@ -6,6 +6,19 @@ export function RulePanel({value,onChange,disabled,entities}:{value?:Logic;onCha
  const logic=value??defaultLogic;const edit=(id:string,patch:Partial<Rule>)=>onChange({...logic,rules:logic.rules.map(r=>r.id===id?{...r,...patch}:r)});
  const [selectedRule,setSelectedRule]=useState(''),[newPosition,setNewPosition]=useState('');
  const positionInput=useRef<HTMLSelectElement>(null);
+ const ruleRows=useRef(new Map<string,HTMLFieldSetElement>());
+ const createdFocus=useRef<{id:string;button:HTMLButtonElement}|null>(null);
+ useLayoutEffect(()=>{
+  const pending=createdFocus.current;createdFocus.current=null;
+  if(!pending)return;
+  const doc=pending.button.ownerDocument;
+  if(doc.activeElement===pending.button||(doc.activeElement===doc.body&&pending.button.matches(':disabled')))ruleRows.current.get(pending.id)?.focus();
+ },[logic.rules]);
+ function insertRule(index:number,rule:Rule,button:HTMLButtonElement){
+  if(logic.rules.length>=128)return;
+  if(button.ownerDocument.activeElement===button)createdFocus.current={id:rule.id,button};
+  const rules=[...logic.rules];rules.splice(index,0,rule);onChange({...logic,rules});
+ }
  const adjacentFocus=useRef<{row:HTMLFieldSetElement;button:HTMLButtonElement}|null>(null);
  useLayoutEffect(()=>{
   const pending=adjacentFocus.current;adjacentFocus.current=null;
@@ -57,7 +70,7 @@ export function RulePanel({value,onChange,disabled,entities}:{value?:Logic;onCha
   <button type="button" disabled={!canMove} onClick={moveRule}>Move rule</button>
   <p className="hint">Other rules keep their relative order. Moving a rule uses one Undo step.</p>
  </details>}
- {logic.rules.map((r,i)=><fieldset key={r.id} tabIndex={-1}><legend>Rule {i+1}</legend><label>When<select value={r.event} onChange={e=>edit(r.id,{event:e.target.value as EventKind,sourceId:undefined,timing:undefined})}>{events.map(e=><option key={e}>{e}</option>)}</select></label>
+ {logic.rules.map((r,i)=><fieldset key={r.id} ref={row=>{if(row)ruleRows.current.set(r.id,row);else ruleRows.current.delete(r.id);}} tabIndex={-1}><legend>Rule {i+1}</legend><label>When<select value={r.event} onChange={e=>edit(r.id,{event:e.target.value as EventKind,sourceId:undefined,timing:undefined})}>{events.map(e=><option key={e}>{e}</option>)}</select></label>
  {eventSourceRole(r.event)&&<label>Event object<select aria-label="Event object" value={r.sourceId??''} onChange={e=>edit(r.id,{sourceId:e.target.value||undefined})}><option value="">Any matching object</option>{r.sourceId&&!entities.some(e=>e.id===r.sourceId&&e.role===eventSourceRole(r.event))&&<option value={r.sourceId}>Missing or incompatible object</option>}{entities.filter(e=>e.role===eventSourceRole(r.event)).map(e=><option key={e.id} value={e.id}>{e.name} ({e.id.slice(0,8)})</option>)}</select></label>}
  {r.event==='second'&&<><label><input type="checkbox" checked={!!r.timing} onChange={e=>edit(r.id,{timing:e.target.checked?{start:5,repeat:0}:undefined})}/> Custom event timing</label>{r.timing&&<><label>First second<input type="number" min="1" max="3600" step="1" value={r.timing.start} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&n>=1&&n<=3600)edit(r.id,{timing:{...r.timing!,start:n}});}}/></label><label>Repeat interval (0 = once)<input type="number" min="0" max="3600" step="1" value={r.timing.repeat} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&n>=0&&n<=3600)edit(r.id,{timing:{...r.timing!,repeat:n}});}}/></label></>}</>}
  <label><input type="checkbox" checked={!!r.once} onChange={e=>edit(r.id,{once:e.target.checked?true:undefined})}/> Run once per life</label>
@@ -74,6 +87,6 @@ export function RulePanel({value,onChange,disabled,entities}:{value?:Logic;onCha
    const n=e.target.valueAsNumber,previous=r.action as Extract<Action,{kind:'counter'}>;
    if(Number.isInteger(n)&&Math.abs(n)<=10000&&(previous.mode!=='toggle'||n!==0))edit(r.id,{action:{...previous,amount:n}});
   }}/></label>{r.action.mode==='toggle'&&<p className="hint">Set a zero counter to the on value (nonzero). Any nonzero value switches back to zero.</p>}</>}{r.action.kind==='message'&&<label>Message<input maxLength={200} value={r.action.text} onChange={e=>edit(r.id,{action:{kind:'message',text:e.target.value}})}/></label>}
- <button disabled={i===0} onClick={e=>moveAdjacent(i,-1,e.currentTarget)}>Move up</button><button disabled={i===logic.rules.length-1} onClick={e=>moveAdjacent(i,1,e.currentTarget)}>Move down</button><button disabled={logic.rules.length>=128} onClick={()=>{const rules=[...logic.rules];rules.splice(i+1,0,{...structuredClone(r),id:crypto.randomUUID()});onChange({...logic,rules});}}>Duplicate rule</button><button onClick={e=>deleteRule(r.id,e.currentTarget)}>Delete rule</button></fieldset>)}
- <button ref={addRuleButton} disabled={logic.rules.length>=128} onClick={()=>onChange({...logic,rules:[...logic.rules,{id:crypto.randomUUID(),event:'collect',minScore:0,action:{kind:'score',amount:10}}]})}>+ Add event rule</button></fieldset>;
+ <button disabled={i===0} onClick={e=>moveAdjacent(i,-1,e.currentTarget)}>Move up</button><button disabled={i===logic.rules.length-1} onClick={e=>moveAdjacent(i,1,e.currentTarget)}>Move down</button><button disabled={logic.rules.length>=128} onClick={e=>insertRule(i+1,{...structuredClone(r),id:crypto.randomUUID()},e.currentTarget)}>Duplicate rule</button><button onClick={e=>deleteRule(r.id,e.currentTarget)}>Delete rule</button></fieldset>)}
+ <button ref={addRuleButton} disabled={logic.rules.length>=128} onClick={e=>insertRule(logic.rules.length,{id:crypto.randomUUID(),event:'collect',minScore:0,action:{kind:'score',amount:10}},e.currentTarget)}>+ Add event rule</button></fieldset>;
 }
