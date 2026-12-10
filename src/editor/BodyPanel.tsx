@@ -2,19 +2,29 @@ import {useState} from 'react';
 import {defaultBody,MAX_BODY_GRAVITY_SCALE,readBody,validBodyGravityScale,type AngularSettings,type BodySettings,type HingeCounterTarget,type HingeMotor} from '../runtime/bodies';
 import {validCounterKey,type CounterCondition} from '../runtime/rules';
 import type {Entity,Vec3} from '../core/project';
+type BodyCopyScope='all'|'translation'|'angular';
+function copyBodyScope(current:BodySettings,source:BodySettings,scope:BodyCopyScope):BodySettings{
+ if(scope==='all')return source;
+ const {angular:currentAngular,...currentTranslation}=current,{angular:sourceAngular,...sourceTranslation}=source;
+ const angular=scope==='translation'?currentAngular:sourceAngular;
+ return {...(scope==='translation'?sourceTranslation:currentTranslation),...(angular?{angular}:{})};
+}
 export function BodyPanel({value,sources,onChange}:{value?:BodySettings;sources:Entity[];onChange:(b:BodySettings)=>void}){
  const b=value??defaultBody;const fields:[keyof Pick<BodySettings,'mass'|'restitution'|'friction'>,string,number,number,number][]=[['mass','Mass',.1,100,.1],['restitution','Bounce',0,.9,.05],['friction','Friction',0,20,.1]];
- const [sourceId,setSourceId]=useState('');
+ const [sourceId,setSourceId]=useState(''),[scope,setScope]=useState<BodyCopyScope>('all');
  const donors=sources.filter(entity=>entity.role==='dynamic');
  const source=donors.find(entity=>entity.id===sourceId);
  const names=new Map<string,number>();donors.forEach(entity=>names.set(entity.name,(names.get(entity.name)??0)+1));
- const sourceBody=source?readBody(source.body):undefined;
- const canApply=!!sourceBody&&JSON.stringify(sourceBody)!==JSON.stringify(readBody(b));
+ const current=readBody(b),sourceBody=source?copyBodyScope(current,readBody(source.body),scope):undefined;
+ const canApply=!!sourceBody&&JSON.stringify(sourceBody)!==JSON.stringify(current);
  return <fieldset><legend>Dynamic body</legend><p className="hint">Gravity, translation, collision, bounce, contact friction and player pushing. Friction controls ground damping and dynamic contact friction. Optional angular contacts use inertia, quaternion rotation and bounded collision checks. Conservative box bounds; optional world-point pin or single-axis world hinge.</p>
  {donors.length>0&&<><label>Copy body settings from<select value={source?.id??''} onChange={e=>setSourceId(e.target.value)}>
  <option value="">Choose another dynamic body</option>{donors.map((entity,index)=><option key={entity.id} value={entity.id}>{(names.get(entity.name)??0)>1?entity.name+' (body '+(index+1)+')':entity.name}</option>)}
+ </select></label>
+ <label>Body copy scope<select value={scope} onChange={e=>{const next=e.target.value;if(next==='all'||next==='translation'||next==='angular')setScope(next);}}>
+  <option value="all">Everything</option><option value="translation">Translation and contacts only</option><option value="angular">Angular dynamics and joints only</option>
  </select></label><button type="button" aria-disabled={!canApply} onClick={()=>{if(canApply&&sourceBody)onChange(sourceBody);}}>Apply copied body settings</button>
- <p className="hint">Copies physics settings, including any hinge. The recipient keeps its own geometry, position, rotation, and role.</p></>}
+ <p className="hint" aria-live="polite">{sourceBody&&!canApply?'This body already has those settings.':scope==='translation'?'Copies mass, bounce, friction, gravity and initial velocity. Angular settings and joints stay unchanged.':scope==='angular'?'Copies the angular settings and joint, including when the source has none. Translation and contacts stay unchanged.':'Copies physics settings, including any hinge. The recipient keeps its own geometry, position, rotation, and role.'}</p></>}
 
  {fields.map(([key,label,min,max,step])=><label key={key}>{label}<input type="number" min={min} max={max} step={step} value={b[key]} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n)&&n>=min&&n<=max)onChange({...b,[key]:n});}}/></label>)}
  <label>Body gravity multiplier<input type="number" min="0" max={MAX_BODY_GRAVITY_SCALE} step="any" value={b.gravityScale??1} onChange={e=>{
