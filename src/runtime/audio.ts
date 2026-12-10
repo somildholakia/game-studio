@@ -25,15 +25,15 @@ export function createAudio(){
  let context:AudioContext|undefined;const active=new Map<AudioScheduledSourceNode,GainNode>();const buffers=new WeakMap<SoundSample,AudioBuffer>();
  function stop(){for(const [source,gain] of active){try{source.stop();}catch{}source.disconnect();gain.disconnect();}active.clear();}
  async function unlock(){if(!context)context=new AudioContext();if(context.state==='suspended')await context.resume();}
- function play(settings:AudioSettings,cue:Cue){
+ function play(settings:AudioSettings,cue:Cue,onEnded?:()=>void):boolean{
  const volume=settings.volume*(settings.cueVolumes?.[cue]??1);
- if(!settings.enabled||volume===0||!context||context.state!=='running'||active.size>=12)return;
+ if(!settings.enabled||volume===0||!context||context.state!=='running'||active.size>=12)return false;
  const c=context,sample=settings.samples?.[cue],gain=c.createGain(),time=c.currentTime;
- const connect=(source:AudioScheduledSourceNode)=>{source.connect(gain);gain.connect(c.destination);active.set(source,gain);source.onended=()=>{active.delete(source);source.disconnect();gain.disconnect();};};
- if(sample){let buffer=buffers.get(sample);if(!buffer){const pcm=decodeSoundSample(sample);buffer=c.createBuffer(1,pcm.length,SOUND_RATE);buffer.copyToChannel(pcm,0);buffers.set(sample,buffer);}const source=c.createBufferSource();source.buffer=buffer;gain.gain.value=volume*.5;connect(source);source.start(time);return;}
+ const connect=(source:AudioScheduledSourceNode)=>{source.connect(gain);gain.connect(c.destination);active.set(source,gain);source.onended=()=>{active.delete(source);source.disconnect();gain.disconnect();onEnded?.();};};
+ if(sample){let buffer=buffers.get(sample);if(!buffer){const pcm=decodeSoundSample(sample);buffer=c.createBuffer(1,pcm.length,SOUND_RATE);buffer.copyToChannel(pcm,0);buffers.set(sample,buffer);}const source=c.createBufferSource();source.buffer=buffer;gain.gain.value=volume*.5;connect(source);source.start(time);return true;}
  const t=settings.tones[cue],osc=c.createOscillator();
  osc.type=t.wave;osc.frequency.value=t.frequency;gain.gain.setValueAtTime(.0001,time);gain.gain.exponentialRampToValueAtTime(Math.max(.0001,volume*.18),time+.008);gain.gain.exponentialRampToValueAtTime(.0001,time+t.duration);
- connect(osc);osc.start(time);osc.stop(time+t.duration+.01);
+ connect(osc);osc.start(time);osc.stop(time+t.duration+.01);return true;
  }
  return {unlock,play,stop,dispose(){stop();if(context)void context.close().catch(()=>{});context=undefined;}};
 }
