@@ -5,8 +5,8 @@ export function PresentationPanel({value,onChange,disabled}:{value?:Presentation
  const p=value??defaultPresentation;
  const resetCamera=p.camera!==defaultCamera||p.distance!==defaultDistance;
  const resetHud=hudKeys.some(key=>(p[key]??false)!==defaultHud[key])||p.showLives===false||!!p.contrastBackdrop||p.hudSize!==undefined||p.hudPosition!==undefined;
- return <fieldset disabled={disabled}><legend>Game UI and camera</legend><p className="hint">Shared across all levels. Movement always uses world axes. Side view looks along Z, keeping X and height visible.</p>
- <label>Camera mode<select value={p.camera} onChange={e=>onChange({...p,camera:e.target.value as Presentation['camera']})}><option value="follow">Follow</option><option value="overhead">Overhead</option><option value="side">Side-on</option></select></label>
+ return <fieldset disabled={disabled}><legend>Game UI and camera</legend><p className="hint">Shared across all levels. Movement always uses world axes. Side-on along Z shows X and height; side-on along X shows Z and height.</p>
+ <label>Camera mode<select value={p.camera} onChange={e=>onChange({...p,camera:e.target.value as Presentation['camera']})}><option value="follow">Follow</option><option value="overhead">Overhead</option><option value="side">Side-on along Z</option><option value="side-x">Side-on along X</option></select></label>
  <label>Camera distance<input type="range" min="4" max="40" step=".5" value={p.distance} onChange={e=>onChange({...p,distance:e.target.valueAsNumber})}/>{p.distance}</label>
  <label>HUD title<input maxLength={100} value={p.hudTitle} onChange={e=>onChange({...p,hudTitle:e.target.value})}/></label>
  <label>HUD text size<select value={p.hudSize??'standard'} onChange={e=>{

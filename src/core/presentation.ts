@@ -1,4 +1,4 @@
-export const cameraModes=['follow','overhead','side'] as const;
+export const cameraModes=['follow','overhead','side','side-x'] as const;
 export type CameraMode=typeof cameraModes[number];
 export type Presentation={camera:CameraMode;distance:number;hudTitle:string;hudColor:string;showScore:boolean;showCollectibles:boolean;showMessages:boolean;showCounters?:boolean;showTimer?:boolean;showLives?:boolean;contrastBackdrop?:boolean;hudPosition?:'top-right';hudSize?:'large'|'extra-large'};
 export const defaultPresentation:Presentation={camera:'follow',distance:12,hudTitle:'',hudColor:'#e6eaf2',showScore:true,showCollectibles:true,showMessages:true,showCounters:false,showTimer:false};
