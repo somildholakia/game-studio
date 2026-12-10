@@ -70,6 +70,7 @@ export const SceneObjectBrowser=memo(function SceneObjectBrowser({entities,selec
   {lastPage>0&&<div ref={pager} className="scene-object-pages" role="group" aria-label="Scene object pages">
    <button disabled={disabled} aria-disabled={page===0||disabled} onClick={()=>choosePage(page-1)}>Previous object page</button>
    <button disabled={disabled} aria-disabled={page===lastPage||disabled} onClick={()=>choosePage(page+1)}>Next object page</button>
+   <button disabled={disabled} aria-disabled={disabled||selectedIndex<0} onClick={()=>focusObject(selectedIndex)}>Reveal selected object</button>
   </div>}
   {rows.length>0&&<div className="scene-object-toolbar" role="toolbar" aria-orientation="vertical" aria-label="Scene objects" aria-describedby={instructions} onBlur={leave}>
    {rows.map((object,index)=><button ref={node=>{if(node)buttons.current.set(object.id,node);else buttons.current.delete(object.id);}}

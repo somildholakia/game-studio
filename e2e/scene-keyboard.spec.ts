@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
 import {deviceProfileFixture} from '../src/core/performanceFixtures';
 
 test('scene objects have one Tab stop and filtered selection works with the keyboard',async({page})=>{
@@ -179,4 +180,49 @@ test('role filter combines with search without selecting or editing an object',a
  await expect(roles).toBeFocused();
  await roles.selectOption('all');await expect(rows).toHaveCount(3);await expect(search).toHaveValue('Gem');
  await search.focus();await page.keyboard.press('ArrowDown');await expect(first).toBeFocused();
+});
+
+test('reveal the selected row across pages without changing loaded filters or export',async({page})=>{
+ const fixture={version:1,name:'Reliable scene selection',entities:Array.from({length:392},(_,i)=>({
+  id:'object-'+i,
+  name:i===3?'Near needle':i===300?'Selected needle':'Needle '+i,
+  kind:'box',role:i===3||i===300?'decoration':'solid',
+  position:[(i%24-12)*1.5,1,Math.floor(i/24)*1.5],rotation:[0,0,0],scale:[.3,.3,.3],color:'#7799bb',
+ }))};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'scene-selection.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const workspace=page.getByRole('complementary',{name:'Workspace'}),search=workspace.getByRole('searchbox',{name:'Find scene objects'});
+ const role=workspace.getByLabel('Filter scene objects by role');
+ const list=workspace.getByRole('toolbar',{name:'Scene objects'}),rows=list.getByRole('button');
+ const far=list.getByRole('button',{name:'Selected needle',exact:true});
+ const next=workspace.getByRole('button',{name:'Next object page',exact:true});
+ const previous=workspace.getByRole('button',{name:'Previous object page',exact:true});
+ const reveal=workspace.getByRole('button',{name:'Reveal selected object',exact:true});
+ async function exportText(){
+  const download=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Export project',exact:true}).click();
+  return readFile((await (await download).path())!,'utf8');
+ }
+ await search.fill('needle');
+ await next.click();await next.click();
+ await far.click();await expect(far).toHaveAttribute('aria-pressed','true');
+ const before=await exportText();
+ await previous.click();
+ await expect(far).toHaveCount(0);
+ await reveal.focus();await page.keyboard.press('Enter');
+ await expect(far).toBeFocused();
+ await expect(far).toHaveAttribute('aria-pressed','true');
+ await expect(search).toHaveValue('needle');
+ await expect(rows).toHaveCount(128);
+ await expect(list.locator('button[tabindex="0"]')).toHaveCount(1);
+ await page.keyboard.press('Escape');await expect(search).toBeFocused();
+ await role.selectOption('solid');
+ await expect(reveal).toBeDisabled();
+ expect(await exportText()).toBe(before);
+ await role.selectOption('all');
+ await previous.click();
+ await reveal.focus();await page.keyboard.press('Space');
+ await expect(far).toBeFocused();
+ await expect(far).toHaveAttribute('aria-pressed','true');
+ expect(await exportText()).toBe(before);
 });
