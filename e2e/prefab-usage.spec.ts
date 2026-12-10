@@ -112,3 +112,46 @@ test('rename only the chosen prefab and use its new label when placing a linked 
  expect(saved.levels?.[0].entities).toEqual([other]);
  expect(saved.entities[1]).toMatchObject({name:'Harbor chest',prefabId:second.id,color:second.source.color});
 });
+
+test('duplicate a prefab definition and update the variant without changing original linked objects',async({page})=>{
+ const source={...entity('box'),name:'Crate',color:'#115599',material:{roughness:.65,metallic:.15,emissive:'#000000'}};
+ const prefab:Prefab={id:'crate-original',name:'Crate',source};
+ const original={...instantiatePrefab(prefab,true),name:'Existing crate'};
+ const replacement={...entity('box'),name:'Copper finish',color:'#994411'};
+ const fixture:Project={version:1,name:'Prefab variants',entities:[original,replacement],prefabs:[prefab]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'prefab-variants.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const group=page.getByRole('group',{name:'Reusable prefabs',exact:true});
+ async function exportProject():Promise<Project>{
+  const save=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Export project',exact:true}).click();
+  return JSON.parse(await readFile((await (await save).path())!,'utf8'));
+ }
+ const before=await exportProject();
+ const duplicate=group.getByRole('button',{name:'Duplicate prefab Crate',exact:true});
+ await duplicate.focus();await page.keyboard.press('Enter');
+ await expect(duplicate).toBeFocused();
+ const variant=group.locator('.asset-item').filter({has:page.getByText('Crate (copy) · 0 linked',{exact:true})});
+ await expect(variant).toBeVisible();
+ const copied=await exportProject();
+ expect(copied.entities).toEqual(before.entities);
+ expect(copied.prefabs).toHaveLength(2);
+ expect(copied.prefabs![0]).toEqual(before.prefabs![0]);
+ const copy=copied.prefabs![1];
+ expect(copy.id).not.toBe(prefab.id);
+ expect(copy.source).toEqual(before.prefabs![0].source);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ expect(await exportProject()).toEqual(before);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await variant.getByRole('button',{name:'Place linked',exact:true}).click();
+ await page.getByRole('button',{name:'Copper finish',exact:true}).click();
+ page.once('dialog',dialog=>dialog.accept());
+ const placedVariant=group.locator('.asset-item').filter({has:page.getByText('Crate (copy) · 1 linked',{exact:true})});
+ await placedVariant.getByRole('button',{name:'Update from selected',exact:true}).click();
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();
+ const reloaded=await exportProject();
+ expect(reloaded.prefabs!.find(f=>f.id===prefab.id)).toEqual(before.prefabs![0]);
+ expect(reloaded.prefabs!.find(f=>f.id===copy.id)?.source.color).toBe(replacement.color);
+ expect(reloaded.entities.find(e=>e.id===original.id)).toEqual(before.entities[0]);
+ expect(reloaded.entities.filter(e=>e.prefabId===copy.id).map(e=>[e.name,e.color])).toEqual([['Crate (copy)',replacement.color]]);
+});
