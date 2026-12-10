@@ -86,3 +86,37 @@ test('reuse settings from the selected same-name terrain and bake the updated ge
  expect(mesh.mesh?.vertices.flat()).toEqual(geometry.positions);
  expect(mesh.mesh?.triangles.flat()).toEqual(geometry.indices);
 });
+
+test('sample a grid-64 terrain into a real editable mesh and retain the original exact heightfield',async({page})=>{
+ const {entity}=await import('../src/core/project');
+ const {localHeight,makeTerrain}=await import('../src/core/terrain');
+ const terrain={...entity('terrain'),name:'High detail slopes',color:'#8a7750',terrain:{resolution:64,seed:157,amplitude:2.2,frequency:4.75,edgeBlend:30}};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'high-detail.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,name:'High detail',entities:[terrain]}))});
+ const source=page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:terrain.name,exact:true});
+ await source.click();
+ await expect(page.getByRole('button',{name:'Create editable mesh copy',exact:true})).toBeDisabled();
+ const sample=page.getByRole('button',{name:'Create sampled editable mesh copy',exact:true});
+ await sample.focus();await page.keyboard.press('Enter');
+ await expect(page.getByTestId('mesh-topology-stats')).toContainText('2025 vertices · 3872 triangles');
+ const copied=page.getByRole('button',{name:terrain.name+' sampled mesh copy',exact:true});
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(copied).toHaveCount(0);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(copied).toBeVisible();
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();await copied.click();
+ const download=async(name:string)=>{
+  const pending=page.waitForEvent('download');await page.getByRole('button',{name,exact:true}).click();
+  return readFile((await (await pending).path())!);
+ };
+ const project:Project=JSON.parse((await download('Export project')).toString('utf8'));
+ expect(project.entities[0]).toEqual(terrain);
+ const mesh=project.entities[1];
+ expect(mesh).toMatchObject({role:'decoration',position:terrain.position,scale:terrain.scale,color:terrain.color});
+ expect(mesh.terrain).toBeUndefined();
+ const vertex=mesh.mesh!.vertices[16*45+23],grid=makeTerrain(terrain.terrain);
+ expect(vertex[1]).toBeCloseTo(localHeight(grid,vertex[0],vertex[2])!,5);
+ expect(mesh.mesh!.triangles).toHaveLength(3872);
+ const glb=await download('Export mesh GLB (solid material)');
+ const length=glb.readUInt32LE(12),document=JSON.parse(glb.subarray(20,20+length).toString('utf8'));
+ expect(document.accessors[0].count).toBe(3872*3);
+ expect(document.accessors[0].min[0]).toBe(-6);expect(document.accessors[0].max[2]).toBe(6);
+});

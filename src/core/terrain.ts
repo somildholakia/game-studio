@@ -2,6 +2,7 @@ import type {Entity,Vec3} from './project';
 import {MAX_VERTICES,MAX_TRIANGLES,readMesh,type MeshData} from './mesh';
 export type TerrainSettings={resolution:number;seed:number;amplitude:number;frequency:number;edgeBlend?:number};
 export const MAX_EDGE_BLEND=50;
+export const MAX_EDITABLE_TERRAIN_GRID=Math.min(Math.floor(Math.sqrt(MAX_VERTICES))-1,Math.floor(Math.sqrt(MAX_TRIANGLES/2)));
 export const defaultTerrain:TerrainSettings={resolution:32,seed:42,amplitude:.7,frequency:2};
 export function readTerrain(raw:unknown):TerrainSettings{
  const t=(raw??defaultTerrain) as TerrainSettings;
@@ -36,8 +37,9 @@ export function compileTerrain(e:Entity){
  const grid=makeTerrain(readTerrain(e.terrain));const [px,py,pz]=e.position,[sx,sy,sz]=e.scale;
  return {height(x:number,z:number){const h=localHeight(grid,(x-px)/sx,(z-pz)/sz);return h===null?null:py+h*sy;}};
 }
-export function terrainGeometry(t:TerrainSettings){
- const grid=makeTerrain(t),n=grid.n;const positions:number[]=[],indices:number[]=[],uvs:number[]=[];
+export function terrainGeometry(t:TerrainSettings){return geometryFromGrid(makeTerrain(t));}
+function geometryFromGrid(grid:TerrainGrid){
+ const n=grid.n;const positions:number[]=[],indices:number[]=[],uvs:number[]=[];
  for(let z=0;z<=n;z++)for(let x=0;x<=n;x++){positions.push((x/n-.5)*SIZE,grid.heights[z*(n+1)+x],(z/n-.5)*SIZE);uvs.push(x/n,z/n);}
  for(let z=0;z<n;z++)for(let x=0;x<n;x++){const a=z*(n+1)+x,b=a+1,c=a+n+1,d=c+1;indices.push(a,b,c,b,d,c);}
  return {positions,indices,uvs};
@@ -46,10 +48,17 @@ export function terrainGeometry(t:TerrainSettings){
 export function terrainMeshFits(resolution:number):boolean{
  return (resolution+1)**2<=MAX_VERTICES&&2*resolution**2<=MAX_TRIANGLES;
 }
-export function bakeTerrainMesh(value:TerrainSettings|undefined):MeshData{
- const t=readTerrain(value);
- if(!terrainMeshFits(t.resolution))throw Error('Grid resolution exceeds the editable mesh limit');
- const {positions,indices}=terrainGeometry(t),vertices:Vec3[]=[],triangles:MeshData['triangles']=[];
+export function bakeTerrainMesh(value:TerrainSettings|undefined,{sample=false}:{sample?:boolean}={}):MeshData{
+ const t=readTerrain(value),fits=terrainMeshFits(t.resolution);
+ if(!fits&&!sample)throw Error('Grid resolution exceeds the editable mesh limit');
+ let grid=makeTerrain(t);
+ if(!fits){
+  // Resample the original triangle surface, not a regenerated lower-resolution heightfield.
+  const original=grid,n=MAX_EDITABLE_TERRAIN_GRID,heights=new Float32Array((n+1)**2);
+  for(let z=0;z<=n;z++)for(let x=0;x<=n;x++)heights[z*(n+1)+x]=localHeight(original,(x/n-.5)*SIZE,(z/n-.5)*SIZE)!;
+  grid={n,heights};
+ }
+ const {positions,indices}=geometryFromGrid(grid),vertices:Vec3[]=[],triangles:MeshData['triangles']=[];
  for(let i=0;i<positions.length;i+=3)vertices.push([positions[i],positions[i+1],positions[i+2]]);
  for(let i=0;i<indices.length;i+=3)triangles.push([indices[i],indices[i+1],indices[i+2]]);
  return readMesh({vertices,triangles});
