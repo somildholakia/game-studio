@@ -179,6 +179,8 @@ After reviewing a draft, use **Download draft project** to save a normal project
 Choose a genre, difficulty (1–5), title and unsigned 32-bit seed, then generate and review a new project. The offline recipe generator uses the same validated plan preview mechanism, and opening the draft is one undoable workspace replacement. No provider calls or credentials are needed. Five genres include treasure collection, key/gate puzzles, timed collection, checkpoint adventures and two-stage campaigns. The evaluation matrix contains 45 actual generated layouts across representative difficulties and seeds, plus authored plan scenarios and browser workflows. See [game generation evaluation](game-generation-evaluation.md) for the exact scope, and optional real-provider test. Live AI output quality is not inferred from fixtures.
 
 ## Runtime profiling
+Use **Graphics presets** to set resolution and shadows together in one Undo step: **Lightweight** uses 50% resolution without shadows, **Balanced shadows** uses 75% and a 512-pixel shadow map, and **Detailed shadows** uses full resolution and a 2,048-pixel shadow map. Fine-tune individual controls afterward. **Reset graphics** still restores the original defaults.
+
 Graphics and performance reports an active gameplay window of up to 180 frames: frame interval, simulation CPU and render-submission CPU p95. The window resets on new play, stop and context loss; inactive, paused and completed play do not add samples. Render-submission CPU is not GPU execution time. Reference browser profiles use the defined desktop and compact viewport settings; physical-device validation is still required.
 
 
