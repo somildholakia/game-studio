@@ -1,6 +1,7 @@
 import {useRef,useState} from 'react';
 import {canAnimateTransform,capture,copyTranslationPath,mirrorTranslationPath,copyKeyframe,retimeKeyframe,scaleClipDuration,reverseClip,type Clip,type Pose,type Interpolation} from '../core/animation';
 import type {Entity} from '../core/project';
+const timeLabel=(time:number)=>Number(time.toFixed(2))===time?time.toFixed(2):String(time);
 export function AnimationPanel({entity,sources,onChange,onPose,preview,onPreview}:{entity:Entity;sources:Entity[];onChange:(clip:Clip|undefined)=>void;onPose:(pose:Pose)=>void;preview:number|null;onPreview:(time:number|null)=>void}){
  const [time,setTime]=useState(1);const clip=entity.animation;
  const duration=clip?.keys.at(-1)?.time??0;
@@ -97,7 +98,7 @@ export function AnimationPanel({entity,sources,onChange,onPose,preview,onPreview
  <label><input type="checkbox" checked={clip.pingPong??false} disabled={!clip.loop} onChange={e=>onChange({...clip,pingPong:e.target.checked})}/> Ping-pong loop</label>
  <label>Keyframe time (seconds)<input ref={captureTimeInput} type="number" min="0" max="60" step=".1" value={time} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n)&&n>=0&&n<=60)setTime(n);}}/></label>
  <button disabled={clip.keys.length>=128&&!clip.keys.some(k=>k.time===time)} onClick={()=>onChange(capture(entity,time))}>Capture pose</button>
- <div className="keyframe-list">{clip.keys.map(k=><div key={k.time}><span>{k.time.toFixed(2)}s</span><button onClick={()=>{onPreview(null);onPose({position:[...k.position],rotation:[...k.rotation],scale:[...k.scale]});}}>Load pose</button><button disabled={k.time===0} onClick={()=>removeKey(k.time)}>Delete</button></div>)}</div>
+ <div className="keyframe-list">{clip.keys.map(k=><div key={k.time}><span>{timeLabel(k.time)}s</span><button type="button" aria-label={'Preview keyframe at '+timeLabel(k.time)+'s'} aria-current={preview===k.time?'true':undefined} onClick={()=>onPreview(k.time)}>Preview</button><button onClick={()=>{onPreview(null);onPose({position:[...k.position],rotation:[...k.rotation],scale:[...k.scale]});}}>Load pose</button><button disabled={k.time===0} onClick={()=>removeKey(k.time)}>Delete</button></div>)}</div>
  {from!==undefined&&<fieldset><legend>Retime keyframe</legend>
   <label>Existing keyframe<select value={from} onChange={event=>{setChosen(Number(event.target.value));setDestination('');setRetimeError('');}}>
    {movable.map(key=><option key={key.time} value={key.time}>{key.time}s</option>)}
@@ -141,7 +142,7 @@ export function AnimationPanel({entity,sources,onChange,onPose,preview,onPreview
   <button type="button" aria-disabled={!canMirror(2)} onClick={()=>mirror(2)}>Mirror path on Z</button>
   {mirrorError&&<p role="alert">{mirrorError}</p>}
  </details>}
- <label>Preview · {(preview??0).toFixed(2)}s<input type="range" min="0" max={Math.max(.01,duration)} step=".01" value={Math.min(preview??0,duration)} onChange={e=>onPreview(e.target.valueAsNumber)}/></label>
+ <label>Preview · {timeLabel(preview??0)}s<input type="range" aria-valuetext={timeLabel(preview??0)+' seconds'} min="0" max={Math.max(.01,duration)} step=".01" value={Math.min(preview??0,duration)} onChange={e=>onPreview(e.target.valueAsNumber)}/></label>
  <button onClick={()=>onPreview(preview===null?0:null)}>{preview===null?'Preview pose':'Stop preview'}</button>
  <button onClick={()=>{setPathCopied(false);onPreview(null);onChange(undefined);}}>Remove animation</button></>}</fieldset>;
 }
