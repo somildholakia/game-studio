@@ -31,7 +31,7 @@ Box entities with the platform role provide one-way player supports. In **Moving
 
 **Copy patrol from** copies a configured platform, hazard, or collectible’s movement settings within the current level. **Apply copied patrol** sets the relative offset, timing, delay, mode and easing in one Undo step; the destination keeps its own start position, role, and other properties. Under **Destination offset**, use **Mirror patrol on X** or **Mirror patrol on Z** to negate only that horizontal offset. The start, remaining offsets, timing and movement pattern stay unchanged. Zero offsets cannot add an Undo step.
 
-In Asset library → Reusable prefabs, use **Link existing object** to apply a compatible prefab’s appearance and link future updates without placing a replacement. The selected object keeps its ID, name, placement, and gameplay setup. It must be the same kind and unlinked; detach an existing link before selecting a different prefab. Linking is one Undo step.
+In Asset library → Reusable prefabs, use **Link existing object** to apply a compatible prefab’s appearance and link future updates without placing a replacement. The selected object keeps its ID, name, placement, and gameplay setup. It must be the same kind and unlinked; detach an existing link before selecting a different prefab. Linking is one Undo step. Use **Duplicate** to make an independent prefab variant without placing an object. It shares the same underlying imported model by reference, but has its own definition and inherits no linked instances. Normal project budgets apply and Undo removes the copy.
 
 ## Terrain and environment
 

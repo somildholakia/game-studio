@@ -14,6 +14,19 @@ export function renamePrefab(p:Project,id:string,draft:string):Project {
  if(prefab.name===name)return p;
  return {...p,prefabs:p.prefabs!.map(item=>item.id===id?{...item,name}:item)};
 }
+export function duplicatePrefab(p:Project,id:string):Project {
+ const prefabs=p.prefabs??[];
+ const original=prefabs.find(f=>f.id===id);
+ if(!original)throw Error('Prefab not found.');
+ if(prefabs.length>=1000)throw Error('Prefab limit reached.');
+ const suffix=' (copy)';
+ const name=original.name.slice(0,200-suffix.length)+suffix;
+ const copy={id:crypto.randomUUID(),name,source:structuredClone(original.source)};
+ // Reuse the normal project budgets (including embedded texture/shader references).
+ const next={...p,prefabs:[...prefabs,copy]};
+ parseProject(JSON.stringify(next));
+ return next;
+}
 export function instantiatePrefab(prefab:Prefab,linked=false):Entity {
  const instance=duplicateEntity(prefab.source);instance.name=prefab.name;if(linked)instance.prefabId=prefab.id;return instance;
 }
