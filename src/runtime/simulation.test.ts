@@ -313,3 +313,14 @@ it('emits sound rule effects on start and a scheduled tick but does not store th
  expect(state.logic).not.toHaveProperty('sounds');
  const effectsDisabled=begin(project);expect(effectsDisabled).toEqual(initial);
 });
+
+it('ignores buffered jump input without detaching a walking-only player or triggering jump rules',()=>{
+ const p:Project={version:1,name:'Walking only',entities:[{...entity('box'),role:'player',position:[0,.75,0]},entity('ground')],physics:{gravity:20,moveSpeed:4,jumpSpeed:0,fallLimit:-30,coyoteTime:.2,jumpBuffer:.2},
+  logic:{autoWin:false,rules:[{id:'jump',event:'jump',minScore:0,action:{kind:'score',amount:10}}]}};
+ let state=begin(p);for(let frame=0;frame<20;frame++)state=step(p,state,{x:1,z:0,jump:true},.05);
+ expect(state.grounded).toBe(true);
+ expect(state.position[0]).toBeCloseTo(4);
+ expect(state.bufferRemaining).toBe(0);
+ expect(state.jumps).toBe(0);
+ expect(state.logic.score).toBe(0);
+});

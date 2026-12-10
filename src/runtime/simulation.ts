@@ -39,8 +39,9 @@ function updateGates(world:World,logic:LogicState,previous:ReadonlySet<string>,p
 }
 function integrate(world:World,state:GameState,input:Input,dt:number,jump:boolean,sounds?:Set<Cue>):GameState{
  const elapsed=state.elapsed+dt;const {half,floors,terrains,settings}=world;const p:Vec3=[...state.position];
- const queued=jump?(settings.jumpBuffer??0):state.bufferRemaining;
- const jumped=(jump||queued>0)&&(state.grounded||state.coyoteRemaining>0);
+ const jumpingEnabled=settings.jumpSpeed>0;
+ const queued=jumpingEnabled?(jump?(settings.jumpBuffer??0):state.bufferRemaining):0;
+ const jumped=jumpingEnabled&&(jump||queued>0)&&(state.grounded||state.coyoteRemaining>0);
  const length=Math.max(1,Math.hypot(input.x,input.z));const speed=settings.moveSpeed*dt/length;
  const staticSolids=combineBounds(world.solidIndex,world.gates.filter(g=>!state.openGates.has(g.id)).map(g=>g.bounds));
  const bodies=world.bodies.length?advanceBodies(world.bodies,state.bodies,staticSolids,floors,terrains,settings.gravity,settings.fallLimit,dt,{center:p,half},[input.x*speed/dt,0,input.z*speed/dt],state.logic):state.bodies;
