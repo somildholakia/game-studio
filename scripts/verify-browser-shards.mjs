@@ -44,7 +44,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
  const paths=process.argv.slice(2);
  if(paths.length!==5)throw Error('Usage: verify-browser-shards.mjs full-list shard1-list shard2-list shard1-results shard2-results');
  const reports=paths.map(file=>JSON.parse(readFileSync(file,'utf8')));
- const browser=process.env.GAME_STUDIO_BROWSER==='firefox'?'Firefox':'WebKit';
+ const requested=process.env.GAME_STUDIO_BROWSER??'webkit';
+ const browser=new Map([['chromium','Chromium'],['firefox','Firefox'],['webkit','WebKit']]).get(requested);
+ if(!browser)throw Error('Unknown browser: '+requested);
  const {total,counts}=verifyShards(reports[0],reports.slice(1,3),reports.slice(3),browser);
  console.log(`${browser} coverage verified: ${total} unique tests passed across required file shards (${counts.join(' + ')}), no skips or duplicates.`);
 }
