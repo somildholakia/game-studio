@@ -29,7 +29,14 @@ Validate rebuilds the player and editor into a separate static output directory 
 
 Before a rollout, you can check the pinned extracted package against a local HTTP mirror of the editor: `node scripts/static-release.mjs verify-http staged-directory EXPECTED_FULL_SHA http://127.0.0.1:4173`. It verifies the root editor response and every listed file against the on-disk package, including the served release manifest and configured content types for HTML, JavaScript, CSS, JSON, and text assets. It does not follow redirects or contact a public origin. This does not replace the HTTPS, cache, browser behavior, or deployment checks on the actual host.
 
-A controlled browser rehearsal switches between two verified, independently identified fixture packages of the built editor on a single loopback origin, saves edits across the switch, rolls back, reopens the workspace exports its project and opens the downloaded game offline. It exercises artifact pinning, whole-release selection and compatible workspace retention. The fixtures run the same editor code, so this does not certify cross-version schema migration, publisher identity, real-host cache/HTTPS behavior or production rollback.
+A controlled browser rehearsal switches between two verified, independently identified fixture packages of the built editor on a single loopback origin, saves edits across the switch, rolls back, reopens the workspace exports its project and opens the downloaded game offline. It exercises artifact pinning, whole-release selection and compatible workspace retention. The default fixtures run the same editor code. For a true two-build local rehearsal, obtain and verify two complete CI archives against their independently recorded SHA-256 digests, then point the same browser test at both extracted directories:
+```sh
+GAME_STUDIO_PREVIEW_ARTIFACT=/absolute/candidate \
+GAME_STUDIO_CANDIDATE_DIR=/absolute/candidate GAME_STUDIO_CANDIDATE_SHA=EXACT_CANDIDATE_SHA \
+GAME_STUDIO_ROLLBACK_DIR=/absolute/rollback GAME_STUDIO_ROLLBACK_SHA=EXACT_ROLLBACK_SHA \
+npm run test:e2e -- e2e/static-rollback.spec.ts
+```
+The test refuses partial inputs, swapped pins or identical compiled editor entry points in real-pair mode. It does not edit either extracted package. Success demonstrates only this workspace's compatibility across the tested pair, not all schema migrations, publisher identity, real-host cache/HTTPS behavior or production rollback.
 
 ## Publishing a game
 
