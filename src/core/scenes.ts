@@ -1,6 +1,6 @@
 import {entity,type Entity,type Project} from './project';
 import type {PhysicsSettings} from '../runtime/physicsSettings';
-import {defaultLogic,eventSourceRole,readLogic,type Logic} from '../runtime/rules';
+import {defaultLogic,eventSourceRole,readLogic,validCounterKey,type Logic} from '../runtime/rules';
 import type {AudioSettings} from '../runtime/audio';
 import type {Environment} from './environment';
 export type SceneData={id:string;name:string;entities:Entity[];physics?:PhysicsSettings;logic?:Logic;audio?:AudioSettings;environment?:Environment};
@@ -51,6 +51,20 @@ export function copyDecorationToLevel(p:Project,objectId:string,levelId:string):
  if(level.entities.length>=10000||orderedScenes(p).reduce((total,item)=>total+item.entities.length,0)>=20000)throw Error('The destination or campaign has reached its object limit.');
  const copy={...structuredClone(source),id:crypto.randomUUID()};
  return {...p,levels:p.levels!.map(item=>item.id===levelId?{...item,entities:[...item.entities,copy]}:item)};
+}
+/** Rename a written counter and its exact references in the active level only. */
+export function renameLevelCounter(project:Project,source:string,target:string):Project{
+ if(!validCounterKey(target))throw Error('Use 1–32 letters, digits or underscores, starting with a letter.');
+ const logic=project.logic;
+ if(!logic?.rules.some(rule=>rule.action.kind==='counter'&&rule.action.key===source))throw Error('Choose a counter written by this level.');
+ if(source===target)return project;
+ if(logic.rules.some(rule=>rule.condition?.key===target||(rule.action.kind==='counter'&&rule.action.key===target))||project.entities.some(entity=>entity.gate?.key===target))
+  throw Error('That counter name is already used in this level.');
+ return {...project,logic:{...logic,rules:logic.rules.map(rule=>{
+  const action=rule.action.kind==='counter'&&rule.action.key===source?{...rule.action,key:target}:rule.action;
+  const condition=rule.condition?.key===source?{...rule.condition,key:target}:rule.condition;
+  return action===rule.action&&condition===rule.condition?rule:{...rule,action,condition};
+ })},entities:project.entities.map(entity=>entity.gate?.key===source?{...entity,gate:{...entity.gate,key:target}}:entity)};
 }
 export function copyRuleToLevel(p:Project,ruleId:string,levelId:string,destinationSourceId?:string):Project{
  const rule=p.logic?.rules.find(r=>r.id===ruleId);
