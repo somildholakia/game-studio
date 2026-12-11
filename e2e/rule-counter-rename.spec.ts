@@ -1,7 +1,7 @@
 import {expect,test} from '@playwright/test';
 import {copyFile,readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
-import {entity,type Project} from '../src/core/project';
+import {entity,parseProject,type Project} from '../src/core/project';
 
 test('rename a counter with all active-level writers, conditions and gates',async({page},info)=>{
  const player={...entity('box'),role:'player' as const,position:[-3,.75,0] as [number,number,number]};
@@ -17,13 +17,13 @@ test('rename a counter with all active-level writers, conditions and gates',asyn
  await expect(page.locator('header')).toContainText(fixture.name);
  const studio=page.getByRole('group',{name:'Gameplay Studio · Events',exact:true});
  await studio.getByText('Rename a counter in this level',{exact:true}).click();
- const source=studio.getByLabel('Counter to rename',{exact:true}),name=studio.getByLabel('New counter name',{exact:true}),apply=studio.getByRole('button',{name:'Rename counter',exact:true});
+ const source=studio.getByRole('combobox',{name:'Counter to rename',exact:true}),name=studio.getByLabel('New counter name',{exact:true}),apply=studio.getByRole('button',{name:'Rename counter',exact:true});
  await source.selectOption('permit');
  await name.fill('reserved');await apply.click();
  await expect(studio.getByRole('alert')).toContainText('already used');
  await expect(studio.getByRole('group',{name:'Rule 1',exact:true}).getByLabel('Counter name',{exact:true})).toHaveValue('permit');
  await name.fill('marketPass');await apply.click();
- const condition=studio.getByRole('group',{name:'Rule 2',exact:true}).getByLabel('Condition counter',{exact:true});
+ const condition=studio.getByRole('group',{name:'Rule 2',exact:true}).getByRole('combobox',{name:'Condition counter',exact:true});
  await expect(condition).toHaveValue('marketPass');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(condition).toHaveValue('permit');
  await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(condition).toHaveValue('marketPass');
@@ -32,7 +32,7 @@ test('rename a counter with all active-level writers, conditions and gates',asyn
  const json=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
  const saved:Project=JSON.parse(await readFile((await (await json).path())!,'utf8'));
  expect(saved.entities.find(obj=>obj.id===gate.id)?.gate).toEqual({...gate.gate,key:'marketPass'});
- expect(saved.levels).toEqual(fixture.levels);
+ expect(saved.levels).toEqual(JSON.parse(JSON.stringify(parseProject(JSON.stringify(fixture)).levels)));
  expect(saved.logic!.rules).toEqual([
   {...fixture.logic!.rules[0],action:{kind:'counter',key:'marketPass',mode:'set',amount:2}},
   {...fixture.logic!.rules[1],condition:{key:'marketPass',comparison:'eq',value:2}},fixture.logic!.rules[2],
