@@ -15,18 +15,18 @@ test('a pending JSON project import never replaces intervening workspace edits',
  });
  const fixture:Project={version:1,name:'JSON import fixture',entities:[{...entity('box'),name:'Imported fixture object'}]};
  const open=page.getByRole('button',{name:'Import project',exact:true});
- const choose=async()=>{
-  await open.focus();
-  const chooser=page.waitForEvent('filechooser');
-  await page.keyboard.press('Enter');
-  await (await chooser).setFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
- };
+ // Set the real file input rather than relying on headless native-picker events.
+ const input=page.getByLabel('Project file',{exact:true});
+ const choose=()=>input.setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await page.goto('/');
  await expect(open).toBeEnabled();
+ await open.focus();
  await page.evaluate(()=>{document.documentElement.dataset.projectRead='delay';});
  await choose();
  await expect(page.locator('html')).toHaveAttribute('data-project-read','held');
  await expect(open).toBeDisabled();
+ await expect(open).toBeFocused();
+ await choose(); // The first read still owns the import slot.
  await expect(page.getByText('Reading project file…')).toBeVisible();
  await page.getByRole('button',{name:'+ box',exact:true}).click();
  await page.locator('aside').last().getByLabel('Name',{exact:true}).fill('Intervening file import edit');
