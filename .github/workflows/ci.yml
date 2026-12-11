@@ -61,6 +61,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Download and verify the exact uploaded editor release
+        id: checked_editor
         timeout-minutes: 2
         shell: bash
         env:
@@ -82,6 +83,15 @@ jobs:
           unzip -q "$staging/editor.zip" -d "$staging/extracted"
           node scripts/static-release.mjs verify-rebuild dist "$staging/extracted" "$GITHUB_SHA"
           node scripts/static-release.mjs verify-preview "$staging/extracted" "$GITHUB_SHA"
+          printf 'directory=%s\n' "$staging/extracted" >> "$GITHUB_OUTPUT"
+      - name: Play and export from the exact downloaded release
+        timeout-minutes: 2
+        env:
+          GAME_STUDIO_PREVIEW_ARTIFACT: ${{ steps.checked_editor.outputs.directory }}
+        run: |
+          test -n "$GAME_STUDIO_PREVIEW_ARTIFACT"
+          node scripts/static-release.mjs verify "$GAME_STUDIO_PREVIEW_ARTIFACT" "$GITHUB_SHA"
+          npm run test:e2e -- e2e/editor.spec.ts --grep 'author, save, play and export a browser game$' --output=test-results/downloaded-release
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
