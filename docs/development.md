@@ -303,3 +303,5 @@ Installing an extension pack appends rules without changing the destination's ga
 If the workspace changes while a Project Library copy is being read, the editor keeps the newer work and asks you to open the saved copy again. A fresh open still asks before replacing the workspace and remains undoable.
 
 Project diagnostics flags solid counter gates that have no compatible rule in the same level with a nonzero write to their counter. The warning says whether the zero value makes the gate open or closed and links to the exact object. This does not prove that a listed rule fires or that the level is solvable.
+
+After confirming **Remove prefab** in Asset library, keyboard focus stays in **Reusable prefabs**. Tab continues to the first available library control. Cancel keeps focus on the same Remove button; existing linked objects are detached, not deleted.

@@ -98,7 +98,7 @@ export function AssetPanel({project,selected,disabled,onChange,onSelect,onInspec
   <button disabled={!selected||selected.kind!==f.source.kind} onClick={()=>{if(selected&&confirm(`Update this prefab? Appearance will change for ${impact}. Independent copies are unchanged.`))try{onChange(updatePrefab(project,f.id,selected));}catch(e){onError(String(e));}}}>Update from selected</button>
   <button type="button" disabled={(project.prefabs?.length??0)>=1000} aria-label={'Duplicate prefab '+f.name}
    onClick={()=>{try{onChange(duplicatePrefab(project,f.id));}catch(err){onError(err instanceof Error?err.message:String(err));}}}>Duplicate</button>
-  <button aria-label={'Remove prefab '+f.name} onClick={()=>{if(confirm(`Remove prefab? This detaches ${impact}. Existing objects remain in their levels.`))onChange(removePrefab(project,f.id));}}>Remove</button>
+  <button aria-label={'Remove prefab '+f.name} onClick={()=>{if(confirm(`Remove prefab? This detaches ${impact}. Existing objects remain in their levels.`)){const next=removePrefab(project,f.id);prefabPanel.current?.focus({preventScroll:true});onChange(next);}}}>Remove</button>
   {entry&&isOpen&&<ul aria-label={'Linked levels for '+f.name}>{entry.levels.map(level=><li key={level.id}>{level.name}{level.id===(project.sceneId??'main')?' (current)':''}: {level.count} linked {level.count===1?'instance':'instances'} <button type="button"
   aria-label={'Inspect first linked prefab in level '+level.order+': '+level.name}
   onClick={()=>onInspectObject(level.id,level.firstObjectId)}>Inspect object</button></li>)}</ul>}
