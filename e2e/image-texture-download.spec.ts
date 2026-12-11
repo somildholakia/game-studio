@@ -49,3 +49,53 @@ test('keyboard texture import recovers after rejection and preserves embedded PN
  expect(saved.find(t=>t.name==='paint.png')).toEqual(source);
  expect(saved.find(t=>t.name===png.suggestedFilename())).toEqual({name:png.suggestedFilename(),data:source?.data,repeatU:1,repeatV:1});
 });
+
+test('pending image texture respects newer material finish and pattern choices',async({page})=>{
+ await page.addInitScript(()=>{
+  const read=File.prototype.arrayBuffer;
+  File.prototype.arrayBuffer=async function(){
+   if(this.name.startsWith('held-')){
+    document.documentElement.dataset.textureReading=this.name;
+    await new Promise<void>(resolve=>window.addEventListener('release-texture-read',()=>resolve(),{once:true}));
+   }
+   return read.call(this);
+  };
+ });
+ await page.goto('/');
+ await page.getByRole('button',{name:'+ box',exact:true}).click();
+ await page.locator("aside").last().getByLabel("Name",{exact:true}).fill("Texture race target");
+ const png=await page.evaluate(()=>document.createElement('canvas').toDataURL('image/png').split(',')[1]);
+ const material=page.getByRole('group',{name:'Material Studio',exact:true});
+ const panel=material.getByRole('group',{name:'Image texture',exact:true});
+ const release=()=>page.evaluate(()=>window.dispatchEvent(new Event('release-texture-read')));
+ const choose=async(name:string)=>{
+  await panel.locator('input[type=file]').setInputFiles({name,mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+  if(name.startsWith('held-'))await expect(page.locator('html')).toHaveAttribute('data-texture-reading',name);
+ };
+ await choose('held-finish.png');
+ const metallic=material.getByRole('slider',{name:/metallic/});
+ await metallic.focus();await page.keyboard.press('End');
+ await expect(metallic).toHaveValue('1');
+ await release();
+ await expect(panel.getByText('held-finish.png',{exact:true})).toBeVisible();
+ await expect(metallic).toHaveValue('1');
+ await panel.getByRole('button',{name:'Remove image texture'}).click();
+ await choose('held-pattern.png');
+ await material.getByRole('checkbox',{name:'Enable texture'}).check();
+ const pattern=material.getByLabel('Pattern',{exact:true});
+ await pattern.selectOption('brick');
+ await release();
+ await expect(page.getByText('Texture changed during import. Try again.',{exact:false})).toBeVisible();
+ await expect(pattern).toHaveValue('brick');
+ await expect(panel.getByText('held-pattern.png',{exact:true})).toHaveCount(0);
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await page.getByRole('button',{name:'Texture race target',exact:true}).click();
+ await expect(pattern).toHaveValue('brick');
+ await choose('retry.png');
+ await expect(panel.getByText('retry.png',{exact:true})).toBeVisible();
+ const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved=JSON.parse(await readFile((await (await pending).path())!,'utf8')) as Project;
+ expect(saved.entities.find(e=>e.material?.imageTexture)?.material).toMatchObject({metallic:1,imageTexture:{name:'retry.png'}});
+ expect(saved.entities.find(e=>e.material?.imageTexture)?.material?.texture).toBeUndefined();
+});
