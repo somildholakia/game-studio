@@ -1,4 +1,5 @@
-import {expect,test} from '@playwright/test';
+import {expect} from '@playwright/test';
+import {test} from './support/firefox-webgl-witness';
 import {copyFile,readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {entity,type Project} from '../src/core/project';
