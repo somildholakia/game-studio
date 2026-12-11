@@ -1,9 +1,10 @@
 import {useMemo,useState} from 'react';
 import {IKPanel} from './IKPanel';
 import {AnimationBlendPanel} from './AnimationBlendPanel';
-import {defaultRig,joints,neutralPose,mirrorJointPose,mirrorJointClip,captureJointPose,rigDuration,type JointClip,type CharacterRig} from '../core/characterRig';
+import {defaultRig,joints,neutralPose,mirrorJointPose,mirrorJointClip,reverseJointClip,captureJointPose,rigDuration,type JointClip,type CharacterRig} from '../core/characterRig';
 export function CharacterRigPanel({value,onChange,decorative,preview,onPreview,sources=[]}:{sources?:{id:string;name:string;clip:JointClip}[];value?:CharacterRig;onChange:(r:CharacterRig)=>void;decorative:boolean;preview:number|null;onPreview:(time:number|null)=>void}){
  const rig=value??defaultRig, mirrored=mirrorJointPose(rig.pose);const [time,setTime]=useState(1);const clip=rig.clip,duration=rigDuration(rig);const colors=['skin','hair','clothing','shoes'] as const;
+ const [reverseError,setReverseError]=useState('');
  const mirroredClip=useMemo(()=>clip?mirrorJointClip(clip):undefined,[clip]);
  return <fieldset><legend>Character Studio · Appearance and joints</legend><p className="hint">Edit an articulated low-poly character. Joint angles are in degrees. Automatic locomotion is applied to player characters in play mode.</p>
  {colors.map(k=><label key={k}>{k}<input type="color" value={rig[k]} onChange={e=>onChange({...rig,[k]:e.target.value})}/></label>)}
@@ -23,7 +24,16 @@ export function CharacterRigPanel({value,onChange,decorative,preview,onPreview,s
   onPreview(null);onChange({...rig,clip:mirroredClip});
  }}>Mirror joint animation</button>
  <p className="hint">Swap the left and right limb angles in every saved key. Timing, base pose, and any secondary blend stay unchanged.</p>
+ <button type="button" disabled={clip.keys.length<2} onClick={()=>{
+  try{
+   const reversed=reverseJointClip(clip);
+   if(reversed===clip)return;
+   setReverseError('');onPreview(null);onChange({...rig,clip:reversed});
+  }catch{setReverseError('These key times are too close to reverse without losing a pose.');}
+ }}>Reverse joint animation</button>
+ <p className="hint">Play the primary joint poses in reverse order. Duration, loop, base pose and the secondary blend stay unchanged.</p>
+ {reverseError&&<p role="alert">{reverseError}</p>}
  <label>Joint preview<input type="range" min="0" max={Math.max(.01,duration)} step=".01" value={Math.min(preview??0,duration)} onChange={e=>onPreview(e.target.valueAsNumber)}/></label>
  <button onClick={()=>onPreview(preview===null?0:null)}>{preview===null?'Preview joints':'Stop joint preview'}</button>
- <button onClick={()=>{onPreview(null);onChange({...rig,clip:undefined});}}>Remove joint animation</button></>}<AnimationBlendPanel rig={rig} sources={sources} onChange={r=>{onPreview(null);onChange(r);}}/>{!clip&&rig.blend&&<><label>Blended preview<input type="range" min="0" max={Math.max(.01,duration)} step=".01" value={Math.min(preview??0,duration)} onChange={e=>onPreview(e.target.valueAsNumber)}/></label><button onClick={()=>onPreview(preview===null?0:null)}>{preview===null?'Preview blend':'Stop blend preview'}</button></>}</fieldset></fieldset>;
+ <button onClick={()=>{setReverseError('');onPreview(null);onChange({...rig,clip:undefined});}}>Remove joint animation</button></>}<AnimationBlendPanel rig={rig} sources={sources} onChange={r=>{onPreview(null);onChange(r);}}/>{!clip&&rig.blend&&<><label>Blended preview<input type="range" min="0" max={Math.max(.01,duration)} step=".01" value={Math.min(preview??0,duration)} onChange={e=>onPreview(e.target.valueAsNumber)}/></label><button onClick={()=>onPreview(preview===null?0:null)}>{preview===null?'Preview blend':'Stop blend preview'}</button></>}</fieldset></fieldset>;
 }
