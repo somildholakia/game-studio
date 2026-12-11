@@ -26,3 +26,17 @@ it('checks hinge counter writers only in the same level and only with a compatib
  expect(warnings()).toHaveLength(1);
  p.logic.rules=[writer];expect(warnings()).toHaveLength(0);
 });
+
+it('warns about the zero-state of a gate with no compatible same-level nonzero writer',()=>{
+ const p=physicsTemplate(),key={...entity('box'),role:'collectible' as const};p.entities.push(key);
+ const gate={...entity('box'),name:'Permit barrier',role:'solid' as const,gate:{key:'permit',comparison:'eq' as const,value:2}};
+ p.entities.push(gate);
+ const writer:Rule={id:'writer',event:'collect',sourceId:key.id,minScore:0,action:{kind:'counter',key:'permit',mode:'set',amount:2}};
+ p.levels=[{id:'other',name:'Other',entities:[],logic:{autoWin:true,rules:[{...writer,sourceId:undefined}]}}];
+ p.logic={autoWin:true,rules:[{...writer,sourceId:gate.id},{...writer,id:'zero',action:{kind:'counter',key:'permit',mode:'set',amount:0}}]};
+ const findings=()=>diagnose(p).filter(i=>i.message.includes('gate counter'));
+ expect(findings()).toEqual([expect.objectContaining({entityId:gate.id,levelId:'main',severity:'warning',message:expect.stringContaining('At zero, the gate is closed.')})]);
+ gate.gate.value=0;
+ expect(findings()[0].message).toContain('At zero, the gate is open.');
+ p.logic.rules.push(writer);expect(findings()).toEqual([]);
+});
