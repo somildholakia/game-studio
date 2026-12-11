@@ -297,3 +297,5 @@ Select a decoration and open **Copy decoration to another level**. The new objec
 In **Counter gate**, **Reuse a gate condition** can copy the counter name, comparison, and threshold from a different gate in the same level in one Undo step. It does not move or repaint either object or modify any rules.
 
 Installing an extension pack appends rules without changing the destination's gameplay settings, including **Keep progress at checkpoints** and the life limit.
+
+If the workspace changes while a Project Library copy is being read, the editor keeps the newer work and asks you to open the saved copy again. A fresh open still asks before replacing the workspace and remains undoable.
