@@ -1,5 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
+import {meshToGlb} from '../src/core/glbExport';
+import {entity,type Project} from '../src/core/project';
 
 test('recovering a stale tab preserves both sets of edits and keeps the current saved revision',async({page,context})=>{
  await page.goto('/');
@@ -210,4 +212,65 @@ test('late project file reads cannot overwrite a new import or workspace edits',
  await release('play-pending.json');
  await expect(page.getByText('Workspace changed while reading the project. Your current work was kept. Choose the file again to import it.',{exact:true})).toBeVisible();
  await expect(header).toContainText('Treasure Run');
+});
+
+test('overlapping GLB and project imports protect the first completed workspace change in either order',async({page})=>{
+ await page.addInitScript(()=>{
+  const readModel=File.prototype.arrayBuffer,readProject=File.prototype.text;
+  const pending:Record<string,()=>Promise<void>>={};
+  Object.assign(window,{releaseImport:pending});
+  File.prototype.arrayBuffer=function(){
+   if(this.name!=='slow-model.glb')return readModel.call(this);
+   return new Promise((resolve,reject)=>{
+    pending.model=async()=>{await readModel.call(this).then(resolve,reject);};
+   });
+  };
+  File.prototype.text=function(){
+   if(this.name!=='slow-project.json')return readProject.call(this);
+   return new Promise((resolve,reject)=>{
+    pending.project=async()=>{await readProject.call(this).then(resolve,reject);};
+   });
+  };
+ });
+ await page.goto('/');
+ const models=page.getByRole('group',{name:'3D models',exact:true});
+ const importButton=models.getByRole('button',{name:'Import GLB',exact:true});
+ const header=page.locator('header');
+ const bytes=Buffer.from(meshToGlb(entity('mesh')));
+ async function queuePair(name:string){
+  await models.locator('input[type=file]').setInputFiles({name:'slow-model.glb',mimeType:'model/gltf-binary',buffer:bytes});
+  await expect(importButton).toHaveAttribute('aria-busy','true');
+  await header.locator('input[type=file]').setInputFiles({name:'slow-project.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,name,entities:[]}))});
+ }
+ async function release(which:'model'|'project'){
+  await page.evaluate(async which=>{
+   const pending=(window as unknown as {releaseImport:Record<string,()=>Promise<void>>}).releaseImport;
+   await pending[which]();
+  },which);
+ }
+ async function exported():Promise<Project>{
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+  return JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ }
+ await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
+ await queuePair('Should not erase the model');
+ await release('model');
+ await expect(models.getByText('slow-model.glb',{exact:true})).toBeVisible();
+ await release('project');
+ await expect(page.getByText('Workspace changed while reading the project. Your current work was kept. Choose the file again to import it.',{exact:true})).toBeVisible();
+ const modelFirst=await exported();
+ expect(modelFirst.name).toBe('Treasure Run');
+ expect(modelFirst.assets?.map(asset=>asset.name)).toEqual(['slow-model.glb']);
+
+ await queuePair('JSON wins');
+ await release('project');
+ await expect(header).toContainText('JSON wins');
+ await release('model');
+ await expect(page.getByText('Workspace changed while reading the GLB. No model was added. Choose the file again to import it here.',{exact:true})).toBeVisible();
+ await expect(importButton).toHaveAttribute('aria-busy','false');
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ const projectFirst=await exported();
+ expect(projectFirst.name).toBe('JSON wins');
+ expect(projectFirst.assets??[]).toEqual([]);
 });

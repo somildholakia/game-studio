@@ -98,3 +98,42 @@ test('download the original imported GLB and reimport it into a separate workspa
   expect(reimported.assets).toEqual(previous.assets?.map(asset=>({...asset,name:filename})));
  }finally{await separate.close();}
 });
+
+test('a delayed GLB cannot add assets to a workspace opened during the read',async({page})=>{
+ await page.addInitScript(()=>{
+  const read=File.prototype.arrayBuffer;
+  Object.assign(window,{resolveModelRead:null});
+  File.prototype.arrayBuffer=function(){
+   if(this.name!=='Delayed fixture.glb')return read.call(this);
+   return new Promise((resolve,reject)=>{
+    Object.assign(window,{resolveModelRead:async()=>{await read.call(this).then(resolve,reject);}});
+   });
+  };
+ });
+ await page.goto('/');
+ const models=page.getByRole('group',{name:'3D models',exact:true});
+ const pick=models.getByRole('button',{name:'Import GLB',exact:true});
+ const modelInput=models.locator('input[type=file]');
+ const payload={name:'Delayed fixture.glb',mimeType:'model/gltf-binary',buffer:Buffer.from(meshToGlb(entity('mesh')))};
+ await modelInput.setInputFiles(payload);
+ await expect(pick).toHaveAttribute('aria-busy','true');
+ await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
+ await expect(page.locator('header')).toContainText('Treasure Run');
+ await page.evaluate(async()=>{await (window as unknown as {resolveModelRead:()=>Promise<void>}).resolveModelRead();});
+ await expect(page.getByText('Workspace changed while reading the GLB. No model was added. Choose the file again to import it here.',{exact:true})).toBeVisible();
+ await expect(pick).toHaveAttribute('aria-busy','false');
+ await expect(models.getByText(payload.name,{exact:true})).toHaveCount(0);
+ async function dump():Promise<Project>{
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+  return JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ }
+ expect((await dump()).assets??[]).toEqual([]);
+ await modelInput.setInputFiles({...payload,name:'Chosen for Treasure Run.glb'});
+ await expect(models.getByText('Chosen for Treasure Run.glb',{exact:true})).toBeVisible();
+ await models.getByRole('button',{name:'Place',exact:true}).click();
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ const saved=await dump();
+ expect(saved.assets?.map(a=>a.name)).toEqual(['Chosen for Treasure Run.glb']);
+ expect(saved.entities.find(e=>e.assetId===saved.assets?.[0].id)?.name).toBe('Chosen for Treasure Run.glb');
+});

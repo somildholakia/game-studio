@@ -13,6 +13,7 @@ export function AssetPanel({project,selected,disabled,onChange,onSelect,onInspec
  const renameField=useRef<HTMLInputElement>(null);
  const prefabPanel=useRef<HTMLFieldSetElement>(null);
  const modelInput=useRef<HTMLInputElement>(null),importing=useRef(false);
+ const latestProject=useRef(project);latestProject.current=project;
  const compatible=selected&&!selected.prefabId?(project.prefabs??[]).filter(f=>f.source.kind===selected.kind):[];
  const chosen=linkChoice&&linkChoice.object===selected?.id?compatible.find(f=>f.id===linkChoice.prefab):undefined;
  const usage=useMemo(()=>indexPrefabUsage(project),[project]);
@@ -21,10 +22,18 @@ export function AssetPanel({project,selected,disabled,onChange,onSelect,onInspec
  async function readModel(input:HTMLInputElement){
   const file=input.files?.[0];input.value='';
   if(!file||disabled||importing.current)return;
+  const openedFrom=latestProject.current;
+  const active=()=>modelInput.current===input;
+  const workspaceChanged=()=>latestProject.current!==openedFrom;
+  const changedMessage='Workspace changed while reading the GLB. No model was added. Choose the file again to import it here.';
   importing.current=true;setBusy(true);
-  try{onImport(await importGlb(file));}
-  catch(error){onError(String(error));}
-  finally{importing.current=false;setBusy(false);}
+  try{
+   const asset=await importGlb(file);
+   if(!active())return;
+   if(workspaceChanged()){onError(changedMessage);return;}
+   onImport(asset);
+  }catch(error){if(active())onError(workspaceChanged()?changedMessage:String(error));}
+  finally{importing.current=false;if(active())setBusy(false);}
  }
  function downloadModel(asset:ModelAsset){
   try{
