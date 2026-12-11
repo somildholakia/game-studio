@@ -1,9 +1,9 @@
 import {useEffect,useRef,useState} from 'react';
 import {validateTextureImage} from '../core/assets';
 import {encodeEmbeddedTexturePng} from '../core/imageTexturePng';
-import {encodeImageTexture,IMAGE_TEXTURE_SIZE,type ImageTexture} from '../core/textures';
-export function ImageTexturePanel({value,onChange,onError}:{value?:ImageTexture;onChange:(v:ImageTexture|undefined)=>void;onError:(message:string)=>void}){
- const [busy,setBusy]=useState(false),alive=useRef(true),latest=useRef(value),imageInput=useRef<HTMLInputElement>(null),importing=useRef(false);latest.current=value;
+import {encodeImageTexture,IMAGE_TEXTURE_SIZE,type ImageTexture,type TextureStyle} from '../core/textures';
+export function ImageTexturePanel({value,pattern,onChange,onError}:{value?:ImageTexture;pattern?:TextureStyle;onChange:(v:ImageTexture|undefined)=>void;onError:(message:string)=>void}){
+ const [busy,setBusy]=useState(false),alive=useRef(true),latest=useRef({value,pattern,onChange,onError}),imageInput=useRef<HTMLInputElement>(null),importing=useRef(false);latest.current={value,pattern,onChange,onError};
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const exporting=useRef(false),[exportBusy,setExportBusy]=useState(false);
  async function downloadTexture(){
@@ -11,11 +11,11 @@ export function ImageTexturePanel({value,onChange,onError}:{value?:ImageTexture;
   exporting.current=true;setExportBusy(true);
   try{
    const png=await encodeEmbeddedTexturePng(value);
-   if(!alive.current||latest.current!==value)return;
+   if(!alive.current||latest.current.value!==value)return;
    const url=URL.createObjectURL(png);
    try{const link=document.createElement('a');link.href=url;link.download='embedded-texture.png';link.click();}
    finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
-  }catch(err){if(alive.current&&latest.current===value)onError(String(err));}
+  }catch(err){if(alive.current&&latest.current.value===value)onError(String(err));}
   finally{exporting.current=false;if(alive.current)setExportBusy(false);}
  }
  async function importTexture(input:HTMLInputElement){
@@ -30,9 +30,9 @@ export function ImageTexturePanel({value,onChange,onError}:{value?:ImageTexture;
  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Image conversion unavailable');
  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
  const next=encodeImageTexture(file.name,ctx.getImageData(0,0,canvas.width,canvas.height).data);
- if(alive.current){if(latest.current!==value)throw Error('Texture changed during import. Try again.');onChange(next);}
+ if(alive.current){if(latest.current.value!==value||latest.current.pattern!==pattern)throw Error('Texture changed during import. Try again.');latest.current.onChange(next);}
  }finally{bitmap.close();}
- }catch(err){if(alive.current)onError(String(err));}finally{importing.current=false;if(alive.current)setBusy(false);}
+ }catch(err){if(alive.current)latest.current.onError(String(err));}finally{importing.current=false;if(alive.current)setBusy(false);}
  }
  return <fieldset><legend>Image texture</legend><p className="hint">Import a static PNG or JPEG up to 2 MiB. The image is resampled to 128 × 128 pixels and embedded in the project.</p>
  <button type="button" aria-label="Import image texture" aria-busy={busy} aria-disabled={busy} onClick={()=>{if(!importing.current)imageInput.current?.click();}}>{busy?'Importing…':'Import image texture'}</button>
