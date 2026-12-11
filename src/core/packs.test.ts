@@ -20,3 +20,11 @@ it('omits level-specific zone rules from portable packs',()=>{
  const p=initialProject();p.logic={autoWin:false,rules:[{id:'zone',event:'zone-exit',sourceId:'zone-a',minScore:0,action:{kind:'win'}},{id:'any',event:'zone-enter',minScore:0,action:{kind:'score',amount:1}}]};
  expect(createPack(p,'Zones').rules.map(r=>r.id)).toEqual(['any']);
 });
+
+it('never changes destination checkpoint behavior when appending pack rules',()=>{
+ const pack=createPack(initialProject(),'Reusable camp');
+ const destination=initialProject(),existingRule={id:'arrival',event:'checkpoint' as const,minScore:0,action:{kind:'message' as const,text:'Camp'}};
+ destination.logic={autoWin:false,maxLives:3,preserveCheckpointProgress:true,rules:[existingRule]};
+ expect(installPack(destination,pack).logic).toEqual(destination.logic);
+ expect(installPack(initialProject(),pack).logic).not.toHaveProperty('preserveCheckpointProgress');
+});

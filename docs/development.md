@@ -295,3 +295,5 @@ Under **Moving gameplay object → Destination offset**, **Swap patrol start and
 Select a decoration and open **Copy decoration to another level**. The new object gets its own ID but retains the same authored position, appearance, animation and shared asset/prefab links. The current level and selection stay put. Gameplay roles and rules are not transferred. The copy is one Undo step.
 
 In **Counter gate**, **Reuse a gate condition** can copy the counter name, comparison, and threshold from a different gate in the same level in one Undo step. It does not move or repaint either object or modify any rules.
+
+Installing an extension pack appends rules without changing the destination's gameplay settings, including **Keep progress at checkpoints** and the life limit.

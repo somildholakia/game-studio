@@ -1,5 +1,5 @@
 import {test,expect,type Locator} from '@playwright/test';
-import {copyFile} from 'node:fs/promises';
+import {copyFile,readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 
 test('preserve checkpoint pickups, score and keys in editor and downloaded game',async({page},testInfo)=>{
@@ -21,6 +21,18 @@ test('preserve checkpoint pickups, score and keys in editor and downloaded game'
  await expect(page.locator('header')).toContainText('Camp checkpoint');
  const keep=page.getByLabel('Keep progress at checkpoints',{exact:true});
  await keep.check();
+ const packs=page.getByRole('group',{name:'Extension packs',exact:true});
+ const pack={format:'game-studio-pack',version:1,name:'Camp visitor notice',assets:[],prefabs:[],rules:[
+  {id:'notice',event:'start',minScore:0,action:{kind:'message',text:'Welcome to camp'}},
+ ]};
+ await packs.locator('input[type=file]').setInputFiles({name:'camp-pack.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(pack))});
+ await expect(packs.getByText(pack.name,{exact:true})).toBeVisible();
+ await packs.getByRole('button',{name:'Install as one undoable edit',exact:true}).click();
+ await expect(keep).toBeChecked();
+ const authored=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const downloaded=JSON.parse(await readFile((await (await authored).path())!,'utf8'));
+ expect(downloaded.logic).toMatchObject({autoWin:false,maxLives:3,preserveCheckpointProgress:true,rules:[...project.logic.rules,expect.objectContaining({event:'start',action:pack.rules[0].action})]});
+ expect(downloaded.logic.rules.at(-1).id).not.toBe('notice');
  await expect(page.locator('footer')).toContainText('Saved on this device');
  await page.reload();await expect(keep).toBeChecked();
  const walkUntil=async(hud:Locator,text:string)=>{
@@ -28,7 +40,7 @@ test('preserve checkpoint pickups, score and keys in editor and downloaded game'
   try{await expect(hud).toContainText(text,{timeout:16000});}finally{await page.keyboard.up('d');}
  };
  const verifyJourney=async(hud:Locator,canvas:Locator)=>{
-  await expect(hud).toContainText('Collectibles 0 / 2');await expect(canvas).toBeFocused();
+  await expect(hud).toContainText('Collectibles 0 / 2');await expect(hud).toContainText('Welcome to camp');await expect(canvas).toBeFocused();
   await walkUntil(hud,'Collectibles 2 / 2');
   await expect(hud).toContainText('Score: 25');await expect(hud).toContainText('keys: 2');
   await walkUntil(hud,'Back to camp');
