@@ -23,17 +23,24 @@ export function diagnose(p:Project):Diagnostic[]{
  const win=(level.logic?.autoWin??true)&&level.entities.some(e=>e.role==='goal')||level.logic?.rules.some(r=>r.action.kind==='win');
  if(!win)add(scenes.length>1?'error':'warning','No configured goal or win rule.');
  if(!level.entities.some(e=>e.kind==='ground'||e.kind==='terrain'))add('warning','No floor mesh; runtime uses an invisible default floor.');
- const initialLogic=trigger(level.logic??defaultLogic,{score:0,message:'',won:false},'start');
+ const zeroLogic={score:0,message:'',won:false};
+ const initialLogic=trigger(level.logic??defaultLogic,zeroLogic,'start');
  const solids=level.entities.filter(e=>e.role==='solid'&&(!e.gate||!matchesCounter(initialLogic,e.gate))).map(e=>({e,b:bounds(e)}));
  if(player){const b=bounds(player);for(const obstacle of solids){if(overlaps(b.center,b.half,obstacle.b))add('warning','Player spawn overlaps solid '+obstacle.e.name,player.id);}
  for(const e of level.entities.filter(e=>e.role==='hazard')){if(overlaps(b.center,b.half,bounds(e)))add('warning','Player spawn overlaps hazard '+e.name,player.id);}
  }
- for(const e of level.entities){if(e.scale.some(n=>Math.abs(n)<.00001))add('warning','Object has a zero or near-zero scale: '+e.name,e.id);}
+ for(const e of level.entities){
+  if(e.scale.some(n=>Math.abs(n)<.00001))add('warning','Object has a zero or near-zero scale: '+e.name,e.id);
+  if(e.role==='solid'&&e.gate&&!counterWriters.has(e.gate.key)){
+   const state=matchesCounter(zeroLogic,e.gate)?'open':'closed';
+   add('warning',`${e.name}: no compatible event rule in this level can set gate counter "${e.gate.key}" to a nonzero value. At zero, the gate is ${state}.`,e.id);
+  }
+ }
  for(const e of bodies){
   const b=bounds(e);if(solids.some(o=>overlaps(b.center,b.half,o.b)))add('warning','Dynamic object starts inside a solid: '+e.name,e.id);
   const angular=e.body?.angular,motor=angular?.motor,target=motor&&'targetDegrees' in motor?motor.counterTarget:undefined;
   if(angular?.pin&&angular.hingeAxis!==undefined&&target&&!counterWriters.has(target.condition.key)){
-   const atZero=matchesCounter({score:0,message:'',won:false},target.condition)?'alternate':'regular';
+   const atZero=matchesCounter(zeroLogic,target.condition)?'alternate':'regular';
    add('warning',`${e.name}: no compatible event rule in this level can set hinge counter "${target.condition.key}" to a nonzero value. At zero, the hinge uses its ${atZero} target.`,e.id);
   }
  }
