@@ -155,3 +155,43 @@ test('duplicate a prefab definition and update the variant without changing orig
  expect(reloaded.entities.find(e=>e.id===original.id)).toEqual(before.entities[0]);
  expect(reloaded.entities.filter(e=>e.prefabId===copy.id).map(e=>[e.name,e.color])).toEqual([['Crate (copy)',replacement.color]]);
 });
+
+test('confirmed prefab removal keeps keyboard focus in the library and leaves objects in place',async({page})=>{
+ const source={...entity('box'),name:'Crate'},
+  prefab:Prefab={id:'retired-crate',name:'Retired crate',source},
+  survivor:Prefab={id:'other-crate',name:'Other crate',source};
+ const local={...instantiatePrefab(prefab,true),name:'Dock crate'};
+ const remote={...instantiatePrefab(prefab,true),name:'Vault crate'};
+ const fixture:Project={version:1,name:'Prefab removal',sceneId:'dock',sceneName:'Dock',entities:[local],prefabs:[prefab,survivor],
+  levels:[{id:'vault',name:'Vault',entities:[remote]}]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'prefab-removal.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const group=page.getByRole('group',{name:'Reusable prefabs',exact:true});
+ const remove=group.getByRole('button',{name:'Remove prefab Retired crate',exact:true});
+ const next=group.getByRole('button',{name:'Remove prefab Other crate',exact:true});
+ await remove.focus();page.once('dialog',d=>d.dismiss());await page.keyboard.press('Enter');
+ await expect(remove).toBeFocused();
+ page.once('dialog',d=>d.accept());await page.keyboard.press('Space');
+ await expect(remove).toHaveCount(0);
+ await expect(group).toBeFocused();
+ await page.keyboard.press('Tab');
+ await expect(group.getByText('Rename saved prefab',{exact:true})).toBeFocused();
+ const exportProject=async():Promise<Project>=>{
+  const saved=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+  return JSON.parse(await readFile((await (await saved).path())!,'utf8'));
+ };
+ const after=await exportProject();
+ const detached=(object:typeof local)=>{const {prefabId,...rest}=object;return rest;};
+ expect(after.entities).toEqual([detached(local)]);
+ expect(switchScene(after,'vault').entities).toEqual([detached(remote)]);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ expect((await exportProject()).entities).toEqual([local]);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await expect(next).toBeEnabled();
+ expect(await exportProject()).toEqual(after);
+ await next.focus();page.once('dialog',d=>d.accept());await page.keyboard.press('Enter');
+ await expect(group).toBeFocused();
+ await expect(next).toHaveCount(0);
+});
