@@ -1,4 +1,4 @@
-import {copyRuleToLevel} from './scenes';
+import {copyRuleToLevel,renameLevelCounter} from './scenes';
 import type {Rule} from '../runtime/rules';
 import {describe,it,expect} from 'vitest';import {initialProject,entity,parseProject,type Project} from './project';import {addScene,switchScene,orderedScenes,moveScene,moveSceneTo,removeScene,campaign,campaignReadiness,campaignStartingAt,duplicateScene} from './scenes';
 describe('multi-level projects',()=>{
@@ -107,4 +107,22 @@ it('rebinds scoped rules by compatible destination ID, never by the old source I
  expect(rule).toEqual({...scoped,id:rule.id,sourceId:jewel.id});
  expect(p.levels![0].logic).toBeUndefined();
  expect(copy.logic).toBe(p.logic);
+});
+
+it('renames exact uses of an authored counter and does not combine reserved names',()=>{
+ const gate={...entity('box'),role:'solid' as const,gate:{key:'cashGate',comparison:'gte' as const,value:1}};
+ const writer:Rule={id:'writer',event:'start',minScore:0,action:{kind:'counter',key:'Cash',mode:'set',amount:2}};
+ const reader:Rule={id:'reader',event:'start',minScore:0,condition:{key:'Cash',comparison:'eq',value:2},action:{kind:'score',amount:8}};
+ const other:Rule={...reader,id:'other',condition:{key:'cash',comparison:'lte',value:1}};
+ const inactive={id:'other-level',name:'Other',entities:[gate]};
+ const source:Project={...initialProject(),entities:[gate],logic:{autoWin:false,maxLives:3,rules:[writer,reader,other]},levels:[inactive]};
+ for(const unavailable of ['cash','cashGate'])expect(()=>renameLevelCounter(source,'Cash',unavailable)).toThrow('already used');
+ expect(()=>renameLevelCounter(source,'cash','newCash')).toThrow('written by this level');
+ expect(()=>renameLevelCounter(source,'Cash','__proto__')).toThrow('Use 1–32');
+ expect(renameLevelCounter(source,'Cash','Cash')).toBe(source);
+ const copy=renameLevelCounter(source,'Cash','newCash');
+ expect(copy.logic).toEqual({...source.logic,rules:[{...writer,action:{...writer.action,key:'newCash'}},{...reader,condition:{...reader.condition,key:'newCash'}},other]});
+ expect(copy.entities).toBeDefined();expect(copy.entities[0]).toBe(gate);
+ expect(copy.levels).toBe(source.levels);
+ expect(source.logic!.rules[0]).toBe(writer);
 });

@@ -2,7 +2,7 @@ import {useLayoutEffect,useRef,useState} from 'react';
 import {events,defaultLogic,eventSourceRole,type Logic,type Rule,type Action,type EventKind,type CounterCondition} from '../runtime/rules';
 import {cues,type Cue} from '../runtime/audio';
 import type {Entity} from '../core/project';
-export function RulePanel({value,onChange,disabled,entities}:{value?:Logic;onChange:(logic:Logic)=>void;disabled:boolean;entities:Entity[]}){
+export function RulePanel({value,onChange,onRenameCounter,disabled,entities}:{value?:Logic;onChange:(logic:Logic)=>void;onRenameCounter:(source:string,target:string)=>void;disabled:boolean;entities:Entity[]}){
  const logic=value??defaultLogic;const edit=(id:string,patch:Partial<Rule>)=>onChange({...logic,rules:logic.rules.map(r=>r.id===id?{...r,...patch}:r)});
  const [selectedRule,setSelectedRule]=useState(''),[newPosition,setNewPosition]=useState('');
  const positionInput=useRef<HTMLSelectElement>(null);
@@ -54,12 +54,31 @@ export function RulePanel({value,onChange,disabled,entities}:{value?:Logic;onCha
   positionInput.current?.focus({preventScroll:true});
   onChange({...logic,rules});setNewPosition('');
  }
+ const counters=[...new Set(logic.rules.flatMap(rule=>rule.action.kind==='counter'?[rule.action.key]:[]))].sort();
+ const [counterSource,setCounterSource]=useState(''),[counterName,setCounterName]=useState(''),[counterError,setCounterError]=useState('');
+ const counterInput=useRef<HTMLInputElement>(null);
+ const validSource=counters.includes(counterSource)?counterSource:'';
+ const nextName=counterName.trim();
+ function renameCounter(){
+  if(disabled||!validSource||!nextName||nextName===validSource)return;
+  try{onRenameCounter(validSource,nextName);setCounterSource(nextName);setCounterName('');setCounterError('');counterInput.current?.focus({preventScroll:true});}
+  catch(error){setCounterError(error instanceof Error?error.message:String(error));}
+ }
  const action=(kind:Action['kind']):Action=>kind==='score'?{kind,amount:10}:kind==='message'?{kind,text:'Nice work!'}:kind==='counter'?{kind,key:'keys',mode:'add',amount:1}:kind==='sound'?{kind,cue:'checkpoint'}:kind==='lose'?{kind:'lose'}:{kind:'win'};
  return <fieldset disabled={disabled}><legend>Gameplay Studio · Events</legend><label><input type="checkbox" checked={logic.autoWin} onChange={e=>onChange({...logic,autoWin:e.target.checked})}/> Win at goal after collecting everything</label>
  <label><input type="checkbox" checked={logic.maxLives!==undefined} onChange={e=>onChange({...logic,maxLives:e.target.checked?3:undefined})}/> Limit player lives</label>{logic.maxLives!==undefined&&<label>Starting lives<input type="number" min="1" max="99" step="1" value={logic.maxLives} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&n>=1&&n<=99)onChange({...logic,maxLives:n});}}/></label>}
  <label><input type="checkbox" checked={!!logic.preserveCheckpointProgress} onChange={e=>onChange({...logic,preserveCheckpointProgress:e.target.checked?true:undefined})}/> Keep progress at checkpoints</label>
  {logic.preserveCheckpointProgress&&<p className="hint">Respawning restores the score, pickups and counters saved when the current checkpoint became active. Lives and the level clock are not restored.</p>}
  <p className="hint">Rules run top to bottom when an event occurs. Jump fires on a grounded jump; second fires once per simulated second; optional timing sets the first second and repeat interval. Counters start at zero, can gate later rules, and normally reset on respawn. No code required.</p>
+ {counters.length>0&&<details><summary>Rename a counter in this level</summary>
+  <label>Counter to rename<select value={validSource} onChange={e=>{setCounterSource(e.target.value);setCounterError('');}}>
+   <option value="">Choose a counter</option>{counters.map(key=><option key={key}>{key}</option>)}
+  </select></label>
+  <label>New counter name<input ref={counterInput} maxLength={32} value={counterName} onChange={e=>{setCounterName(e.target.value);setCounterError('');}}/></label>
+  <button type="button" disabled={!validSource||!nextName||nextName===validSource} onClick={renameCounter}>Rename counter</button>
+  <p className="hint">Updates matching actions, conditions and gates here in one Undo step. Other levels stay unchanged.</p>
+  {counterError&&<p role="alert">{counterError}</p>}
+ </details>}
  {logic.rules.length>1&&<details><summary>Move a rule to a position</summary>
   <label>Rule to move<select value={sourceIndex>=0?selectedRule:''} onChange={e=>{setSelectedRule(e.target.value);setNewPosition('');}}>
    <option value="">Choose a rule</option>{logic.rules.map((rule,index)=><option key={rule.id} value={rule.id}>Rule {index+1} · {rule.event} → {rule.action.kind}</option>)}
