@@ -1,7 +1,7 @@
 import {parseProject,type Project} from './project';
 import {type ModelAsset,validateAssets} from './assets';
 import type {Prefab} from './prefabs';
-import {readLogic,type Rule} from '../runtime/rules';
+import {defaultLogic,readLogic,type Rule} from '../runtime/rules';
 export type Pack={format:'game-studio-pack';version:1;name:string;assets:ModelAsset[];prefabs:Prefab[];rules:Rule[]};
 export function createPack(project:Project,name:string):Pack{
  const p=parseProject(JSON.stringify(project));const prefabs=p.prefabs??[];
@@ -19,6 +19,7 @@ export function installPack(project:Project,pack:Pack):Project{
  const safe=readPack(JSON.stringify(pack));const assets=new Map((project.assets??[]).map(a=>[a.id,a]));
  for(const a of safe.assets){const old=assets.get(a.id);if(old&&old.data!==a.data)throw Error('Asset identity conflict');if(!old)assets.set(a.id,a);}
  const prefabs=[...(project.prefabs??[]),...safe.prefabs.map(f=>({...structuredClone(f),id:crypto.randomUUID()}))];
- const logic=readLogic({autoWin:project.logic?.autoWin??true,maxLives:project.logic?.maxLives,rules:[...(project.logic?.rules??[]),...safe.rules.map(r=>({...structuredClone(r),id:crypto.randomUUID()}))]});
+ const destinationLogic=project.logic??defaultLogic;
+ const logic=readLogic({...destinationLogic,rules:[...destinationLogic.rules,...safe.rules.map(r=>({...structuredClone(r),id:crypto.randomUUID()}))]});
  return parseProject(JSON.stringify({...project,assets:validateAssets([...assets.values()]),prefabs,logic}));
 }
