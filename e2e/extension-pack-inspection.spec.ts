@@ -41,7 +41,7 @@ test('a stale extension pack cannot replace the latest inspection or install rul
  await expect(install).toBeVisible();
  await choose('held-obsolete',81);
  await expect(install).toHaveCount(0);
- await expect(panel.getByRole('status')).toHaveText('Reading extension pack…');
+ await expect(panel.locator('[aria-live=polite]')).toHaveText('Reading extension pack…');
  await choose('Current pack',23);
  await expect(panel.getByText('Current pack',{exact:true})).toBeVisible();
  await release('held-obsolete');

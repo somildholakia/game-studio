@@ -30,7 +30,7 @@ export function PackPanel({project,onChange,disabled}:{project:Project;onChange:
  <label>Pack name<input maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label><button onClick={exportPack}>Export reusable pack</button>
  <button ref={importButton} type="button" onClick={()=>fileInput.current?.click()}>Import extension pack</button>
  <input ref={fileInput} type="file" hidden accept=".json,application/json" onChange={e=>void inspect(e.currentTarget)}/>
- <p role="status">{reading?'Reading extension pack…':pack?'Extension pack ready to review.':''}</p>
+ <p aria-live="polite" aria-atomic="true">{reading?'Reading extension pack…':pack?'Extension pack ready to review.':''}</p>
  {reading&&<button type="button" onClick={cancel}>Cancel pack inspection</button>}
  {pack&&<div><strong>{pack.name}</strong><p>{pack.prefabs.length} prefabs · {pack.assets.length} models · {pack.rules.length} gameplay rules</p><p>Rules may change score or game completion. They will be appended to the active project's rules.</p><button type="button" onClick={install}>Install as one undoable edit</button><button type="button" onClick={cancel}>Cancel</button></div>}
  {error&&<p role="alert">{error}</p>}</fieldset>;
