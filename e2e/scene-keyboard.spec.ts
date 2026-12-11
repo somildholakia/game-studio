@@ -28,8 +28,16 @@ test('scene objects have one Tab stop and filtered selection works with the keyb
  await page.keyboard.press('Tab');await expect(gemB).not.toBeFocused();await expect(gemA).not.toBeFocused();
  await page.keyboard.press('Shift+Tab');await expect(gemB).toBeFocused();
  await page.keyboard.press('Escape');await expect(search).toBeFocused();
- await search.fill('no-such-scene-object');await expect(workspace.getByText('No matching objects.')).toBeVisible();await expect(tools).toHaveCount(0);await expect(search).toBeFocused();
- await search.fill('');await page.keyboard.press('Tab');await expect(gemB).toBeFocused();
+ const role=workspace.getByLabel('Filter scene objects by role');
+ const reset=workspace.getByRole('button',{name:'Clear scene search and role filter',exact:true});
+ await role.selectOption('solid');await search.fill('Gem');
+ await expect(workspace.getByText('No matching objects.')).toBeVisible();await expect(tools).toHaveCount(0);await expect(search).toBeFocused();
+ await page.keyboard.press('Tab');await expect(reset).toBeFocused();
+ await page.keyboard.press('Enter');await expect(search).toBeFocused();
+ await expect(search).toHaveValue('');await expect(role).toHaveValue('all');await expect(reset).toHaveCount(0);
+ await expect(gemB).toHaveAttribute('aria-pressed','true');await page.keyboard.press('Tab');await expect(gemB).toBeFocused();
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(page.locator('header')).toContainText('Untitled world');
 });
 
 test('the 126-object benchmark stays a single keyboard stop',async({page})=>{
