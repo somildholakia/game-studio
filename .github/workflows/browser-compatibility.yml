@@ -67,7 +67,7 @@ jobs:
       - name: Verify complete Chromium coverage
         if: matrix.browser == 'chromium'
         run: |
-          node scripts/verify-browser-shards.mjs test-results/chromium-coverage/{full,list-1,list-2,run-1,run-2}.json
+          GAME_STUDIO_PERFORMANCE_OUTPUT=test-results/chromium-coverage/performance.json node scripts/verify-browser-shards.mjs test-results/chromium-coverage/{full,list-1,list-2,run-1,run-2}.json
       # Keep the WebKit required job, browser config, and 15-minute per-shard
       # deadline. Prove that splitting only changed scheduling, not coverage.
       - name: Discover WebKit file shards and full suite
@@ -92,7 +92,13 @@ jobs:
       - name: Verify complete WebKit coverage
         if: matrix.browser == 'webkit'
         run: |
-          node scripts/verify-browser-shards.mjs test-results/webkit-coverage/{full,list-1,list-2,run-1,run-2}.json
+          GAME_STUDIO_PERFORMANCE_OUTPUT=test-results/webkit-coverage/performance.json node scripts/verify-browser-shards.mjs test-results/webkit-coverage/{full,list-1,list-2,run-1,run-2}.json
+      - name: Archive revision-pinned software performance evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: software-performance-${{ matrix.browser }}
+          path: test-results/${{ matrix.browser }}-coverage/performance.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -203,7 +209,14 @@ jobs:
         run: |
           one=firefox-coverage/firefox-coverage-1
           two=firefox-coverage/firefox-coverage-2
+          export GAME_STUDIO_PERFORMANCE_OUTPUT=firefox-coverage/performance.json
           for path in "$one" "$two"; do
             test "$(cat "$path/revision.txt")" = "$GITHUB_SHA"
             node scripts/verify-browser-shards.mjs "$path/full.json" "$one/list.json" "$two/list.json" "$one/run.json" "$two/run.json"
           done
+      - name: Archive revision-pinned Firefox software performance evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: software-performance-firefox
+          path: firefox-coverage/performance.json
+          if-no-files-found: error

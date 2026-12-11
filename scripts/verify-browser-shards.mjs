@@ -1,4 +1,5 @@
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 
 function cases(report, label, executed) {
@@ -40,6 +41,44 @@ export function verifyShards(full, discoveries, executed, browser = 'WebKit') {
  return {total:expected.size,counts};
 }
 
+const performanceCases=[
+ ['performance.spec.ts','mesh-performance.json','mesh'],
+ ['runtime-profile.spec.ts','runtime-profile.json','runtime'],
+];
+const validCount=(n,min)=>Number.isInteger(n)&&n>=min;
+const validTiming=n=>Number.isFinite(n)&&n>=0;
+export function collectPerformanceEvidence(revision,browser,executions){
+ if(!/^[a-f0-9]{40}$/.test(revision??''))throw Error('Performance evidence requires the exact checkout SHA');
+ const performance={};
+ for(const [file,attachment,key] of performanceCases){
+  const matches=[];
+  const visit=suite=>{
+   for(const spec of suite.specs??[])if(spec.file===file)for(const test of spec.tests??[]){
+    if(test.status!=='expected'||test.results?.length!==1||test.results[0].status!=='passed')continue;
+    for(const item of test.results[0].attachments??[])if(item.name===attachment)matches.push(item);
+   }
+   for(const child of suite.suites??[])visit(child);
+  };
+  for(const report of executions)for(const suite of report.suites??[])visit(suite);
+  const item=matches[0];
+  if(matches.length!==1||item.contentType!=='application/json'||typeof item.body!=='string'||item.body.length>8192)
+   throw Error('Expected one inline performance attachment: '+attachment);
+  const bytes=Buffer.from(item.body,'base64');
+  if(bytes.toString('base64')!==item.body)throw Error('Invalid performance attachment encoding: '+attachment);
+  const data=JSON.parse(bytes.toString('utf8'));
+  if(data?.browser!==browser||typeof data.scope!=='string')throw Error('Performance evidence browser mismatch: '+attachment);
+  for(const name of ['desktop','compact']){
+   const readings=data[name];
+   const metrics=key==='mesh'?['p95Ms','maxMs']:['frameP95Ms','simulationP95Ms','renderSubmitP95Ms'];
+   if(!validCount(readings?.samples,key==='mesh'?30:24)||!metrics.every(m=>validTiming(readings[m])))throw Error('Incomplete '+name+' performance evidence: '+attachment);
+  }
+  if(key==='runtime'&&(!/^[a-f0-9]{64}$/.test(data.desktop.workloadSha??'')||data.desktop.workloadSha!==data.compact.workloadSha))
+   throw Error('Reference workload mismatch in runtime performance evidence');
+  performance[key]={attachment,sha256:createHash('sha256').update(bytes).digest('hex'),data};
+ }
+ return {version:1,revision,browser,scope:'Software-rendered browser CI only; not physical-device or GPU acceptance.',performance};
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
  const paths=process.argv.slice(2);
  if(paths.length!==5)throw Error('Usage: verify-browser-shards.mjs full-list shard1-list shard2-list shard1-results shard2-results');
@@ -48,5 +87,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
  const browser=new Map([['chromium','Chromium'],['firefox','Firefox'],['webkit','WebKit']]).get(requested);
  if(!browser)throw Error('Unknown browser: '+requested);
  const {total,counts}=verifyShards(reports[0],reports.slice(1,3),reports.slice(3),browser);
+ const performancePath=process.env.GAME_STUDIO_PERFORMANCE_OUTPUT;
+ if(performancePath){
+  const evidence=collectPerformanceEvidence(process.env.GITHUB_SHA,requested,reports.slice(3));
+  writeFileSync(performancePath,JSON.stringify(evidence,null,2)+'\n');
+  console.log(browser+' performance evidence: mesh and active-game desktop/compact measurements pinned to '+evidence.revision+'.');
+ }
  console.log(`${browser} coverage verified: ${total} unique tests passed across required file shards (${counts.join(' + ')}), no skips or duplicates.`);
 }
