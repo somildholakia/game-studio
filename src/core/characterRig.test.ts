@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';import {readRig,defaultRig,neutralPose,mirrorJointPose,motionPose,captureJointPose,readJointClip,sampleJointClip} from './characterRig';import {entity,parseProject} from './project';
+import {describe,it,expect} from 'vitest';import {readRig,defaultRig,neutralPose,mirrorJointPose,motionPose,captureJointPose,reverseJointClip,readJointClip,sampleJointClip} from './characterRig';import {entity,parseProject} from './project';
 describe('articulated characters',()=>{it('validates rig customization',()=>{expect(readRig(undefined)).toEqual(defaultRig);expect(()=>readRig({...defaultRig,pose:{...neutralPose,leftHip:999}})).toThrow();});it('generates alternating movement poses without editing the base',()=>{const p=motionPose(neutralPose,.15,true,true);expect(p.leftHip).toBeCloseTo(-p.rightHip);expect(p.leftHip).not.toBe(0);expect(neutralPose.leftHip).toBe(0);expect(motionPose(neutralPose,0,false,true)).toEqual(neutralPose);});it('preserves custom appearance and joint angles in a project',()=>{const e={...entity('character'),rig:{...defaultRig,hairStyle:'cap' as const,pose:{...neutralPose,leftShoulder:30}}};expect(parseProject(JSON.stringify({version:1,name:'Character',entities:[e]})).entities[0].rig).toEqual(e.rig);});});
 
 it('captures joint keys, samples linearly and loops without changing authored poses',()=>{
@@ -24,4 +24,18 @@ it('mirrors sagittal limb channels without negating pitch and needs no edit for 
  expect(mirrorJointPose(mirrored)).toEqual(pose);
  const symmetric={...neutralPose,head:20,leftKnee:10,rightKnee:10};
  expect(mirrorJointPose(symmetric)).toBe(symmetric);
+});
+
+it('reverses uneven joint timing with samples traversing the same poses backward',()=>{
+ const pose=(head:number)=>({...neutralPose,head});
+ const clip={loop:false,keys:[{time:0,pose:pose(0)},{time:.25,pose:pose(12)},{time:2,pose:pose(36)}]};
+ const reversed=reverseJointClip(clip);
+ expect(reversed.keys.map(k=>k.time)).toEqual([0,1.75,2]);
+ expect(reversed.keys.map(k=>k.pose.head)).toEqual([36,12,0]);
+ expect(reversed.keys[0].pose).not.toBe(clip.keys[2].pose);
+ expect(reverseJointClip(reversed)).toEqual(clip);
+ for(const time of [0,.125,.25,1,2])expect(sampleJointClip(reversed,2-time).head).toBeCloseTo(sampleJointClip(clip,time).head);
+ const compressed={...clip,keys:[clip.keys[0],{...clip.keys[1],time:Number.MIN_VALUE},clip.keys[2]]};
+ expect(()=>reverseJointClip(compressed)).toThrow('Invalid joint key time');
+ expect(reverseJointClip({...clip,keys:[clip.keys[0]]}).keys).toHaveLength(1);
 });

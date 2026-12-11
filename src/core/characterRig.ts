@@ -25,6 +25,12 @@ export function captureJointPose(rig:CharacterRig,time:number):JointClip{
  const old=rig.clip??{loop:true,keys:[]};
  return readJointClip({...old,keys:[...old.keys.filter(k=>k.time!==time),{time,pose:rig.pose}].sort((a,b)=>a.time-b.time)});
 }
+/** Reflect primary joint keys in time without changing their poses or loop mode. */
+export function reverseJointClip(clip:JointClip):JointClip{
+ if(clip.keys.length<2)return clip;
+ const duration=clip.keys.at(-1)!.time;
+ return readJointClip({loop:clip.loop,keys:[...clip.keys].reverse().map(key=>({time:duration-key.time,pose:key.pose}))});
+}
 export function sampleJointClip(clip:JointClip,time:number):JointPose{
  const keys=clip.keys,duration=keys.at(-1)!.time,safe=Number.isFinite(time)?time:0;
  const t=clip.loop&&duration>0?((safe%duration)+duration)%duration:Math.max(0,Math.min(duration,safe));

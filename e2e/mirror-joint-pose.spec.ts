@@ -66,3 +66,42 @@ test('mirror all saved primary keys as one edit without changing base pose or se
  await expect(rig.getByRole('slider',{name:/^rightShoulder/})).toHaveValue('35');
  await expect(rig.getByRole('slider',{name:/^head ·/})).toHaveValue('14');
 });
+
+test('reverse a decorative joint clip in the viewport and export without changing its base pose or blend',async({page})=>{
+ const base={...neutralPose,head:10,leftElbow:35};
+ const first={...neutralPose,leftShoulder:65,rightShoulder:10};
+ const middle={...neutralPose,leftShoulder:20,rightShoulder:-30};
+ const last={...neutralPose,leftShoulder:-50,rightShoulder:75};
+ const clip={loop:false,keys:[{time:0,pose:first},{time:.25,pose:middle},{time:2,pose:last}]};
+ const blend={weight:.2,speed:1,clip:{loop:false,keys:[{time:0,pose:base}]}};
+ const character={...entity('character'),name:'Reversible gesture',rig:{...defaultRig,pose:base,clip,blend}};
+ const fixture:Project={version:1,name:'Reverse gesture',entities:[character]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'reverse-gesture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const model=page.getByRole('button',{name:character.name,exact:true}); await model.click();
+ const panel=page.getByRole('group',{name:'Joint animation timeline',exact:true});
+ const slider=panel.getByRole('slider',{name:'Joint preview',exact:true});
+ const reverse=panel.getByRole('button',{name:'Reverse joint animation',exact:true});
+ const canvas=page.getByLabel('3D game viewport',{exact:true});
+ const frame=async()=>(await canvas.screenshot()).toString('base64');
+ await slider.fill('2');
+ const originalEnd=await frame();
+ await slider.fill('0');
+ await expect.poll(frame).not.toBe(originalEnd);
+ await reverse.focus();await page.keyboard.press('Enter');
+ await expect(reverse).toBeFocused();
+ await panel.getByRole('button',{name:'Preview joints',exact:true}).click();
+ await expect.poll(frame).toBe(originalEnd);
+ const exportRig=async()=>{
+  const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+  return (JSON.parse(await readFile((await (await pending).path())!,'utf8')) as Project).entities[0].rig;
+ };
+ const expected={...character.rig,clip:{loop:false,keys:[{time:0,pose:last},{time:1.75,pose:middle},{time:2,pose:first}]}};
+ expect(await exportRig()).toEqual(expected);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ expect(await exportRig()).toEqual(character.rig);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();await model.click();
+ expect(await exportRig()).toEqual(expected);
+});
