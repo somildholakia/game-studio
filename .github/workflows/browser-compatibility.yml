@@ -22,7 +22,7 @@ permissions:
   contents: read
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Leave independent time for a slow runner package mirror and real browser tests.
     timeout-minutes: 45
     strategy:
@@ -108,7 +108,7 @@ jobs:
 
   firefox-shard:
     name: Firefox file shard ${{ matrix.shard }} of 2
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 55
     strategy:
       fail-fast: false
@@ -186,7 +186,7 @@ jobs:
   firefox-required:
     # Keep the existing required check name. No shard can be skipped or treated as optional.
     name: browser (firefox)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     needs: firefox-shard
     if: ${{ always() }}
