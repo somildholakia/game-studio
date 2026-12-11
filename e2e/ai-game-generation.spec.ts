@@ -1,4 +1,5 @@
-import {test,expect} from '@playwright/test';
+import {expect} from '@playwright/test';
+import {test} from './support/firefox-webgl-witness';
 import {copyFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 test('mocked BYOK response generates a reviewed, playable and exported key quest',async({page},testInfo)=>{
