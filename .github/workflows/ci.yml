@@ -10,7 +10,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  verify:
+  editor-artifact:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -52,7 +52,6 @@ jobs:
           node scripts/static-release.mjs write "$rebuild"
           node scripts/static-release.mjs verify-rebuild dist "$rebuild" "$GITHUB_SHA"
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
       - uses: actions/upload-artifact@v4
         id: editor_release
         with:
@@ -103,6 +102,44 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
+          name: staged-editor-smoke-results
+          path: test-results/
+          if-no-files-found: ignore
+
+  chromium-validate:
+    # The complete suite has its own runner lifecycle and unchanged deadline;
+    # a slow run can no longer consume the tested-release artifact job's budget.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
           name: browser-test-results
           path: test-results/
           if-no-files-found: ignore
+
+  verify:
+    # Keep the existing required status. An incomplete, canceled or failed
+    # prerequisite must never report success.
+    needs: [editor-artifact, chromium-validate]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require both full verification jobs
+        shell: bash
+        env:
+          EDITOR_ARTIFACT: ${{ needs.editor-artifact.result }}
+          CHROMIUM_SUITE: ${{ needs.chromium-validate.result }}
+        run: |
+          printf 'Exact editor artifact: %s\nFull Chromium suite: %s\n' "$EDITOR_ARTIFACT" "$CHROMIUM_SUITE"
+          [[ "$EDITOR_ARTIFACT" == success && "$CHROMIUM_SUITE" == success ]]
