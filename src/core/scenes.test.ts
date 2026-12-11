@@ -126,3 +126,26 @@ it('renames exact uses of an authored counter and does not combine reserved name
  expect(copy.levels).toBe(source.levels);
  expect(source.logic!.rules[0]).toBe(writer);
 });
+
+it('renames only matching conditional hinge targets and reserves other hinge keys',()=>{
+ const makeHinge=(key:string)=>({...entity('box'),role:'dynamic' as const,body:{
+  mass:1,restitution:.2,friction:4,velocity:[0,0,0] as [number,number,number],
+  angular:{velocity:[0,0,0] as [number,number,number],damping:.1,pin:[0,0,0] as [number,number,number],
+   hingeAxis:2 as const,limits:{minDegrees:0,maxDegrees:90},motor:{targetDegrees:0,maxSpeed:2.5,maxTorque:50,
+    counterTarget:{condition:{key,comparison:'eq' as const,value:2},targetDegrees:70}}}
+ }});
+ const hinge=makeHinge('permit'),unrelated=makeHinge('Permit');
+ const inactive={id:'other-level',name:'Other',entities:[hinge]};
+ const source:Project={...initialProject(),entities:[hinge,unrelated],logic:{autoWin:false,rules:[
+  {id:'writer',event:'start',minScore:0,action:{kind:'counter',key:'permit',mode:'set',amount:2}},
+ ]},levels:[inactive]};
+ expect(()=>renameLevelCounter(source,'permit','Permit')).toThrow('already used');
+ const renamed=renameLevelCounter(source,'permit','newPermit');
+ const originalMotor=hinge.body.angular.motor;
+ expect(renamed.entities[0].body?.angular?.motor).toEqual({
+  ...originalMotor,counterTarget:{...originalMotor.counterTarget,condition:{...originalMotor.counterTarget.condition,key:'newPermit'}},
+ });
+ expect(originalMotor.counterTarget.condition.key).toBe('permit');
+ expect(renamed.entities[1]).toBe(unrelated);
+ expect(renamed.levels).toBe(source.levels);
+});

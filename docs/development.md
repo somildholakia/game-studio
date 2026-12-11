@@ -69,7 +69,7 @@ Transform keyframes support decorative objects, linear, smooth ease-in/out or st
 ## Gameplay and audio
 In **Gameplay Studio → Events**, open **Move a rule to a position** and choose its destination to reorder it in one Undo step. Other rules keep their relative order and all rule IDs, conditions and actions are preserved. Rules run top to bottom: on the same event, a later rule can see a score or counter set by an earlier one.
 
-Use **Rename a counter in this level** to rename every matching writer, rule condition and placed gate in one Undo step. It refuses a name already used in the level, and other levels stay unchanged.
+Use **Rename a counter in this level** to rename every matching writer, rule condition, placed gate and conditional hinge motor in one Undo step. It refuses a name already used in the level, and other levels stay unchanged.
 
 Use **Copy gameplay rule to another level** to append a rule to another level with a new rule ID. The source and active level stay unchanged; one Undo removes the copy. Existing destination rules run first. Copied rules use the destination’s counters and sound cues, and a scoped rule requires explicitly choosing a compatible destination event object. The source object ID is never carried over or replaced with “any object”. A level can contain up to 128 rules.
 

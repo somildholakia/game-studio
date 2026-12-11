@@ -76,7 +76,7 @@ export function RulePanel({value,onChange,onRenameCounter,disabled,entities}:{va
   </select></label>
   <label>New counter name<input ref={counterInput} maxLength={32} value={counterName} onChange={e=>{setCounterName(e.target.value);setCounterError('');}}/></label>
   <button type="button" disabled={!validSource||!nextName||nextName===validSource} onClick={renameCounter}>Rename counter</button>
-  <p className="hint">Updates matching actions, conditions and gates here in one Undo step. Other levels stay unchanged.</p>
+  <p className="hint">Updates matching actions, conditions, gates and hinge motors here in one Undo step. Other levels stay unchanged.</p>
   {counterError&&<p role="alert">{counterError}</p>}
  </details>}
  {logic.rules.length>1&&<details><summary>Move a rule to a position</summary>

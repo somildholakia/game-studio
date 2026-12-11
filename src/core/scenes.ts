@@ -52,19 +52,31 @@ export function copyDecorationToLevel(p:Project,objectId:string,levelId:string):
  const copy={...structuredClone(source),id:crypto.randomUUID()};
  return {...p,levels:p.levels!.map(item=>item.id===levelId?{...item,entities:[...item.entities,copy]}:item)};
 }
+function conditionalHingeCounter(entity:Entity){
+ const motor=entity.body?.angular?.motor;
+ return motor&&'targetDegrees' in motor?motor.counterTarget?.condition.key:undefined;
+}
 /** Rename a written counter and its exact references in the active level only. */
 export function renameLevelCounter(project:Project,source:string,target:string):Project{
  if(!validCounterKey(target))throw Error('Use 1–32 letters, digits or underscores, starting with a letter.');
  const logic=project.logic;
  if(!logic?.rules.some(rule=>rule.action.kind==='counter'&&rule.action.key===source))throw Error('Choose a counter written by this level.');
  if(source===target)return project;
- if(logic.rules.some(rule=>rule.condition?.key===target||(rule.action.kind==='counter'&&rule.action.key===target))||project.entities.some(entity=>entity.gate?.key===target))
+ if(logic.rules.some(rule=>rule.condition?.key===target||(rule.action.kind==='counter'&&rule.action.key===target))||project.entities.some(entity=>entity.gate?.key===target||conditionalHingeCounter(entity)===target))
   throw Error('That counter name is already used in this level.');
  return {...project,logic:{...logic,rules:logic.rules.map(rule=>{
   const action=rule.action.kind==='counter'&&rule.action.key===source?{...rule.action,key:target}:rule.action;
   const condition=rule.condition?.key===source?{...rule.condition,key:target}:rule.condition;
   return action===rule.action&&condition===rule.condition?rule:{...rule,action,condition};
- })},entities:project.entities.map(entity=>entity.gate?.key===source?{...entity,gate:{...entity.gate,key:target}}:entity)};
+ })},entities:project.entities.map(entity=>{
+  const gate=entity.gate?.key===source?{...entity.gate,key:target}:entity.gate;
+  const body=entity.body,angular=body?.angular,motor=angular?.motor;
+  const alternate=motor&&'targetDegrees' in motor?motor.counterTarget:undefined;
+  const nextBody=body&&angular&&motor&&alternate?.condition.key===source
+   ?{...body,angular:{...angular,motor:{...motor,counterTarget:{...alternate,condition:{...alternate.condition,key:target}}}}}
+   :body;
+  return gate===entity.gate&&nextBody===body?entity:{...entity,gate,body:nextBody};
+ })};
 }
 export function copyRuleToLevel(p:Project,ruleId:string,levelId:string,destinationSourceId?:string):Project{
  const rule=p.logic?.rules.find(r=>r.id===ruleId);
