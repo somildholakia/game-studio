@@ -5,7 +5,7 @@ import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {verifyShards} from './verify-browser-shards.mjs';
+import {verifyShards,collectPerformanceEvidence} from './verify-browser-shards.mjs';
 
 function report(names,status='expected',result='passed'){
  return {errors:[],suites:[{suites:[{specs:names.map(name=>({id:name,file:'fixture.spec.ts',title:name,tests:[{projectId:'',expectedStatus:'passed',status,results:[{status:result}]}]}))}]}]};
@@ -43,4 +43,30 @@ test('Chromium CI command attests both actual reports and rejects an incomplete 
   assert.notEqual(incomplete.status,0);
   assert.match(incomplete.stderr,/Chromium shard 2: executed tests differ from discovery/);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('pins exactly two software performance reports and rejects missing or mismatched evidence',()=>{
+ const browser='chromium',revision='a'.repeat(40);
+ const mesh={browser,scope:'software',desktop:{samples:30,p95Ms:10,maxMs:12},compact:{samples:30,p95Ms:20,maxMs:25}};
+ const runtimeReadings={samples:24,frameP95Ms:20,simulationP95Ms:2,renderSubmitP95Ms:3,workloadSha:'b'.repeat(64)};
+ const runtime={browser,scope:'software',desktop:runtimeReadings,compact:{...runtimeReadings}};
+ function evidence(file,name,data){
+  const r=report([name]),spec=r.suites[0].suites[0].specs[0];
+  spec.file=file;
+  spec.tests[0].results[0].attachments=[{name,contentType:'application/json',body:Buffer.from(JSON.stringify(data)).toString('base64')}];
+  return r;
+ }
+ const a=evidence('performance.spec.ts','mesh-performance.json',mesh);
+ const b=evidence('runtime-profile.spec.ts','runtime-profile.json',runtime);
+ const saved=collectPerformanceEvidence(revision,browser,[a,b]);
+ assert.equal(saved.revision,revision);
+ assert.equal(saved.browser,browser);
+ assert.deepEqual(saved.performance.mesh.data,mesh);
+ assert.match(saved.performance.runtime.sha256,/^[a-f0-9]{64}$/);
+ assert.throws(()=>collectPerformanceEvidence('local',browser,[a,b]),/checkout SHA/);
+ assert.throws(()=>collectPerformanceEvidence(revision,browser,[a]),/runtime-profile.json/);
+ assert.throws(()=>collectPerformanceEvidence(revision,browser,[a,b,b]),/runtime-profile.json/);
+ assert.throws(()=>collectPerformanceEvidence(revision,'webkit',[a,b]),/browser mismatch/);
+ const bad=evidence('runtime-profile.spec.ts','runtime-profile.json',{...runtime,compact:{...runtimeReadings,workloadSha:'c'.repeat(64)}});
+ assert.throws(()=>collectPerformanceEvidence(revision,browser,[a,bad]),/workload mismatch/);
 });
