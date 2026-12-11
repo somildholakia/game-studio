@@ -6,7 +6,7 @@ const conditions=[{name:'headless-1',headless:true},{name:'headless-2',headless:
 const bounded=text=>String(text).replace(/\s+/g,' ').slice(0,512);
 
 /** Start separate native browser processes. Do not import app or renderer code. */
-export async function probeFirefox(firefox){
+export async function probeFirefox(firefox,env=process.env){
  const samples=[];
  for(const condition of conditions){
   let browser;
@@ -31,7 +31,8 @@ export async function probeFirefox(firefox){
   }catch(error){samples.push({...condition,error:bounded(error),warnings});}
   finally{if(browser)await browser.close();}
  }
- return {schema:1,softwareGL:process.env.LIBGL_ALWAYS_SOFTWARE==='1',samples};
+ const label=key=>env[key]?bounded(env[key]):null;
+ return {schema:1,softwareGL:env.LIBGL_ALWAYS_SOFTWARE==='1',runner:{imageOS:label('ImageOS'),imageVersion:label('ImageVersion'),architecture:label('RUNNER_ARCH'),revision:label('GITHUB_SHA')},samples};
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
@@ -41,6 +42,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const result=await probeFirefox(firefox);
  await mkdir(dirname(path),{recursive:true});
  await writeFile(path,JSON.stringify(result,null,2)+'\n');
+ console.log('Firefox blank-canvas runner image: '+JSON.stringify(result.runner));
  for(const sample of result.samples){
   console.log(`Firefox blank canvas ${sample.name}: ${sample.error?'probe error':sample.created?'WebGL2 available':'WebGL2 unavailable'}`);
  }
