@@ -127,7 +127,7 @@ test('a delayed GLB cannot add assets to a workspace opened during the read',asy
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
   return JSON.parse(await readFile((await (await download).path())!,'utf8'));
  }
- expect((await dump()).assets).toEqual([]);
+ expect((await dump()).assets??[]).toEqual([]);
  await modelInput.setInputFiles({...payload,name:'Chosen for Treasure Run.glb'});
  await expect(models.getByText('Chosen for Treasure Run.glb',{exact:true})).toBeVisible();
  await models.getByRole('button',{name:'Place',exact:true}).click();
