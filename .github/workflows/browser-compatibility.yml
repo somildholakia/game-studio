@@ -44,15 +44,29 @@ jobs:
           npx playwright install --with-deps ${{ matrix.browser }}
       # Keep Chromium in the same required job/runner. Each complete file shard
       # gets its own browser/server lifecycle, deadline and failure artifacts.
+      - name: Discover Chromium file shards and full suite
+        if: matrix.browser == 'chromium'
+        run: |
+          mkdir -p test-results/chromium-coverage
+          npm run --silent test:e2e -- --list --reporter=json > test-results/chromium-coverage/full.json
+          for shard in 1 2; do
+            npm run --silent test:e2e -- --list --reporter=json --shard="${shard}/2" > "test-results/chromium-coverage/list-${shard}.json"
+          done
       - name: Run Chromium browser suite (shard 1 of 2)
         id: chromium_shard_one
         if: matrix.browser == 'chromium'
         timeout-minutes: 15
-        run: xvfb-run -a npm run test:e2e -- --shard=1/2 --output=test-results/chromium-1
+        run: |
+          PLAYWRIGHT_JSON_OUTPUT_FILE=test-results/chromium-coverage/run-1.json xvfb-run -a npm run test:e2e -- --shard=1/2 --reporter=line,json --output=test-results/chromium-1
       - name: Run Chromium browser suite (shard 2 of 2)
         if: ${{ !cancelled() && matrix.browser == 'chromium' && steps.chromium_shard_one.conclusion != 'skipped' }}
         timeout-minutes: 15
-        run: xvfb-run -a npm run test:e2e -- --shard=2/2 --output=test-results/chromium-2
+        run: |
+          PLAYWRIGHT_JSON_OUTPUT_FILE=test-results/chromium-coverage/run-2.json xvfb-run -a npm run test:e2e -- --shard=2/2 --reporter=line,json --output=test-results/chromium-2
+      - name: Verify complete Chromium coverage
+        if: matrix.browser == 'chromium'
+        run: |
+          node scripts/verify-browser-shards.mjs test-results/chromium-coverage/{full,list-1,list-2,run-1,run-2}.json
       # Keep the WebKit required job, browser config, and 15-minute per-shard
       # deadline. Prove that splitting only changed scheduling, not coverage.
       - name: Discover WebKit file shards and full suite
