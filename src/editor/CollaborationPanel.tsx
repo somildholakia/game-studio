@@ -5,8 +5,17 @@ export function CollaborationPanel({project,disabled,onApply}:{project:Project;d
  const [base,setBase]=useState<Project|null>(null),[incoming,setIncoming]=useState<Project|null>(null),[choices,setChoices]=useState<Record<string,MergeChoice>>({}),[review,setReview]=useState<{local:Project;result:MergeResult}|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const generation=useRef(0);
  async function load(file:File|undefined,target:'base'|'incoming'){
- if(!file)return;const id=++generation.current;setBusy(true);setReview(null);setChoices({});setError('');
- try{if(file.size>10_000_000)throw Error('Project exceeds 10 MB');const p=parseProject(await file.text());if(generation.current===id)(target==='base'?setBase:setIncoming)(p);}catch(e){if(generation.current===id)setError(String(e));}finally{if(generation.current===id)setBusy(false);}
+ if(!file||disabled)return;
+ const id=++generation.current,update=target==='base'?setBase:setIncoming;
+ const label=target==='base'?'Common base project':'Incoming project';
+ update(null);setBusy(true);setReview(null);setChoices({});setError('');
+ try{
+  if(file.size>10_000_000)throw Error('Project exceeds 10 MB');
+  const raw=await file.text();
+  if(generation.current===id)update(parseProject(raw));
+ }catch(error){
+  if(generation.current===id)setError(label+': '+(error instanceof Error?error.message:String(error))+' Choose a valid project file to continue.');
+ }finally{if(generation.current===id)setBusy(false);}
  }
  function preview(next:Record<string,MergeChoice>){if(!base||!incoming)return;setReview({local:project,result:mergeProjects(base,project,incoming,next)});}
  const stale=review!==null&&review.local!==project;
