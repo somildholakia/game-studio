@@ -149,3 +149,65 @@ test('saved copy rename restores the exact row focus after Escape, Cancel and ke
  await expect(renamed).toBeVisible();
  await expect(first).toBeVisible();
 });
+
+test('late project file reads cannot overwrite a new import or workspace edits',async({page})=>{
+ await page.addInitScript(()=>{
+  const read=File.prototype.text;
+  const waits:Record<string,()=>Promise<void>>={};
+  Object.assign(window,{releaseProjectFile:waits});
+  File.prototype.text=function(){
+   if(!this.name.endsWith('-pending.json'))return read.call(this);
+   return new Promise((resolve,reject)=>{
+    waits[this.name]=async()=>{await read.call(this).then(resolve,reject);};
+   });
+  };
+ });
+ await page.goto('/');
+ const input=page.locator('header input[type=file]');
+ const header=page.locator('header');
+ const previous=await header.locator('span').first().textContent();
+ async function choose(name:string,title:string){
+  await input.setInputFiles({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,name:title,entities:[]}))});
+ }
+ async function release(name:string){
+  await page.evaluate(async name=>{
+   const callbacks=(window as unknown as {releaseProjectFile:Record<string,()=>Promise<void>>}).releaseProjectFile;
+   await callbacks[name]();
+  },name);
+ }
+ await choose('old-pending.json','Superseded project');
+ await choose('current.json','Newest project');
+ await expect(header).toContainText('Newest project');
+ await release('old-pending.json');
+ await expect(header).toContainText('Newest project');
+ await choose('edits-pending.json','Replacement project');
+ await page.getByRole('button',{name:'+ sphere',exact:true}).click();
+ await release('edits-pending.json');
+ await expect(page.getByText('Workspace changed while reading the project. Your current work was kept. Choose the file again to import it.',{exact:true})).toBeVisible();
+ await expect(header).toContainText('Newest project');
+ await expect(page.getByRole('button',{name:'sphere',exact:true})).toBeVisible();
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ expect(saved.name).toBe('Newest project');
+ expect(saved.entities.map((e:{kind:string})=>e.kind)).toEqual(['sphere']);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(page.getByRole('button',{name:'sphere',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(header).toContainText(previous??'Untitled world');
+ await choose('edits-pending.json','Replacement project');
+ await release('edits-pending.json');
+ await expect(header).toContainText('Replacement project');
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await expect(header).toContainText('Replacement project');
+
+ await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
+ await choose('play-pending.json','Would interrupt play');
+ await page.getByRole('button',{name:'▶ Play',exact:true}).click();
+ await expect(page.locator('.game-hud')).toContainText('Collectibles 0 / 2');
+ await page.getByRole('button',{name:'■ Stop',exact:true}).click();
+ await release('play-pending.json');
+ await expect(page.getByText('Workspace changed while reading the project. Your current work was kept. Choose the file again to import it.',{exact:true})).toBeVisible();
+ await expect(header).toContainText('Treasure Run');
+});
