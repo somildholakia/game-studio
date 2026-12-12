@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {diagnose} from './diagnostics';import {initialProject,entity} from './project';import {physicsTemplate,adventureCampaign} from './templates';
+import {diagnose} from './diagnostics';import {initialProject,entity} from './project';import {physicsTemplate,adventureCampaign,treasureTemplate} from './templates';
 import {defaultBody} from '../runtime/bodies';
 import type {Rule} from '../runtime/rules';
 describe('project diagnostics',()=>{it('detects a missing spawn and warns about missing win conditions',()=>{const d=diagnose(initialProject());expect(d.some(i=>i.severity==='error'&&i.message.includes('player'))).toBe(true);expect(d.some(i=>i.message.includes('win rule'))).toBe(true);});it('reports likely initial collision problems',()=>{const p=initialProject();p.entities.push({...entity('box'),role:'player'},{...entity('box'),role:'solid'});expect(diagnose(p).some(i=>i.message.includes('overlaps solid'))).toBe(true);});it('recognizes the built-in games as structurally playable',()=>{expect(diagnose(physicsTemplate()).filter(i=>i.severity==='error')).toEqual([]);expect(diagnose(adventureCampaign()).filter(i=>i.severity==='error')).toEqual([]);});});
@@ -39,4 +39,18 @@ it('warns about the zero-state of a gate with no compatible same-level nonzero w
  gate.gate.value=0;
  expect(findings()[0].message).toContain('At zero, the gate is open.');
  p.logic.rules.push(writer);expect(findings()).toEqual([]);
+});
+
+it('does not count unavailable event objects as a structural win path',()=>{
+ const p=treasureTemplate(),removed=entity('box'),gem=p.entities.find(e=>e.role==='collectible')!,gate=p.entities.find(e=>e.role==='goal')!;
+ const win:Rule={id:'win',event:'collect',sourceId:removed.id,minScore:0,action:{kind:'win'}};
+ const findings=()=>diagnose(p).filter(d=>/win rule/.test(d.message));
+ p.logic={autoWin:false,rules:[win]};
+ expect(findings()).toMatchObject([{levelId:'main',severity:'warning'}]);
+ p.logic.rules=[{...win,sourceId:gate.id}];expect(findings()).toHaveLength(1);
+ p.logic.rules=[{...win,sourceId:gem.id}];expect(findings()).toEqual([]);
+ p.logic.rules=[{...win,event:'checkpoint',sourceId:undefined}];expect(findings()).toHaveLength(1);
+ p.logic.rules=[{...win,sourceId:undefined}];expect(findings()).toEqual([]);
+ p.logic.rules=[{...win,event:'second',sourceId:undefined}];expect(findings()).toEqual([]);
+ p.logic={autoWin:true,rules:[win]};expect(findings()).toEqual([]);
 });
