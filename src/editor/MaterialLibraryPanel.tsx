@@ -60,7 +60,7 @@ export function MaterialLibraryPanel({entity,presets,onApply,onChange,onError}:{
   if(document.activeElement===trigger){
    const neighbor=presets[index+1]??presets[index-1];
    const target=(neighbor&&presetRows.current.get(neighbor.name))||nameInput.current;
-   target?.focus({preventScroll:true});
+   target?.focus();
   }
   onChange(presets.filter(x=>x!==preset));
  }
@@ -108,6 +108,6 @@ export function MaterialLibraryPanel({entity,presets,onApply,onChange,onError}:{
   <p className="hint">Adds one saved preset without painting an object or replacing another saved name.</p>
   {transferError&&<p role="alert">{transferError}</p>}
  </details>
- {presets.map(p=><div key={p.name} className="tools" role="group" aria-label={'Saved material '+p.name} tabIndex={-1} ref={node=>{if(node)presetRows.current.set(p.name,node);else presetRows.current.delete(p.name);}}><button onClick={()=>safe(()=>onApply(applyMaterial(entity,p)))}>Apply saved {p.name}</button><button type="button" onClick={()=>safe(()=>downloadJson(portableMaterialPreset(p),'game-studio-material-preset.json'))}>Download saved {p.name}</button><button type="button" onClick={e=>deletePreset(p,e.currentTarget)}>Delete saved {p.name}</button></div>)}
+ {presets.map(p=><div key={p.name} className="tools material-preset-row" role="group" aria-label={'Saved material '+p.name} tabIndex={-1} ref={node=>{if(node)presetRows.current.set(p.name,node);else presetRows.current.delete(p.name);}}><button onClick={()=>safe(()=>onApply(applyMaterial(entity,p)))}>Apply saved {p.name}</button><button type="button" onClick={()=>safe(()=>downloadJson(portableMaterialPreset(p),'game-studio-material-preset.json'))}>Download saved {p.name}</button><button type="button" onClick={e=>deletePreset(p,e.currentTarget)}>Delete saved {p.name}</button></div>)}
  </fieldset>;
 }
