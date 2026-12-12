@@ -47,6 +47,7 @@ test('keyboard WAV removal stops its preview, retains focus and restores the aut
  await expect(audio.getByRole('alert')).toContainText(/wav/i);
  await expect(remove).toBeEnabled();
  await preview.click();
+ await expect.poll(events).toEqual(['sample:32000']);
  await remove.focus();await page.keyboard.press('Enter');
  await expect(importer).toBeFocused();
  await expect(audio.getByText('WAV removed from collect. This event now uses its synthesized tone.',{exact:true})).toBeVisible();
