@@ -47,3 +47,36 @@ test('rename a reusable material without changing applied copies or play identit
  expect(saved.entities.find(x=>x.id===target.id)?.material).toEqual(target.material);
  expect(projectFingerprint(saved)).toEqual(projectFingerprint(fixture));
 });
+
+test('keyboard preset deletion focuses a surviving control and undo restores only the preset',async({page})=>{
+ const [steel,clay]=builtInMaterials;
+ const target={...applyMaterial(entity('box'),steel),name:'Painted test object'};
+ const presets:MaterialPreset[]=[{...steel,name:'Fixture Steel'},{...clay,name:'Fixture Clay'},{...steel,name:'Fixture Spare'}];
+ const fixture:Project={version:1,name:'Delete material fixture',entities:[target],materialPresets:presets};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'materials.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ await page.getByRole('button',{name:target.name,exact:true}).click();
+ const library=page.getByRole('group',{name:'Material library',exact:true});
+ const button=(label:string)=>library.getByRole('button',{name:label,exact:true});
+ const remove=async(name:string,expected:ReturnType<typeof button>)=>{
+  await button('Delete saved '+name).focus();
+  await page.keyboard.press('Enter');
+  await expect(expected).toBeFocused();
+  await expect(button('Apply saved '+name)).toHaveCount(0);
+ };
+ await remove('Fixture Clay',library.getByRole('group',{name:'Saved material Fixture Spare',exact:true}));
+ await page.keyboard.press('Enter');await expect(button('Apply saved Fixture Spare')).toBeVisible();
+ await page.keyboard.press('Tab');await expect(button('Apply saved Fixture Spare')).toBeFocused();
+ await remove('Fixture Spare',library.getByRole('group',{name:'Saved material Fixture Steel',exact:true}));
+ await remove('Fixture Steel',library.getByRole('textbox',{name:'Preset name',exact:true}));
+ await expect(library.getByText('0 / 64 saved materials',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(button('Apply saved Fixture Steel')).toBeVisible();
+ await expect(button('Apply saved Fixture Clay')).toHaveCount(0);
+ await expect(button('Apply saved Fixture Spare')).toHaveCount(0);
+ const pending=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved:Project=JSON.parse(await readFile((await (await pending).path())!,'utf8'));
+ expect(saved.materialPresets).toEqual([presets[0]]);
+ expect(saved.entities.find(x=>x.id===target.id)).toMatchObject({material:target.material,color:target.color});
+});
