@@ -11,33 +11,52 @@ test('check draft modifier topology against the authored source without editing 
  const apply=panel.getByRole('button',{name:'Apply modifier stack',exact:true});
  const draft=panel.getByRole('textbox',{name:'Modifier stack JSON',exact:true});
  const result=panel.getByRole('status');
+ const discard=panel.getByRole('button',{name:'Discard modifier draft',exact:true});
  const exportProject=async():Promise<Project>=>{
   const download=page.waitForEvent('download');
   await page.getByRole('button',{name:'Export project',exact:true}).click();
   return JSON.parse(await readFile((await (await download).path())!,'utf8'));
  };
  const original=await exportProject();
+ await expect(discard).toBeDisabled();
+ await draft.fill('[invalid');
+ await discard.focus();await page.keyboard.press('Enter');
+ await expect(draft).toBeFocused();
+ expect(JSON.parse(await draft.inputValue())).toEqual([{kind:'subdivide'}]);
+ expect(await exportProject()).toEqual(original);
  await validate.focus({timeout:5000});await page.keyboard.press('Enter');
  await expect(validate).toBeFocused();
  await expect(result).toContainText('8 vertices · 12 triangles → 26 vertices · 48 triangles');
  await expect(panel.getByTestId('modifier-summary')).toHaveCount(0);
  expect(await exportProject()).toEqual(original);
 
+ // Choose a non-starter stack so discard must restore authored steps, not an example.
+ await panel.getByRole('button',{name:'Add smoothing step',exact:true}).click();
  await apply.click();
  await expect(result).toHaveCount(0);
- await expect(panel.getByTestId('modifier-summary')).toContainText('evaluated 26 vertices · 48 triangles');
+ await expect(panel.getByTestId('modifier-summary')).toContainText('2 active steps');
  const applied=await exportProject();
 
  await validate.click();
  // Applying another draft starts from the original cube, not the subdivided result.
- await expect(result).toContainText('8 vertices · 12 triangles → 26 vertices · 48 triangles');
+ await expect(result).toContainText('8 vertices · 12 triangles → 98 vertices · 192 triangles');
  await draft.fill('[]');
  await expect(result).toHaveCount(0);
  await validate.click();
  await expect(panel.getByRole('alert')).toHaveText('Modifier stack must have 1–4 steps');
  await apply.click();
  await expect(panel.getByRole('alert')).toHaveText('Modifier stack must have 1–4 steps');
+ await discard.focus();await page.keyboard.press('Space');
+ await expect(draft).toBeFocused();
+ await expect(discard).toBeDisabled();
+ await expect(panel.getByRole('alert')).toHaveCount(0);
+ await expect(result).toHaveCount(0);
+ expect(JSON.parse(await draft.inputValue())).toEqual([{kind:'subdivide'},{kind:'smooth'}]);
  expect(await exportProject()).toEqual(applied);
+ await validate.click();
+ await expect(result).toContainText('No changes applied.');
+ await discard.click();
+ await expect(result).toHaveCount(0);
  await page.getByRole('button',{name:'Undo',exact:true}).click();
  expect(await exportProject()).toEqual(original);
 });
