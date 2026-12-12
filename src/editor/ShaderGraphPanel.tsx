@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {downloadJson} from './projectDownload';
 import {defaultShaderGraph,pruneShaderGraph,readShaderGraph,type ShaderGraph,type ShaderNode} from '../core/shaderGraph';
 export function ShaderGraphPanel({value,sources,onChange}:{value?:ShaderGraph;sources:{id:string;name:string;shader:ShaderGraph}[];onChange:(v:ShaderGraph|undefined)=>void}){
  const [sourceId,setSourceId]=useState(''),[branch,setBranch]=useState('');
@@ -44,5 +45,11 @@ export function ShaderGraphPanel({value,sources,onChange}:{value?:ShaderGraph;so
  {graph&&<><button type="button" disabled={!unused} onClick={()=>{if(!reduced||!unused)return;draftField.current?.focus({preventScroll:true});setNodes(reduced.nodes);setError('');}}>Remove unused draft nodes</button>
  <p className="hint">{unused?unused+' draft '+(unused===1?'node does':'nodes do')+' not feed the output.':'All draft nodes feed the output.'} Cleaning the draft does not change the active shader until you apply it.</p></>}
  <div className="tools"><button onClick={()=>{try{onChange(readShaderGraph(JSON.parse(draft)));setError('');}catch(e){setError(e instanceof Error?e.message:String(e));}}}>Apply shader graph</button><button onClick={()=>replaceDraft(JSON.stringify(defaultShaderGraph,null,2))}>Gradient example</button><button onClick={()=>replaceDraft(JSON.stringify({version:1,nodes:[{kind:'color',color:'#ff8844'},{kind:'color',color:'#264488'},{kind:'bands',a:0,b:1,axis:'y',scale:4}]},null,2))}>Bands example</button><button disabled={!value} onClick={()=>onChange(undefined)}>Restore PBR material</button></div>
+ <button type="button" disabled={!value} onClick={()=>{
+  if(!value)return;
+  try{downloadJson(value,'game-studio-shader.json');}
+  catch(error){setError(error instanceof Error?error.message:String(error));}
+ }}>Download applied shader JSON</button>
+ <p className="hint">Downloads only the active graph, not unfinished draft edits or PBR settings. Paste the JSON into another object's shader draft, then Apply.</p>
  {value&&<p role="status">GPU graph active · {value.nodes.length} nodes</p>}{error&&<p role="alert">{error}</p>}</fieldset>;
 }
