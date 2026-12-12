@@ -193,3 +193,7 @@ No new completion percentage is assigned. Open gates include physical GPU/mobile
 ### Compressed backup recovery check
 
 The editor’s compressed backup preview offers a plain JSON download only after the bundle checksum and project validation pass. This is a normalized project document, not the original compressed bytes. It does not open the project or modify local history. In the browser regression, a corrupted checksum blocks the action, an intervening workspace edit blocks opening in place but not downloading, and the downloaded JSON opens in an independent workspace. This is local portability evidence only, not a cloud restore or migration sign-off.
+
+
+### Keyboard completion for reviewed local collaboration
+A successful local three-way merge announces completion and returns keyboard focus to the stable review button. Stale previews remain blocked, re-review is required after edits, and the accepted merge is one undoable edit. This route uses local files and verifies neither real-time teamwork nor server collaboration.
