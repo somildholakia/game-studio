@@ -80,7 +80,7 @@ test('collect a key to drive a counter-controlled hinge in editor and offline ex
   {id:'key',kind:'box',name:'Brass key',position:[3,.75,-1],rotation:[0,0,0],scale:[.35,.35,.35],color:'#ffcc33',role:'collectible'},
   {id:'lever',kind:'box',name:'Gate lever',position:[.5,2.5,0],rotation:[0,0,0],scale:[2,.15,.15],color:'#ff00ff',role:'dynamic',material:{metallic:0,roughness:.65,emissive:'#ff00ff'},
    body:{mass:1,restitution:.2,friction:4,velocity:[0,0,0],angular:{velocity:[0,0,0],damping:.1,pin:[0,0,0],hingeAxis:2,limits:{minDegrees:0,maxDegrees:90},motor:{targetDegrees:0,maxSpeed:2.5,maxTorque:50}}}},
- ]};
+ ],logic:{autoWin:true,rules:[{id:'unavailable',event:'collect',sourceId:'missing-collectible',minScore:0,action:{kind:'counter',mode:'add',key:'invalid_key',amount:1}}]}};
  await page.goto('/');
  await page.locator('header input[type=file]').setInputFiles({name:'key-and-lever.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText('Key and lever');
@@ -88,25 +88,38 @@ test('collect a key to drive a counter-controlled hinge in editor and offline ex
  await lever.click();
  const motor=page.getByRole('group',{name:'Alternate hinge target',exact:true});
  await motor.getByLabel('Switch target using a counter').check();
- await motor.getByLabel('Hinge counter',{exact:true}).fill('brass_key');
+ await motor.getByLabel('Hinge counter',{exact:true}).fill('not_wired');
  await motor.getByLabel('Hinge counter comparison').selectOption('eq');
  await motor.getByLabel('Alternate target angle (degrees)',{exact:true}).fill('100');
  const diagnostics=page.getByRole('group',{name:'Project diagnostics',exact:true});
- const warning=diagnostics.getByRole('listitem').filter({hasText:'no compatible event rule in this level can set hinge counter "brass_key"'});
+ const warning=diagnostics.getByRole('listitem').filter({hasText:'no compatible event rule in this level can set hinge counter "not_wired"'});
  await expect(warning).toContainText('At zero, the hinge uses its regular target');
  await warning.getByRole('button',{name:/Inspect object for Gate lever/}).click();
  await expect(page.getByRole('heading',{name:'Inspector',exact:true})).toBeFocused();
- await expect(motor.getByLabel('Hinge counter',{exact:true})).toHaveValue('brass_key');
+ await expect(motor.getByLabel('Hinge counter',{exact:true})).toHaveValue('not_wired');
  const inspectorTabs=page.getByRole('toolbar',{name:'Inspector sections'});
  await inspectorTabs.getByRole('button',{name:'Gameplay',exact:true}).click();
  await page.getByRole('button',{name:'+ Add event rule'}).click();
- const rule=page.getByRole('group',{name:'Rule 1',exact:true});
+ const rule=page.getByRole('group',{name:'Rule 2',exact:true});
  await rule.getByLabel('When').selectOption('collect');
  await rule.getByLabel('Event object').selectOption('key');
  await rule.getByLabel('Do').selectOption('counter');
  await rule.getByLabel('Counter name',{exact:true}).fill('brass_key');
- await expect(warning).toHaveCount(0);
+ await expect(warning).toHaveCount(1);
  await inspectorTabs.getByRole('button',{name:'Object',exact:true}).click();
+ const counter=(b:string)=>motor.getByLabel(b,{exact:true});
+ const pick=counter('Use a level rule’s counter');
+ await expect(pick.getByRole('option',{name:'brass_key',exact:true})).toHaveCount(1);
+ await expect(pick.getByRole('option',{name:'invalid_key',exact:true})).toHaveCount(0);
+ await expect(pick).toHaveValue('');
+ await pick.selectOption('brass_key');
+ await expect(counter('Hinge counter')).toHaveValue('brass_key');
+ await expect(counter('Hinge counter comparison')).toHaveValue('eq');
+ await expect(counter('Hinge counter threshold')).toHaveValue('1');
+ await expect(counter('Alternate target angle (degrees)')).toHaveValue('100');
+ await expect(warning).toHaveCount(0);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(counter('Hinge counter')).toHaveValue('not_wired');
+ await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(counter('Hinge counter')).toHaveValue('brass_key');
  await expect(motor).toContainText('effective alternate target to 90°');
  await expect(page.locator('footer')).toContainText('Saved on this device');
  await page.reload();await lever.click();

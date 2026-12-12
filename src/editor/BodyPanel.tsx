@@ -1,6 +1,6 @@
 import {useId,useState} from 'react';
 import {defaultBody,MAX_BODY_GRAVITY_SCALE,readBody,validBodyGravityScale,type AngularSettings,type BodySettings,type HingeCounterTarget,type HingeMotor} from '../runtime/bodies';
-import {validCounterKey,type CounterCondition} from '../runtime/rules';
+import {eventSourceRole,validCounterKey,type CounterCondition,type Rule} from '../runtime/rules';
 import type {Entity,Vec3} from '../core/project';
 type BodyCopyScope='all'|'translation'|'angular';
 function copyBodyScope(current:BodySettings,source:BodySettings,scope:BodyCopyScope):BodySettings{
@@ -9,7 +9,7 @@ function copyBodyScope(current:BodySettings,source:BodySettings,scope:BodyCopySc
  const angular=scope==='translation'?currentAngular:sourceAngular;
  return {...(scope==='translation'?sourceTranslation:currentTranslation),...(angular?{angular}:{})};
 }
-export function BodyPanel({value,sources,onChange}:{value?:BodySettings;sources:Entity[];onChange:(b:BodySettings)=>void}){
+export function BodyPanel({value,sources,rules,onChange}:{value?:BodySettings;sources:Entity[];rules?:readonly Rule[];onChange:(b:BodySettings)=>void}){
  const b=value??defaultBody;const fields:[keyof Pick<BodySettings,'mass'|'restitution'|'friction'>,string,number,number,number][]=[['mass','Mass',.1,100,.1],['restitution','Bounce',0,.9,.05],['friction','Friction',0,20,.1]];
  const [sourceId,setSourceId]=useState(''),[scope,setScope]=useState<BodyCopyScope>('all');
  const donors=sources.filter(entity=>entity.role==='dynamic');
@@ -19,6 +19,19 @@ export function BodyPanel({value,sources,onChange}:{value?:BodySettings;sources:
  const resetHint=useId();
  const defaults=readBody(defaultBody),canReset=JSON.stringify(current)!==JSON.stringify(defaults);
  const canApply=!!sourceBody&&JSON.stringify(sourceBody)!==JSON.stringify(current);
+ const motor=b.angular?.motor;
+ const counterKeys:string[]=[];
+ if(motor&&'targetDegrees' in motor&&motor.counterTarget&&rules?.length){
+  const roles=new Map(sources.map(entity=>[entity.id,entity.role]));
+  const keys=new Set<string>();
+  for(const rule of rules){
+   if(rule.action.kind!=='counter')continue;
+   const role=eventSourceRole(rule.event);
+   if(rule.sourceId!==undefined&&(!role||roles.get(rule.sourceId)!==role))continue;
+   keys.add(rule.action.key);
+  }
+  counterKeys.push(...[...keys].sort());
+ }
  return <fieldset><legend>Dynamic body</legend><p className="hint">Gravity, translation, collision, bounce, contact friction and player pushing. Friction controls ground damping and dynamic contact friction. Optional angular contacts use inertia, quaternion rotation and bounded collision checks. Conservative box bounds; optional world-point pin or single-axis world hinge.</p>
  {donors.length>0&&<><label>Copy body settings from<select value={source?.id??''} onChange={e=>setSourceId(e.target.value)}>
  <option value="">Choose another dynamic body</option>{donors.map((entity,index)=><option key={entity.id} value={entity.id}>{(names.get(entity.name)??0)>1?entity.name+' (body '+(index+1)+')':entity.name}</option>)}
@@ -42,7 +55,7 @@ export function BodyPanel({value,sources,onChange}:{value?:BodySettings;sources:
  {b.angular&&<fieldset><legend>Angular dynamics</legend>{b.angular.velocity.map((n,i)=><label key={i}>{['Spin X','Spin Y','Spin Z'][i]} (rad/s)<input type="number" min="-20" max="20" step=".1" value={n} onChange={e=>{const v=e.target.valueAsNumber;if(Number.isFinite(v)&&Math.abs(v)<=20&&b.angular){const velocity=[...b.angular.velocity] as Vec3;velocity[i]=v;onChange({...b,angular:{...b.angular,velocity}});}}}/></label>)}
  <label>Angular damping<input type="number" min="0" max="10" step=".1" value={b.angular.damping} onChange={e=>{const damping=e.target.valueAsNumber;if(b.angular&&Number.isFinite(damping)&&damping>=0&&damping<=10)onChange({...b,angular:{...b.angular,damping}});}}/></label>
  <label><input type="checkbox" checked={!!b.angular.pin} onChange={e=>{if(!b.angular)return;if(e.target.checked)onChange({...b,angular:{...b.angular,pin:[0,.75,0]}});else{const {pin,hingeAxis,motor,limits,...angular}=b.angular;onChange({...b,angular});}}}/> Pin body to world</label>
- {b.angular.pin&&<><label>Joint type<select value={b.angular.hingeAxis===undefined?'pin':String(b.angular.hingeAxis)} onChange={e=>{if(!b.angular)return;const {hingeAxis,motor,limits,...angular}=b.angular;const axis=e.target.value;if(axis==='pin')onChange({...b,angular});else if(axis==='0'||axis==='1'||axis==='2')onChange({...b,angular:{...angular,hingeAxis:Number(axis) as 0|1|2,...(motor?{motor}:{}),...(limits?{limits}:{})}});}}><option value="pin">Free rotation pin</option><option value="0">Hinge X</option><option value="1">Hinge Y</option><option value="2">Hinge Z</option></select></label>{b.angular.hingeAxis!==undefined&&<><HingeTravel value={b.angular.limits} onChange={limits=>{if(!b.angular)return;const {limits:prior,...angular}=b.angular;onChange({...b,angular:{...angular,...(limits?{limits}:{})}});}}/><HingeMotorSettings value={b.angular.motor} limits={b.angular.limits} onChange={motor=>{if(!b.angular)return;const {motor:prior,...angular}=b.angular;onChange({...b,angular:{...angular,...(motor?{motor}:{})}});}}/></>}<p className="hint">Local attachment offset from the body center in scene units. Its starting world position stays fixed during play.</p>{b.angular.pin.map((n,i)=><label key={i}>{['Pin X','Pin Y','Pin Z'][i]}<input type="number" min="-20" max="20" step=".1" value={n} onChange={e=>{const v=e.target.valueAsNumber;if(b.angular?.pin&&Number.isFinite(v)&&Math.abs(v)<=20){const pin=[...b.angular.pin] as Vec3;pin[i]=v;onChange({...b,angular:{...b.angular,pin}});}}}/></label>)}</>}
+ {b.angular.pin&&<><label>Joint type<select value={b.angular.hingeAxis===undefined?'pin':String(b.angular.hingeAxis)} onChange={e=>{if(!b.angular)return;const {hingeAxis,motor,limits,...angular}=b.angular;const axis=e.target.value;if(axis==='pin')onChange({...b,angular});else if(axis==='0'||axis==='1'||axis==='2')onChange({...b,angular:{...angular,hingeAxis:Number(axis) as 0|1|2,...(motor?{motor}:{}),...(limits?{limits}:{})}});}}><option value="pin">Free rotation pin</option><option value="0">Hinge X</option><option value="1">Hinge Y</option><option value="2">Hinge Z</option></select></label>{b.angular.hingeAxis!==undefined&&<><HingeTravel value={b.angular.limits} onChange={limits=>{if(!b.angular)return;const {limits:prior,...angular}=b.angular;onChange({...b,angular:{...angular,...(limits?{limits}:{})}});}}/><HingeMotorSettings value={b.angular.motor} limits={b.angular.limits} counterKeys={counterKeys} onChange={motor=>{if(!b.angular)return;const {motor:prior,...angular}=b.angular;onChange({...b,angular:{...angular,...(motor?{motor}:{})}});}}/></>}<p className="hint">Local attachment offset from the body center in scene units. Its starting world position stays fixed during play.</p>{b.angular.pin.map((n,i)=><label key={i}>{['Pin X','Pin Y','Pin Z'][i]}<input type="number" min="-20" max="20" step=".1" value={n} onChange={e=>{const v=e.target.valueAsNumber;if(b.angular?.pin&&Number.isFinite(v)&&Math.abs(v)<=20){const pin=[...b.angular.pin] as Vec3;pin[i]=v;onChange({...b,angular:{...b.angular,pin}});}}}/></label>)}</>}
  </fieldset>}
  <button onClick={()=>onChange(structuredClone(defaultBody))}>Reset dynamic body</button></fieldset>;
 }
@@ -57,7 +70,7 @@ function HingeTravel({value,onChange}:{value?:{minDegrees:number;maxDegrees:numb
  </fieldset>;
 }
 
-function HingeMotorSettings({value,limits,onChange}:{value?:HingeMotor;limits?:AngularSettings['limits'];onChange:(motor?:HingeMotor)=>void}){
+function HingeMotorSettings({value,limits,counterKeys,onChange}:{value?:HingeMotor;limits?:AngularSettings['limits'];counterKeys:readonly string[];onChange:(motor?:HingeMotor)=>void}){
  const mode=value&&'targetDegrees' in value?'angle':'speed';
  function changeMode(next:string){
   if(next==='speed')onChange({speed:2,maxTorque:value?.maxTorque??10});
@@ -75,7 +88,7 @@ function HingeMotorSettings({value,limits,onChange}:{value?:HingeMotor;limits?:A
    {limits&&(value.targetDegrees<limits.minDegrees||value.targetDegrees>limits.maxDegrees)&&
     <p className="hint" role="status">Travel limits set the effective target to {Math.max(limits.minDegrees,Math.min(limits.maxDegrees,value.targetDegrees))}°.</p>}
    {number('Motor speed limit (rad/s)',value.maxSpeed,.1,20,maxSpeed=>onChange({...value,maxSpeed}))}
-   <HingeCounterSettings value={value.counterTarget} limits={limits} onChange={counterTarget=>{
+   <HingeCounterSettings value={value.counterTarget} limits={limits} counterKeys={counterKeys} onChange={counterTarget=>{
     const {counterTarget:prior,...motor}=value;
     onChange({...motor,...(counterTarget?{counterTarget}:{})});
    }}/></>)}
@@ -84,12 +97,17 @@ function HingeMotorSettings({value,limits,onChange}:{value?:HingeMotor;limits?:A
 }
 
 
-function HingeCounterSettings({value,limits,onChange}:{value?:HingeCounterTarget;limits?:AngularSettings['limits'];onChange:(target?:HingeCounterTarget)=>void}){
+function HingeCounterSettings({value,limits,counterKeys,onChange}:{value?:HingeCounterTarget;limits?:AngularSettings['limits'];counterKeys:readonly string[];onChange:(target?:HingeCounterTarget)=>void}){
  const clamped=value&&limits?Math.max(limits.minDegrees,Math.min(limits.maxDegrees,value.targetDegrees)):value?.targetDegrees;
  return <fieldset><legend>Alternate hinge target</legend>
   <label><input type="checkbox" checked={!!value} onChange={e=>onChange(e.target.checked?{condition:{key:'keys',comparison:'gte',value:1},targetDegrees:90}:undefined)}/> Switch target using a counter</label>
   {value&&<>
    <p className="hint">Set the counter in Gameplay Studio. The hinge uses this alternate angle when the condition matches, otherwise it returns to the regular angle.</p>
+   {counterKeys.length>0&&<label>Use a level rule’s counter<select value={counterKeys.includes(value.condition.key)?value.condition.key:''} onChange={event=>{
+    const key=event.target.value;if(key!==value.condition.key&&counterKeys.includes(key))onChange({...value,condition:{...value.condition,key}});
+   }}>
+    <option value="" disabled>Choose a counter</option>{counterKeys.map(key=><option value={key} key={key}>{key}</option>)}
+   </select></label>}
    <label>Hinge counter<input value={value.condition.key} maxLength={32} onChange={e=>{const key=e.target.value;if(validCounterKey(key))onChange({...value,condition:{...value.condition,key}});}}/></label>
    <label>Hinge counter comparison<select value={value.condition.comparison} onChange={e=>onChange({...value,condition:{...value.condition,comparison:e.target.value as CounterCondition['comparison']}})}><option value="gte">At least</option><option value="lte">At most</option><option value="eq">Equals</option></select></label>
    <label>Hinge counter threshold<input type="number" min="-1000000" max="1000000" step="1" value={value.condition.value} onChange={e=>{const threshold=e.target.valueAsNumber;if(Number.isInteger(threshold)&&Math.abs(threshold)<=1e6)onChange({...value,condition:{...value.condition,value:threshold}});}}/></label>
