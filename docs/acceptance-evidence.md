@@ -193,3 +193,7 @@ No new completion percentage is assigned. Open gates include physical GPU/mobile
 ### Compressed backup recovery check
 
 The editor’s compressed backup preview offers a plain JSON download only after the bundle checksum and project validation pass. This is a normalized project document, not the original compressed bytes. It does not open the project or modify local history. In the browser regression, a corrupted checksum blocks the action, an intervening workspace edit blocks opening in place but not downloading, and the downloaded JSON opens in an independent workspace. This is local portability evidence only, not a cloud restore or migration sign-off.
+
+
+### Keyboard continuity during offline HTML export
+The offline campaign and current-level HTML export controls remain focusable during packaging without accepting duplicate actions. The header announces preparation and download start, but does not claim that the browser saved a file. The real player-asset fault and retry regression verifies keyboard focus, a separate project JSON export during packaging, and offline playback of the downloaded HTML. This is not hosted deployment evidence.
