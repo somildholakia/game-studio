@@ -68,3 +68,36 @@ test('CLI distinguishes accepted timing, unmet targets and malformed or oversize
   assert.equal(result.status,2);assert.match(result.stderr,/exceeds 16 KiB/);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('paired CLI binds both independent captures and requires both timing profiles to pass',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'device-pair-preflight-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const desktop=join(dir,'desktop.json'),compact=join(dir,'compact.json');
+ const script=fileURLToPath(new URL('./device-profile-preflight.mjs',import.meta.url));
+ const save=async(path,value)=>{
+  const bytes=JSON.stringify(value);
+  await writeFile(path,bytes);
+  return createHash('sha256').update(bytes).digest('hex');
+ };
+ const a=await save(desktop,report()),b=await save(compact,report(.5,50));
+ const run=(...args)=>spawnSync(process.execPath,[script,'pair',...args],{encoding:'utf8',timeout:5000});
+ let result=run(desktop,a,compact,b);
+ assert.equal(result.status,0);
+ const receipt=JSON.parse(result.stdout);
+ assert.equal(receipt.status,'both-timing-targets-met');
+ assert.deepEqual([receipt.desktop.reportSha256,receipt.compact.reportSha256],[a,b]);
+ assert.equal(receipt.desktop.expectedDigestMatched,true);assert.equal(receipt.compact.expectedDigestMatched,true);
+ // Correct digests with the wrong profile files are not timing evidence.
+ result=run(compact,b,desktop,a);assert.equal(result.status,1);
+ assert.deepEqual(JSON.parse(result.stdout).desktop.reasons,['wrong-render-profile']);
+ // Missing and valid-but-wrong digests never produce a partial receipt.
+ result=run(desktop,a,compact);assert.equal(result.status,2);assert.match(result.stderr,/Usage:/);assert.equal(result.stdout,'');
+ result=run(desktop,b,compact,a);assert.equal(result.status,2);assert.match(result.stderr,/SHA-256 mismatch/);assert.equal(result.stdout,'');
+ result=run(desktop,a,compact,a);assert.equal(result.status,2);assert.match(result.stderr,/SHA-256 mismatch/);assert.equal(result.stdout,'');
+ const slower=await save(compact,report(.5,51,9));
+ result=run(desktop,a,compact,slower);assert.equal(result.status,1);
+ assert.deepEqual(JSON.parse(result.stdout).compact.reasons,['frame-p95-over-target','simulation-p95-over-target']);
+ const slowerDesktop=await save(desktop,report(1,34,9));
+ result=run(desktop,slowerDesktop,compact,slower);assert.equal(result.status,1);
+ assert.deepEqual(JSON.parse(result.stdout).desktop.reasons,['frame-p95-over-target','simulation-p95-over-target']);
+});
