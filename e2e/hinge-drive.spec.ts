@@ -108,9 +108,8 @@ test('collect a key to drive a counter-controlled hinge in editor and offline ex
  await expect(warning).toHaveCount(1);
  await inspectorTabs.getByRole('button',{name:'Object',exact:true}).click();
  const counter=(b:string)=>motor.getByLabel(b,{exact:true});
- const pick=counter('Use a level rule’s counter');
- await expect(pick.getByRole('option',{name:'brass_key',exact:true})).toHaveCount(1);
- await expect(pick.getByRole('option',{name:'invalid_key',exact:true})).toHaveCount(0);
+ const pick=motor.getByRole('combobox',{name:'Use a level rule’s counter',exact:true});
+ await expect(pick.locator('option')).toHaveText(['Choose a counter','brass_key']);
  await expect(pick).toHaveValue('');
  await pick.selectOption('brass_key');
  await expect(counter('Hinge counter')).toHaveValue('brass_key');
