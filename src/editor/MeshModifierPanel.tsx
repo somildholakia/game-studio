@@ -2,7 +2,8 @@ import {useEffect,useRef,useState} from 'react';
 import {readMeshModifierState,readModifierSteps,type MeshModifierState,type MeshModifier,type BoxMode} from '../core/meshModifiers';
 import type {MeshData} from '../core/mesh';
 export function MeshModifierPanel({mesh,value,sources,onChange}:{mesh:MeshData;value?:MeshModifierState;sources:{id:string;name:string;steps:MeshModifier[]}[];onChange:(mesh:MeshData,state?:MeshModifierState)=>void}){
- const [draft,writeDraft]=useState(JSON.stringify(value?.steps??[{kind:'subdivide'}],null,2)),[error,setError]=useState('');
+ const appliedDraft=JSON.stringify(value?.steps??[{kind:'subdivide'}],null,2);
+ const [draft,writeDraft]=useState(appliedDraft),[error,setError]=useState('');
  const source=value?.source??mesh;
  const [sourceId,setSourceId]=useState('');
  const donor=sources.find(item=>item.id===sourceId);
@@ -11,6 +12,12 @@ export function MeshModifierPanel({mesh,value,sources,onChange}:{mesh:MeshData;v
 
  const [checked,setChecked]=useState<{source:MeshData;vertices:number;triangles:number}|null>(null);
  const setDraft=(next:string)=>{writeDraft(next);setChecked(null);setError('');};
+ const canDiscard=draft!==appliedDraft||checked!==null||error!=='';
+ function discardDraft(){
+  if(!canDiscard)return;
+  stackInput.current?.focus({preventScroll:true});
+  setDraft(appliedDraft);
+ }
  function runDraft(apply:boolean){
   setChecked(null);setError('');
   try{
@@ -23,7 +30,7 @@ export function MeshModifierPanel({mesh,value,sources,onChange}:{mesh:MeshData;v
  const setSteps=(next:MeshModifier[])=>setDraft(JSON.stringify(next,null,2));
  const update=(index:number,step:MeshModifier)=>{if(steps)setSteps(steps.map((v,i)=>i===index?step:v));};
  const move=(index:number,direction:-1|1)=>{if(!steps)return;const next=[...steps],target=index+direction;if(target<0||target>=next.length)return;[next[index],next[target]]=[next[target],next[index]];if(next.some((v,i)=>v.kind==='box-boolean'&&i!==0))return;setSteps(next);};
- useEffect(()=>{writeDraft(JSON.stringify(value?.steps??[{kind:'subdivide'}],null,2));setChecked(null);setError('');},[value]);
+ useEffect(()=>{writeDraft(appliedDraft);setChecked(null);setError('');},[value,appliedDraft]);
  return <fieldset><legend>Model Studio · Non-destructive modifiers</legend>
  <p className="hint">Keep the source mesh while applying up to four ordered steps. Subdivide, smooth, mirror or use a box Boolean first on the standard cuboid. Bake to edit the result directly; remove to restore the source.</p>
  {sources.length>0&&<details><summary>Reuse an applied modifier stack</summary>
@@ -40,9 +47,9 @@ export function MeshModifierPanel({mesh,value,sources,onChange}:{mesh:MeshData;v
  <div className="tools"><button disabled={steps.length>=4} onClick={()=>setSteps([...steps!,{kind:'subdivide'}])}>Add subdivision step</button><button disabled={steps.length>=4} onClick={()=>setSteps([...steps!,{kind:'smooth'}])}>Add smoothing step</button><button disabled={steps.length>=4} onClick={()=>setSteps([...steps!,{kind:'mirror',axis:0}])}>Add mirror step</button><button disabled={steps.length>=4||steps.some(s=>s.kind==='box-boolean')} onClick={()=>setSteps([{kind:'box-boolean',mode:'difference',center:[.5,0,0],size:[1,1,2]},...steps!])}>Insert box Boolean</button></div></fieldset>}
  <label>Modifier stack JSON<textarea ref={stackInput} rows={7} maxLength={8000} value={draft} onChange={e=>setDraft(e.target.value)}/></label>
  <div className="tools"><button onClick={()=>setDraft(JSON.stringify([{kind:'subdivide'}],null,2))}>Subdivision example</button><button onClick={()=>setDraft(JSON.stringify([{kind:'box-boolean',mode:'difference',center:[.5,0,0],size:[1,1,2]}],null,2))}>Box cut example</button>
- <button type="button" onClick={()=>runDraft(false)}>Check modifier draft</button><button onClick={()=>runDraft(true)}>Apply modifier stack</button>
+ <button type="button" onClick={()=>runDraft(false)}>Check modifier draft</button><button type="button" disabled={!canDiscard} onClick={discardDraft}>Discard modifier draft</button><button onClick={()=>runDraft(true)}>Apply modifier stack</button>
  <button disabled={!value} onClick={()=>onChange(mesh)}>Bake modifier stack</button><button disabled={!value} onClick={()=>{if(value)onChange(value.source);}}>Remove modifier stack</button></div>
- <p className="hint">Check the draft’s vertex and triangle counts without changing the mesh. Use Apply to commit it.</p>
+ <p className="hint">Check the draft’s vertex and triangle counts without changing the mesh. Use Apply to commit it. Discard returns to the applied steps, or the starter example if no stack is applied.</p>
  {checked?.source===source&&<p role="status">Draft: {source.vertices.length} vertices · {source.triangles.length} triangles → {checked.vertices} vertices · {checked.triangles} triangles. No changes applied.</p>}
  {value&&<p data-testid="modifier-summary">Source {value.source.vertices.length} vertices · {value.source.triangles.length} triangles; evaluated {mesh.vertices.length} vertices · {mesh.triangles.length} triangles. {value.steps.length} active steps.</p>}
  {error&&<p role="alert">{error}</p>}
