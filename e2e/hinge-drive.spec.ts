@@ -113,7 +113,7 @@ test('collect a key to drive a counter-controlled hinge in editor and offline ex
  await expect(pick).toHaveValue('');
  await pick.selectOption('brass_key');
  await expect(counter('Hinge counter')).toHaveValue('brass_key');
- await expect(counter('Hinge counter comparison')).toHaveValue('eq');
+ await expect(motor.getByRole('combobox',{name:'Hinge counter comparison',exact:true})).toHaveValue('eq');
  await expect(counter('Hinge counter threshold')).toHaveValue('1');
  await expect(counter('Alternate target angle (degrees)')).toHaveValue('100');
  await expect(warning).toHaveCount(0);
