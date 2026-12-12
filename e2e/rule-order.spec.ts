@@ -1,0 +1,148 @@
+import {expect,test} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+import {treasureTemplate} from '../src/core/templates';
+import type {Project} from '../src/core/project';
+import type {Rule} from '../src/runtime/rules';
+
+test('move an event rule directly and change the order of real gameplay outcomes',async({page})=>{
+ const award:Rule={id:'award',event:'start',minScore:0,condition:{key:'ready',comparison:'eq',value:1},action:{kind:'score',amount:7}};
+ const filler:Rule={id:'later',event:'collect',minScore:0,once:true,action:{kind:'message',text:'Found it'}};
+ const setup:Rule={id:'setup',event:'start',minScore:0,action:{kind:'counter',key:'ready',mode:'set',amount:1}};
+ const fixture={...treasureTemplate(),logic:{autoWin:true,rules:[award,filler,setup]}};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'rule-order.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const play=page.getByRole('button',{name:'▶ Play',exact:true}),stop=page.getByRole('button',{name:'■ Stop',exact:true});
+ const assertScore=async(score:number)=>{
+  await play.click();await expect(page.locator('.game-hud')).toContainText('Score: '+score);await stop.click();
+ };
+ const panel=page.getByRole('group',{name:'Gameplay Studio · Events',exact:true});
+ const control=panel.getByText('Move a rule to a position',{exact:true});
+ await control.focus({timeout:5000});await page.keyboard.press('Enter');
+ const rule=panel.getByRole('combobox',{name:'Rule to move',exact:true}),position=panel.getByRole('combobox',{name:'New rule position',exact:true});
+ const move=panel.getByRole('button',{name:'Move rule',exact:true});
+ await assertScore(0);
+ await rule.selectOption('setup');
+ await position.selectOption('3');
+ await expect(move).toBeDisabled();
+ await position.selectOption('1');
+ await move.focus();await page.keyboard.press('Enter');
+ await expect(position).toBeFocused();
+ await assertScore(7);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await assertScore(0);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();await assertScore(7);
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();await assertScore(7);
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ expect(saved.logic?.rules).toEqual([setup,award,filler]);
+});
+
+test('keyboard rule arrows preserve focus on the moved rule through both ends',async({page})=>{
+ const buildRule=(id:string,text:string):Rule=>({id,event:'collect',minScore:0,action:{kind:'message',text}});
+ const rules=[buildRule('first','First'),buildRule('middle','Middle'),buildRule('last','Last')];
+ const fixture={...treasureTemplate(),logic:{autoWin:true,rules}};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'keyboard-rules.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const panel=page.getByRole('group',{name:'Gameplay Studio · Events',exact:true});
+ const row=(position:number)=>panel.getByRole('group',{name:'Rule '+position,exact:true});
+ const last=()=>panel.getByRole('group',{name:/^Rule [123]$/}).filter({has:page.getByRole('textbox',{name:'Message'}).and(page.locator('input[value=Last]'))});
+ const up=last().getByRole('button',{name:'Move up',exact:true}),down=last().getByRole('button',{name:'Move down',exact:true});
+ await up.focus();
+ await page.keyboard.press('Enter');
+ await expect(row(2).getByRole('textbox',{name:'Message'})).toHaveValue('Last');
+ await expect(up).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(row(1)).toBeFocused();
+ await page.keyboard.press('Tab');
+ await expect(row(1).getByRole('combobox',{name:'When'})).toBeFocused();
+ await down.focus();
+ await page.keyboard.press('Space');
+ await expect(down).toBeFocused();
+ await page.keyboard.press('Space');
+ await expect(row(3)).toBeFocused();
+ await expect(row(3).getByRole('textbox',{name:'Message'})).toHaveValue('Last');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(row(2).getByRole('textbox',{name:'Message'})).toHaveValue('Last');
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await expect(row(2).getByRole('textbox',{name:'Message'})).toHaveValue('Last');
+});
+
+test('keyboard deletion keeps focus in Gameplay Studio and affects actual play',async({page})=>{
+ const rules:Rule[]=[7,11,13].map(amount=>({id:'score-'+amount,event:'start',minScore:0,action:{kind:'score',amount}}));
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'rule-delete.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...treasureTemplate(),logic:{autoWin:true,rules}}))});
+ const panel=page.getByRole('group',{name:'Gameplay Studio · Events',exact:true});
+ const row=(position:number)=>panel.getByRole('group',{name:'Rule '+position,exact:true});
+ const remove=async(position:number,key:string)=>{
+  await row(position).getByRole('button',{name:'Delete rule',exact:true}).focus();
+  await page.keyboard.press(key);
+ };
+ await remove(2,'Enter');
+ await expect(row(2)).toBeFocused();
+ await expect(row(2).getByRole('spinbutton',{name:'Amount',exact:true})).toHaveValue('13');
+ await page.keyboard.press('Tab');
+ await expect(row(2).getByRole('combobox',{name:'When',exact:true})).toBeFocused();
+ await remove(2,'Space');
+ await expect(row(1)).toBeFocused();
+ await remove(1,'Enter');
+ await expect(panel.getByRole('button',{name:'+ Add event rule',exact:true})).toBeFocused();
+ const score=async(value:number)=>{
+  await page.getByRole('button',{name:'▶ Play',exact:true}).click();
+  await expect(page.locator('.game-hud')).toContainText('Score: '+value);
+  await page.getByRole('button',{name:'■ Stop',exact:true}).click();
+ };
+ await score(0);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await score(7);
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await score(7);
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ expect(saved.logic?.rules).toEqual([rules[0]]);
+});
+
+test('keyboard rule creation focuses the exact new rule and preserves real gameplay and export',async({page})=>{
+ const award:Rule={id:'award',event:'start',minScore:0,action:{kind:'score',amount:7}};
+ const other:Rule={...award,id:'identical-controls'};
+ const fixture={...treasureTemplate(),logic:{autoWin:true,rules:[award,other]}};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'rule-creation.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const panel=page.getByRole('group',{name:'Gameplay Studio · Events',exact:true});
+ const row=(position:number)=>panel.getByRole('group',{name:'Rule '+position,exact:true});
+ const play=page.getByRole('button',{name:'▶ Play',exact:true}),stop=page.getByRole('button',{name:'■ Stop',exact:true});
+ async function checkScore(score:number){
+  await play.click(); await expect(page.locator('.game-hud')).toContainText('Score: '+score); await stop.click();
+ }
+ const duplicate=row(1).getByRole('button',{name:'Duplicate rule'});
+ await duplicate.focus(); await page.keyboard.press('Enter');
+ await expect(row(2)).toBeFocused();
+ await page.keyboard.press('Tab'); await expect(row(2).getByRole('combobox',{name:'When'})).toBeFocused();
+ await row(2).getByRole('spinbutton',{name:'Amount',exact:true}).fill('9');
+ await expect(row(3).getByRole('spinbutton',{name:'Amount',exact:true})).toHaveValue('7');
+ await checkScore(23);
+ const add=panel.getByRole('button',{name:'+ Add event rule',exact:true});
+ await add.focus(); await page.keyboard.press('Space');
+ await expect(row(4)).toBeFocused();
+ await page.keyboard.press('Tab'); await expect(row(4).getByRole('combobox',{name:'When'})).toBeFocused();
+ const undo=page.getByRole('button',{name:'Undo',exact:true});
+ await undo.click(); await expect(row(4)).toHaveCount(0);
+ await checkScore(23);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(row(4).getByRole('combobox',{name:'When'})).toHaveValue('collect');
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ const rules=saved.logic!.rules;
+ expect(rules).toHaveLength(4);
+ expect(new Set(rules.map(rule=>rule.id)).size).toBe(4);
+ expect(rules[0]).toEqual(award);
+ expect(rules[2]).toEqual(other);
+ expect(rules[1].action).toEqual({kind:'score',amount:9});
+ expect(rules[3].event).toBe('collect');
+});
