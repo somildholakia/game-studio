@@ -57,7 +57,7 @@ A replication/recovery operation now refuses missing or empty source tenant hist
 
 ### Read-after-restore acceptance
 
-The opt-in three-bucket drill pins recovery to the verified replica manifest digest before accessing the replacement. It verifies that replicated manifests match, reopens the replacement store through a fresh reader, lists the expected three revisions and checks every revision’s digest and exact synthetic bytes. An acknowledged but missing restored head fails the drill. The same evidence path runs against independent in-memory adapters in CI; it is not live-cloud evidence. Existing opt-in, isolated bucket and cleanup requirements still apply.
+The opt-in three-bucket drill pins recovery to the verified replica manifest digest before accessing the replacement. It verifies that replicated manifests match, reopens the replacement store through a fresh reader, lists the expected three revisions and checks every revision’s digest and exact synthetic bytes. An acknowledged but missing restored head fails the drill. The same evidence path runs against independent in-memory adapters in CI; it is not live-cloud evidence. Existing opt-in, isolated bucket and cleanup requirements still apply. Successful receipts include monotonic `replicationMs` from synthetic copy through replica verification, and `recoveryThroughReadbackMs` from replica recovery through reopening all restored revisions. They exclude seeding, failure detection, infrastructure provisioning, traffic switch and cleanup. These are observations for that drill, not production RPO/RTO evidence; a failed drill still produces no success receipt.
 
 ### Verified private writes and uncertainty recovery
 
