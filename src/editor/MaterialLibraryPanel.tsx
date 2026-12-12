@@ -4,6 +4,7 @@ import {downloadJson} from './projectDownload';
 import {applyMaterial,builtInMaterials,captureMaterial,decodePortableMaterialPreset,duplicateMaterialPreset,MAX_MATERIAL_PRESETS,MAX_PORTABLE_MATERIAL_BYTES,portableMaterialPreset,readMaterialLibrary,renameMaterialPreset,updateMaterialPreset,type MaterialPreset} from '../core/materialLibrary';
 export function MaterialLibraryPanel({entity,presets,onApply,onChange,onError}:{entity:Entity;presets:MaterialPreset[];onApply:(e:Entity)=>void;onChange:(p:MaterialPreset[])=>void;onError:(message:string)=>void}){
  const [name,setName]=useState('');
+ const nameInput=useRef<HTMLInputElement>(null),presetRows=useRef(new Map<string,HTMLDivElement>());
  const [pendingPreset,setPendingPreset]=useState<MaterialPreset|null>(null),[transferError,setTransferError]=useState(''),[importBusy,setImportBusy]=useState(false);
  const transferInput=useRef<HTMLInputElement>(null),importing=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -53,11 +54,21 @@ export function MaterialLibraryPanel({entity,presets,onApply,onChange,onError}:{
    onChange(next);setSelected(draft.trim());setDraft('');setRenameError('');
   }catch(error){setRenameError(error instanceof Error?error.message:String(error));}
  }
+ function deletePreset(preset:MaterialPreset,trigger:HTMLButtonElement){
+  const index=presets.indexOf(preset);
+  if(index<0)return;
+  if(document.activeElement===trigger){
+   const neighbor=presets[index+1]??presets[index-1];
+   const target=(neighbor&&presetRows.current.get(neighbor.name))||nameInput.current;
+   target?.focus({preventScroll:true});
+  }
+  onChange(presets.filter(x=>x!==preset));
+ }
  const safe=(f:()=>void)=>{try{f();}catch(e){onError(e instanceof Error?e.message:String(e));}};
  return <fieldset disabled={entity.kind==='model'}><legend>Material library</legend>
  <p className="hint">Apply a built-in or saved material to this object. Copies are independent; edits do not change the library.</p>
  <div className="tools">{builtInMaterials.map(p=><button key={p.name} onClick={()=>safe(()=>onApply(applyMaterial(entity,p)))}>Apply {p.name}</button>)}</div>
- <label>Preset name<input maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>
+ <label>Preset name<input ref={nameInput} maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>
  <button disabled={!name.trim()||presets.length>=MAX_MATERIAL_PRESETS||!!entity.material?.imageTexture||!!entity.shader} onClick={()=>safe(()=>{onChange(readMaterialLibrary([...presets,captureMaterial(name,entity)]));setName('');})}>Save current material</button>
  {entity.shader&&<p className="hint">Restore PBR before saving a preset. Applying a saved material replaces the graph.</p>}{entity.material?.imageTexture&&<p className="hint">Image textures are not supported in saved material presets.</p>}
  <p>{presets.length} / {MAX_MATERIAL_PRESETS} saved materials</p>
@@ -97,6 +108,6 @@ export function MaterialLibraryPanel({entity,presets,onApply,onChange,onError}:{
   <p className="hint">Adds one saved preset without painting an object or replacing another saved name.</p>
   {transferError&&<p role="alert">{transferError}</p>}
  </details>
- {presets.map(p=><div key={p.name} className="tools"><button onClick={()=>safe(()=>onApply(applyMaterial(entity,p)))}>Apply saved {p.name}</button><button type="button" onClick={()=>safe(()=>downloadJson(portableMaterialPreset(p),'game-studio-material-preset.json'))}>Download saved {p.name}</button><button onClick={()=>onChange(presets.filter(x=>x.name!==p.name))}>Delete saved {p.name}</button></div>)}
+ {presets.map(p=><div key={p.name} className="tools" role="group" aria-label={'Saved material '+p.name} tabIndex={-1} ref={node=>{if(node)presetRows.current.set(p.name,node);else presetRows.current.delete(p.name);}}><button onClick={()=>safe(()=>onApply(applyMaterial(entity,p)))}>Apply saved {p.name}</button><button type="button" onClick={()=>safe(()=>downloadJson(portableMaterialPreset(p),'game-studio-material-preset.json'))}>Download saved {p.name}</button><button type="button" onClick={e=>deletePreset(p,e.currentTarget)}>Delete saved {p.name}</button></div>)}
  </fieldset>;
 }
