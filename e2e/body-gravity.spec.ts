@@ -92,3 +92,39 @@ test('reuse only body translation and contacts without importing a donor hinge',
  await page.context().setOffline(true);await page.goto(pathToFileURL(path).href);
  await cross('#hud','Level complete!');
 });
+
+test('reset one dynamic body in a single keyboard edit without changing its geometry or neighbor',async({page})=>{
+ const body={...defaultBody,mass:15,friction:7,restitution:.5,gravityScale:.3,
+  velocity:[1,0,2] as [number,number,number],
+  angular:{velocity:[0,.4,0] as [number,number,number],damping:.7,pin:[2,3,4] as [number,number,number],hingeAxis:1 as const,
+   limits:{minDegrees:-45,maxDegrees:80},motor:{targetDegrees:28,maxSpeed:3,maxTorque:14}}};
+ const target={...entity('box'),name:'Reset test body',role:'dynamic' as const,position:[2,3,4] as [number,number,number],
+  rotation:[0,1,0] as [number,number,number],scale:[2,1,1] as [number,number,number],body};
+ const neighbor={...entity('sphere'),name:'Neighbor body',role:'dynamic' as const,body:{...defaultBody,mass:3}};
+ const fixture:Project={version:1,name:'Reset body fixture',entities:[target,neighbor]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'body-reset.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const object=page.getByRole('button',{name:'Reset test body dynamic',exact:true});
+ await object.click();
+ const panel=page.getByRole('group',{name:'Dynamic body',exact:true});
+ const reset=panel.getByRole('button',{name:'Reset body settings',exact:true});
+ const mass=panel.getByLabel('Mass',{exact:true});
+ const angular=panel.getByLabel('Enable angular dynamics',{exact:true});
+ const snapshot=async()=>{
+  const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+  return JSON.parse(await readFile((await (await pending).path())!,'utf8')) as Project;
+ };
+ await expect(mass).toHaveValue('15');await expect(angular).toBeChecked();
+ await reset.focus();await page.keyboard.press('Enter');
+ await expect(reset).toBeFocused();await expect(reset).toBeDisabled();
+ await expect(mass).toHaveValue('1');await expect(angular).not.toBeChecked();
+ await page.keyboard.press('Space');
+ expect((await snapshot()).entities).toEqual([{...target,body:defaultBody},neighbor]);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(mass).toHaveValue('15');await expect(angular).toBeChecked();
+ expect((await snapshot()).entities).toEqual(fixture.entities);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();await object.click();
+ await expect(reset).toBeDisabled();
+ expect((await snapshot()).entities).toEqual([{...target,body:defaultBody},neighbor]);
+});

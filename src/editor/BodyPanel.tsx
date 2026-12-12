@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useId,useState} from 'react';
 import {defaultBody,MAX_BODY_GRAVITY_SCALE,readBody,validBodyGravityScale,type AngularSettings,type BodySettings,type HingeCounterTarget,type HingeMotor} from '../runtime/bodies';
 import {validCounterKey,type CounterCondition} from '../runtime/rules';
 import type {Entity,Vec3} from '../core/project';
@@ -16,6 +16,8 @@ export function BodyPanel({value,sources,onChange}:{value?:BodySettings;sources:
  const source=donors.find(entity=>entity.id===sourceId);
  const names=new Map<string,number>();donors.forEach(entity=>names.set(entity.name,(names.get(entity.name)??0)+1));
  const current=readBody(b),sourceBody=source?copyBodyScope(current,readBody(source.body),scope):undefined;
+ const resetHint=useId();
+ const defaults=readBody(defaultBody),canReset=JSON.stringify(current)!==JSON.stringify(defaults);
  const canApply=!!sourceBody&&JSON.stringify(sourceBody)!==JSON.stringify(current);
  return <fieldset><legend>Dynamic body</legend><p className="hint">Gravity, translation, collision, bounce, contact friction and player pushing. Friction controls ground damping and dynamic contact friction. Optional angular contacts use inertia, quaternion rotation and bounded collision checks. Conservative box bounds; optional world-point pin or single-axis world hinge.</p>
  {donors.length>0&&<><label>Copy body settings from<select value={source?.id??''} onChange={e=>setSourceId(e.target.value)}>
@@ -26,6 +28,8 @@ export function BodyPanel({value,sources,onChange}:{value?:BodySettings;sources:
  </select></label><button type="button" aria-disabled={!canApply} onClick={()=>{if(canApply&&sourceBody)onChange(sourceBody);}}>Apply copied body settings</button>
  <p className="hint" aria-live="polite">{sourceBody&&!canApply?'This body already has those settings.':scope==='translation'?'Copies mass, bounce, friction, gravity and initial velocity. Angular settings and joints stay unchanged.':scope==='angular'?'Copies the angular settings and joint, including when the source has none. Translation and contacts stay unchanged.':'Copies physics settings, including any hinge. The recipient keeps its own geometry, position, rotation, and role.'}</p></>}
 
+ <button type="button" aria-disabled={!canReset} aria-describedby={resetHint} onClick={()=>{if(canReset)onChange(defaults);}}>Reset body settings</button>
+ <p id={resetHint} className="hint">{canReset?'Restores default body physics, including removing its joint or motor. The object stays where it is. Use Undo to recover previous settings.':'This body already uses the default settings.'}</p>
  {fields.map(([key,label,min,max,step])=><label key={key}>{label}<input type="number" min={min} max={max} step={step} value={b[key]} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n)&&n>=min&&n<=max)onChange({...b,[key]:n});}}/></label>)}
  <label>Body gravity multiplier<input type="number" min="0" max={MAX_BODY_GRAVITY_SCALE} step="any" value={b.gravityScale??1} onChange={e=>{
   const n=e.target.valueAsNumber;if(!validBodyGravityScale(n))return;
