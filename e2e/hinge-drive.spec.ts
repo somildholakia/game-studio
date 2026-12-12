@@ -73,7 +73,7 @@ test('author a hinge angle drive, then see the lever move in editor and offline 
 });
 
 
-test('collect a key to drive a counter-controlled hinge in editor and offline export',async({page},testInfo)=>{
+test('rename a counter-controlled hinge, then collect a key in editor and offline export',async({page},testInfo)=>{
  test.setTimeout(90000);
  const fixture={version:1,name:'Key and lever',entities:[
   {id:'player',kind:'box',name:'Player',position:[0,.75,-1],rotation:[0,0,0],scale:[1,1,1],color:'#6688bb',role:'player'},
@@ -106,11 +106,23 @@ test('collect a key to drive a counter-controlled hinge in editor and offline ex
  await rule.getByLabel('Do').selectOption('counter');
  await rule.getByLabel('Counter name',{exact:true}).fill('brass_key');
  await expect(warning).toHaveCount(0);
+ const studio=page.getByRole('group',{name:'Gameplay Studio · Events',exact:true});
+ await studio.getByText('Rename a counter in this level',{exact:true}).click();
+ await studio.getByRole('combobox',{name:'Counter to rename',exact:true}).selectOption('brass_key');
+ await studio.getByLabel('New counter name',{exact:true}).fill('lever_pass');
+ await studio.getByRole('button',{name:'Rename counter',exact:true}).click();
+ await expect(rule.getByLabel('Counter name',{exact:true})).toHaveValue('lever_pass');
  await inspectorTabs.getByRole('button',{name:'Object',exact:true}).click();
+ const hingeKey=motor.getByLabel('Hinge counter',{exact:true});
+ await expect(hingeKey).toHaveValue('lever_pass');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(hingeKey).toHaveValue('brass_key');
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(hingeKey).toHaveValue('lever_pass');
  await expect(motor).toContainText('effective alternate target to 90°');
  await expect(page.locator('footer')).toContainText('Saved on this device');
  await page.reload();await lever.click();
- await expect(motor.getByLabel('Hinge counter',{exact:true})).toHaveValue('brass_key');
+ await expect(hingeKey).toHaveValue('lever_pass');
  await expect(motor.getByLabel('Hinge counter comparison')).toHaveValue('eq');
  await expect(motor.getByLabel('Alternate target angle (degrees)',{exact:true})).toHaveValue('100');
  const seeClosed=async(canvas:Locator,hud:Locator)=>{
