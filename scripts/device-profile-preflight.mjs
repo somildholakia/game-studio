@@ -44,10 +44,8 @@ export function checkDeviceTiming(report,profile){
  };
 }
 
-async function main(){
- const [profile,path,digestFlag,expectedDigest,...extra]=process.argv.slice(2);
- if(!Object.hasOwn(profiles,profile)||!path||extra.length||
-    (digestFlag!==undefined&&(digestFlag!=='--expect-sha256'||!/^[a-f0-9]{64}$/.test(expectedDigest??''))))throw Error('Usage: node scripts/device-profile-preflight.mjs desktop|compact report.json [--expect-sha256 lowercase-sha256]');
+const validDigest=digest=>typeof digest==='string'&&/^[a-f0-9]{64}$/.test(digest);
+async function reviewReport(profile,path,expectedDigest){
  const input=await open(path,constants.O_RDONLY|constants.O_NONBLOCK);let report,reportSha256;
  try{
   if(!(await input.stat()).isFile())throw Error('Report must be a regular file');
@@ -64,8 +62,28 @@ async function main(){
   if(expectedDigest!==undefined&&expectedDigest!==reportSha256)throw Error('Report SHA-256 mismatch');
   report=JSON.parse(body.toString('utf8'));
  }finally{await input.close();}
- const checked=checkDeviceTiming(report,profile);
- console.log(JSON.stringify({...checked,reportSha256,expectedDigestMatched:expectedDigest!==undefined}));
+ return {...checkDeviceTiming(report,profile),reportSha256,expectedDigestMatched:expectedDigest!==undefined};
+}
+async function main(){
+ const [profile,...args]=process.argv.slice(2);
+ if(profile==='pair'){
+  const [desktopPath,desktopDigest,compactPath,compactDigest,...extra]=args;
+  if(!desktopPath||!compactPath||!validDigest(desktopDigest)||!validDigest(compactDigest)||extra.length)
+   throw Error('Usage: node scripts/device-profile-preflight.mjs pair desktop.json desktop-sha256 compact.json compact-sha256');
+  // Do not emit a partial receipt if either supplied input is invalid.
+  const desktop=await reviewReport('desktop',desktopPath,desktopDigest);
+  const compact=await reviewReport('compact',compactPath,compactDigest);
+  const status=desktop.status==='timing-target-met'&&compact.status==='timing-target-met'?'both-timing-targets-met':'timing-pair-not-accepted';
+  console.log(JSON.stringify({status,desktop,compact}));
+  if(status!=='both-timing-targets-met')process.exitCode=1;
+  return;
+ }
+ const [path,digestFlag,expectedDigest,...extra]=args;
+ if(!Object.hasOwn(profiles,profile)||!path||extra.length||
+    (digestFlag!==undefined&&(digestFlag!=='--expect-sha256'||!validDigest(expectedDigest))))
+  throw Error('Usage: node scripts/device-profile-preflight.mjs desktop|compact report.json [--expect-sha256 lowercase-sha256]');
+ const checked=await reviewReport(profile,path,expectedDigest);
+ console.log(JSON.stringify(checked));
  if(checked.status!=='timing-target-met')process.exitCode=1;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

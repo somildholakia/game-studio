@@ -39,3 +39,9 @@ node scripts/device-profile-preflight.mjs compact mobile-report.json
 The preflight pins the reference scene fingerprint, checks the full- or half-resolution profile (shadows off, 1024 shadow map setting), verifies a consistent five-minute active timing window, and applies the thresholds above. Exit 0 means the reported desktop or mobile timing meets the target; exit 1 means the profile or window is not comparable, or the timing target was missed; exit 2 indicates a malformed report or command. This is numeric preflight, not device, browser or source revision attestation. Record the exact source revision and physical observations separately; an edited JSON file or synthetic run is never hardware signoff.
 
 The JSON result includes `reportSha256`, the digest of the exact input bytes checked. When reviewing a transferred report, append `--expect-sha256 SHA256` using a lowercase digest independently recorded at collection. A mismatch (including reformatting the JSON) exits 2 before timing evaluation, with no receipt. A matched digest ties the evaluation to those bytes; it does not establish who produced the report or how it was measured.
+
+For one paired desktop/compact review, use both independently recorded digests:
+```sh
+node scripts/device-profile-preflight.mjs pair desktop-report.json DESKTOP_SHA256 mobile-report.json COMPACT_SHA256
+```
+The command exits 0 only if both pinned files pass their own original profile threshold, 1 if both hashes match but either timing result is unacceptable, and 2 with no receipt if an input or digest is missing, malformed or mismatched. The receipt identifies each exact report and timing result without claiming device authenticity, release readiness or physical measurement.
