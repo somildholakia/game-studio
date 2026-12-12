@@ -3,9 +3,10 @@ import {bounds,type Bounds} from './collision';
 export type Patrol={offset:Vec3;period:number;startDelay?:number;mode?:'once';easing?:'smooth'};
 export const MAX_PLATFORMS=128;
 export const MAX_PATROL_START_DELAY=120;
+export const MAX_PATROL_OFFSET=100;
 export const defaultPatrol:Patrol={offset:[3,0,0],period:4};
 export function readPatrol(raw:unknown):Patrol{
- const p=raw as Patrol;if(!p||!Array.isArray(p.offset)||p.offset.length!==3||!p.offset.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=100)||typeof p.period!=='number'||!Number.isFinite(p.period)||p.period<.5||p.period>120)throw Error('Invalid patrol settings');
+ const p=raw as Patrol;if(!p||!Array.isArray(p.offset)||p.offset.length!==3||!p.offset.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=MAX_PATROL_OFFSET)||typeof p.period!=='number'||!Number.isFinite(p.period)||p.period<.5||p.period>120)throw Error('Invalid patrol settings');
  if(p.mode!==undefined&&p.mode!=='once')throw Error('Invalid patrol mode');
  if(p.easing!==undefined&&p.easing!=='smooth')throw Error('Invalid patrol easing');
  const startDelay=p.startDelay;
