@@ -678,6 +678,39 @@ test('retarget another character clip and author a persistent blend',async({page
  await expect(blend.getByLabel('Blend weight')).toHaveValue('0.75');await rig.getByRole('button',{name:'Preview blend'}).click();await expect(rig.getByRole('button',{name:'Stop blend preview'})).toBeVisible();
 });
 
+test('choose one of two same-name retarget sources without writing duplicate history',async({page})=>{
+ const {entity}=await import('../src/core/project');
+ const {defaultRig,neutralPose}=await import('../src/core/characterRig');
+ const clip=(angle:number)=>({loop:true,keys:[{time:0,pose:neutralPose},{time:1,pose:{...neutralPose,leftElbow:angle}}]});
+ const first={...entity('character'),name:'Twin rig',rig:{...defaultRig,clip:clip(15)}};
+ const second={...entity('character'),name:'Twin rig',rig:{...defaultRig,clip:clip(90)}};
+ const target={...entity('character'),name:'Recipient rig',rig:{...defaultRig,blend:{clip:clip(30),weight:.7,speed:1.25}}};
+ const fixture={version:1,name:'Retarget duplicate names',entities:[first,second,target]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'same-name-rigs.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ await page.getByRole('button',{name:target.name,exact:true}).click();
+ const blend=page.getByRole('group',{name:'Animation blending and retargeting',exact:true});
+ const source=blend.getByLabel('Source character');
+ const apply=blend.getByRole('button',{name:'Retarget character clip',exact:true});
+ await expect(source.getByRole('option',{name:'Twin rig (character 1)',exact:true})).toHaveCount(1);
+ await source.selectOption({label:'Twin rig (character 2)'});
+ await expect(source).toHaveValue(second.id);
+ await apply.focus();await page.keyboard.press('Enter');
+ await expect(apply).toBeFocused();await expect(apply).toBeDisabled();
+ await expect(blend.getByText(/This clip is already attached/)).toBeVisible();
+ await page.keyboard.press('Space');
+ const snapshot=async()=>{
+  const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+  return JSON.parse(await readFile((await (await pending).path())!,'utf8'));
+ };
+ const saved=await snapshot();
+ expect(saved.entities[0].rig).toEqual(first.rig);
+ expect(saved.entities[1].rig).toEqual(second.rig);
+ expect(saved.entities[2].rig.blend).toEqual({clip:second.rig.clip,weight:.7,speed:1.25});
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ expect((await snapshot()).entities[2].rig.blend).toEqual(target.rig.blend);
+});
+
 test('review and resolve independent collaborator project changes with undo',async({page},testInfo)=>{
  await page.goto('/');
  const original={version:1,name:'Shared base',entities:[{id:'shared',kind:'box',name:'Shared cube',position:[0,1,0],rotation:[0,0,0],scale:[1,1,1],color:'#6688bb',role:'decoration'},{id:'player',kind:'box',name:'Player',position:[0,.75,0],rotation:[0,0,0],scale:[1,1,1],color:'#334455',role:'player'}],logic:{autoWin:false,rules:[] as {id:string;event:string;minScore:number;action:{kind:string;text:string}}[]}};
