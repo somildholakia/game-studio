@@ -64,12 +64,20 @@ test('reports a verified manifest digest and rejects an acknowledged but missing
 });
 
 test('recovery evidence reopens all three revisions and does not depend on primary after failover',async()=>{
- const primary=objects(),secondary=objects(),replacement=objects(),get=primary.get;let reachedReplacement=false;
- primary.get=async(...args)=>{assert.equal(reachedReplacement,false,'Primary must be offline during replacement recovery');return get(...args);};
- const write=replacement.put;
+ const primary=objects(),secondary=objects(),replacement=objects(),get=primary.get;let reachedReplacement=false,elapsed=100,replacementReads=0;
+ primary.get=async(...args)=>{
+  assert.equal(reachedReplacement,false,'Primary must be offline during replacement recovery');
+  elapsed+=5;return get(...args);
+ };
+ const write=replacement.put,reopen=replacement.get;
  replacement.put=async(...args)=>{reachedReplacement=true;return write(...args);};
- const report=await runCloudRecoveryDrill({primary,secondary,replacement,tenant:'safe-drill'});
+ replacement.get=async(...args)=>{replacementReads++;elapsed+=7;return reopen(...args);};
+ const report=await runCloudRecoveryDrill({primary,secondary,replacement,tenant:'safe-drill',clock:()=>elapsed});
  assert.equal(report.verifiedRevisions,3);assert.equal(report.copy.indexSha,report.restored.indexSha);
+ assert.ok(report.timing.replicationMs>0);
+ assert.ok(replacementReads>=3);
+ assert.equal(report.timing.recoveryThroughReadbackMs,replacementReads*7);
+ assert.match(report.timing.scope,/no provisioning, detection, traffic switch or RTO claim/);
 });
 test('recovery drill does not access replacement when the verified secondary has advanced',async()=>{
  const primary=objects(),secondary=objects(),tenant='advanced-secondary',secondaryStore=createCloudBackupStore(secondary);
