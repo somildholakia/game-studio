@@ -31,3 +31,13 @@ The shared local race prototype now includes a 3D editor lobby, host-controlled 
 
 
 Angular contact physics and identity-bound tenant matchmaking reference increments have now been integrated; complete rigid-body/contact physics, external identity and production cloud gates remain open. See the [current evidence ledger](docs/acceptance-evidence.md) for the exact verified source and staged mobile/backup editor work.
+
+## Try a visual event flow
+
+1. Load Treasure Run and open **Inspector → Gameplay → Visual event flow**.
+2. Choose **collect**, select a single collectible under **Flow source**, and attach **Give a key**. You can also use the current scene selection for compatible objects.
+3. Switch to **goal** and attach **Win with a key**. Turn off automatic goal wins if the key should be required.
+4. Test the goal first. The card explains why the rule was skipped. Switch to **collect**, choose the bound collectible, test it, then test the goal again. Select any card to edit its underlying rule. **Reset test** clears the simulated state.
+5. Press **Play** to check the actual level. Preview only dispatches authored events, with silent sound cues and a manually supplied clock for timed rules. It does not simulate collision, automatic rewards, life changes or checkpoint restoration.
+
+Each preset appends ordinary level rules in one undo step. Existing project storage and standalone exports use these same rules. Preview state is temporary and disappears when the flow closes.

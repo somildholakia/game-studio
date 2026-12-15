@@ -1,0 +1,108 @@
+import {useState} from 'react';
+import type {Entity} from '../core/project';
+import {events,eventSourceRole,type Action,type EventKind,type Logic,type Rule} from '../runtime/rules';
+import {previewEvent} from './eventPreview';
+import './eventFlow.css';
+
+const actions={
+ 'Award 10 points':[{kind:'score',amount:10}],
+ 'Give a key':[{kind:'counter',key:'keys',mode:'add',amount:1}],
+ 'Reward with sound':[{kind:'score',amount:10},{kind:'sound',cue:'collect'}],
+ 'Show a hint':[{kind:'message',text:'Find the exit!'}],
+ 'Win with a key':[{kind:'win'}],
+} satisfies Record<string,Action[]>;
+type Recipe=keyof typeof actions;
+
+function describe(a:Action){
+ switch(a.kind){
+  case 'counter':return a.key+' · '+a.mode+' '+a.amount;
+  case 'message':return '“'+a.text+'”';
+  case 'score':return 'Score '+(a.amount>=0?'+':'')+a.amount;
+  case 'sound':return 'Play '+a.cue;
+  default:return a.kind;
+ }
+}
+function guards(r:Rule){
+ const c=r.condition,t=r.timing;
+ return ['Score ≥ '+r.minScore,c&&c.key+' '+({gte:'≥',lte:'≤',eq:'='}[c.comparison])+' '+c.value,
+  t&&('At '+t.start+'s'+(t.repeat?' then every '+t.repeat+'s':'')),r.once&&'Once'].filter(Boolean).join(' · ');
+}
+
+type Props={logic:Logic;entities:Entity[];selected?:string;onChange:(logic:Logic)=>void;onEdit:(id:string)=>void};
+export function EventFlow(props:Props){
+ const [open,setOpen]=useState(false);
+ return <details className="event-flow" onToggle={e=>setOpen(e.currentTarget.open)}>
+  <summary>Visual event flow</summary>
+  {open&&<Board {...props}/>}
+ </details>;
+}
+function Board({logic,entities,selected,onChange,onEdit}:Props){
+ const [event,setEvent]=useState<EventKind>('collect');
+ const [object,setObject]=useState('');
+ const [second,setSecond]=useState('1');
+ const [recipe,setRecipe]=useState<Recipe>('Award 10 points');
+ const [run,setRun]=useState<{logic:Logic;input:string;preview:ReturnType<typeof previewEvent>}>();
+ const preview=run?.logic===logic?run.preview:undefined;
+ const role=eventSourceRole(event);
+ const sources=role?entities.filter(e=>e.role===role):[];
+ const source=sources.find(e=>e.id===object);
+ const input=JSON.stringify([event,source?.id,second]);
+ const stale=Boolean(object&&!source);
+ const current=entities.find(e=>e.id===selected);
+ const binding=current&&events.find(e=>eventSourceRole(e)===current.role);
+ const rows=logic.rules.map((rule,index)=>({rule,index})).filter(({rule})=>rule.event===event);
+ const batch=actions[recipe];
+ const full=logic.rules.length+batch.length>128;
+ function attach(){
+  if(full||stale)return;
+  const rules=batch.map((action):Rule=>({
+   id:crypto.randomUUID(),event,minScore:0,action:{...action},
+   ...(source?{sourceId:source.id}:{}),
+   ...(recipe==='Win with a key'?{condition:{key:'keys',comparison:'gte',value:1}}:{})
+  }));
+  onChange({...logic,rules:[...logic.rules,...rules]});
+  setRun(undefined);
+ }
+ function simulate(){
+  const state=preview?.state??{score:0,message:'',won:false};
+  setRun({logic,input,preview:previewEvent(logic,state,event,source?.id,Number(second))});
+ }
+ const state=preview?.state;
+ return <>
+  <p className="hint">Connect a scene event to actions. Select a card to edit its conditions and values.</p>
+  {current&&binding&&<button type="button" onClick={()=>{setEvent(binding);setObject(current.id)}}>Use selection · {current.name}</button>}
+  <label>Flow event<select value={event} onChange={e=>{setEvent(e.target.value as EventKind);setObject('')}}>
+   {events.map(e=><option key={e}>{e}</option>)}
+  </select></label>
+  {role&&<label>Flow source<select value={object} onChange={e=>setObject(e.target.value)}>
+   {stale&&<option value={object}>Choose a new source</option>}
+   <option value="">Any {role}</option>
+   {sources.map(e=><option value={e.id} key={e.id}>{e.name} ({e.id.slice(0,8)})</option>)}
+  </select></label>}
+  <label>Action preset<select value={recipe} onChange={e=>setRecipe(e.target.value as Recipe)}>
+   {Object.keys(actions).map(name=><option key={name}>{name}</option>)}
+  </select></label>
+  {recipe==='Win with a key'&&<p className="hint">Requires keys ≥ 1. Disable automatic goal wins if this should be the only way to win.</p>}
+  <button type="button" disabled={full||stale} onClick={attach}>{full?'Rule limit reached':'Attach actions'}</button>
+  <div className="flow-track">
+   {rows.map(({rule:r,index})=>{
+    const bound=r.sourceId?sources.find(e=>e.id===r.sourceId):undefined;
+    const result=run?.input===input?preview?.results.get(r.id):undefined;
+    return <button type="button" key={r.id} onClick={()=>onEdit(r.id)} data-ran={result==='Ran'}>
+     <strong>#{index+1} · {event} {r.sourceId?bound?.name??'⚠ Missing object':role?'· Any '+role:''}</strong>
+     <span>{guards(r)}</span><b>↳ {describe(r.action)}</b>
+     {result&&<small>{result}</small>}
+    </button>;
+   })}
+  </div>
+  {!rows.length&&<p className="hint">No actions for this event yet.</p>}
+  <p className="hint">Test rules in sequence. Only the selected event runs. World physics, built-in rewards and automatic wins are excluded. Choose a source to test object-specific rules.</p>
+  {event==='second'&&<label>Test second<input type="number" min="1" value={second} onChange={e=>setSecond(e.target.value)}/></label>}
+  <button type="button" disabled={stale||event==='second'&&(!Number.isSafeInteger(+second)||+second<1)} onClick={simulate}>Test {event}</button>
+  <button type="button" disabled={!preview} onClick={()=>setRun(undefined)}>Reset test</button>
+  {state&&<p aria-live="polite" className="flow-outcome">{[
+   'Score '+state.score,...Object.entries(state.counters??{}).map(([k,v])=>k+' '+v),
+   state.message,state.won?'Won':state.lost?'Lost':'',...[...preview.sounds].map(c=>'Sound '+c)
+  ].filter(Boolean).join(' · ')}</p>}
+ </>;
+}

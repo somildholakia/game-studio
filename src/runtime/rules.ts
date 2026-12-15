@@ -44,11 +44,20 @@ const counter=(state:LogicState,key:string)=>state.counters&&Object.hasOwn(state
 export function matchesCounter(state:LogicState,c:CounterCondition):boolean{
  const n=counter(state,c.key);return c.comparison==='gte'?n>=c.value:c.comparison==='lte'?n<=c.value:n===c.value;
 }
+// Keep preview diagnostics and runtime eligibility identical.
+export function blockedBy(rule:Rule,state:LogicState,event:EventKind,sourceId?:string,second?:number){
+ if(rule.event!==event)return 'Different event';
+ if(rule.sourceId!==undefined&&rule.sourceId!==sourceId)return 'Different object';
+ if(state.score<rule.minScore)return 'Score too low';
+ if(rule.once&&state.firedRules?.has(rule.id))return 'Already ran';
+ const t=rule.timing;
+ if(t&&(second===undefined||!Number.isSafeInteger(second)||second<t.start||
+   (t.repeat===0?second!==t.start:(second-t.start)%t.repeat!==0)))return 'Outside schedule';
+ if(rule.condition&&!matchesCounter(state,rule.condition))return 'Counter condition unmet';
+}
 export function trigger(logic:Logic,state:LogicState,event:EventKind,sourceId?:string,second?:number,sounds?:Set<Cue>):LogicState{
  let next={...state};
- for(const rule of logic.rules){if(rule.event!==event||(rule.sourceId!==undefined&&rule.sourceId!==sourceId)||next.score<rule.minScore||(rule.once&&next.firedRules?.has(rule.id)))continue;
- const t=rule.timing;if(t&&(second===undefined||!Number.isSafeInteger(second)||second<t.start||(t.repeat===0?second!==t.start:(second-t.start)%t.repeat!==0)))continue;
- const c=rule.condition;if(c&&!matchesCounter(next,c))continue;
+ for(const rule of logic.rules){if(blockedBy(rule,next,event,sourceId,second))continue;
  if(rule.once)next.firedRules=new Set([...next.firedRules??[],rule.id]);
  const a=rule.action;if(a.kind==='score')next.score=Math.max(-1e6,Math.min(1e6,next.score+a.amount));
  else if(a.kind==='message')next.message=a.text;
