@@ -1,3 +1,4 @@
+import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import type {AbstractMesh} from '@babylonjs/core/Meshes/abstractMesh';
 import type {Mesh} from '@babylonjs/core/Meshes/mesh';
 import {ShadowGenerator} from '@babylonjs/core/Lights/Shadows/shadowGenerator';
