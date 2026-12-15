@@ -85,3 +85,4 @@ export const SceneObjectBrowser=memo(function SceneObjectBrowser({entities,selec
   </div>}
  </>;
 });
+

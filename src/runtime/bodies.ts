@@ -207,5 +207,40 @@ export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,soli
  }
  if(b.position[1]<fallLimit){b.position=[...spec.bounds.center];b.velocity=[...settings.velocity];if(spec.angularShape)b.angular=structuredClone(spec.angularShape.initial);bound.center=b.position;bound.half=bodyBounds(spec,b).half;}
  }
+ settleRestingStacks(specs,next,cached,floors,terrains,gravity,dt);
  return next;
+}
+
+/** Remove only substep-sized downward drift after all sequential body contacts.
+ * A later body in authored order may transfer a small impulse into a body whose
+ * floor contact was already processed. Resolve settled supports bottom-up so
+ * stable stacks do not keep carrying that one-step gravity velocity. Angular
+ * bodies qualify only with no world pin and negligible angular velocity. */
+function settleRestingStacks(specs:readonly BodySpec[],states:Map<string,BodyState>,cached:ReadonlyMap<string,Bounds>,floors:readonly Bounds[],terrains:readonly Surface[],gravity:number,dt:number){
+ const tolerance=Math.max(.02,Math.abs(gravity*dt)*1.01),contactEpsilon=.002;
+ const movable=specs.filter(spec=>{
+  if(!spec.angularShape)return true;
+  const state=states.get(spec.id)!;
+  return !spec.angularShape.pinAnchor&&Math.hypot(...(state.angular?.angularVelocity??[0,0,0]))<=1e-6;
+ }).map(spec=>({spec,state:states.get(spec.id)!,bound:cached.get(spec.id)!})).sort((a,b)=>a.state.position[1]-b.state.position[1]);
+ for(const {state,bound} of movable){
+  if(state.velocity[1]>=0||state.velocity[1]<-tolerance)continue;
+  const bottom=state.position[1]-bound.half[1];
+  const grounded=floors.some(f=>overlaps(state.position,bound.half,f,[0,2])&&Math.abs(bottom-(f.center[1]+f.half[1]))<=contactEpsilon)
+   ||terrains.some(t=>{const h=t.height(state.position[0],state.position[2]);return h!==null&&Math.abs(bottom-h)<=contactEpsilon;});
+  if(grounded)state.velocity[1]=0;
+ }
+ for(let i=0;i<movable.length;i++){
+  const upper=movable[i];
+  if(upper.state.velocity[1]>=0||upper.state.velocity[1]<-tolerance)continue;
+  const bottom=upper.state.position[1]-upper.bound.half[1];
+  for(let j=i-1;j>=0;j--){
+   const lower=movable[j];
+   if(Math.abs(bottom-(lower.state.position[1]+lower.bound.half[1]))>contactEpsilon)continue;
+   if(Math.abs(upper.state.position[0]-lower.state.position[0])>=upper.bound.half[0]+lower.bound.half[0]-contactEpsilon
+    ||Math.abs(upper.state.position[2]-lower.state.position[2])>=upper.bound.half[2]+lower.bound.half[2]-contactEpsilon)continue;
+   if(upper.state.velocity[1]<lower.state.velocity[1])upper.state.velocity[1]=lower.state.velocity[1];
+   break;
+  }
+ }
 }

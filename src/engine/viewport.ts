@@ -1,4 +1,14 @@
-import {Engine,EngineStore,Scene,ArcRotateCamera,Vector3,Quaternion,Mesh,MeshBuilder,StandardMaterial,Color3,type AssetContainer} from '@babylonjs/core';
+import {Engine} from '@babylonjs/core/Engines/engine';
+import {EngineStore} from '@babylonjs/core/Engines/engineStore';
+import {ArcRotateCamera} from '@babylonjs/core/Cameras/arcRotateCamera';
+import {Vector3,Quaternion} from '@babylonjs/core/Maths/math.vector';
+import {Color3} from '@babylonjs/core/Maths/math.color';
+import {StandardMaterial} from '@babylonjs/core/Materials/standardMaterial';
+import type {AssetContainer} from '@babylonjs/core/assetContainer';
+import {Mesh} from '@babylonjs/core/Meshes/mesh';
+import {MeshBuilder} from '@babylonjs/core/Meshes/meshBuilder';
+import {Scene} from '@babylonjs/core/scene';
+import type {Node} from '@babylonjs/core/node';
 import {createShadows} from './shadows';
 import {frameEditorBounds} from './editorFraming';
 import {createRacePresentation} from './racePresentation';
@@ -11,7 +21,8 @@ import {createEnvironment} from './environment';
 import {createGizmos,type Tool,type Transform} from './gizmos';
 import {createMaterial,updateMaterial} from './material';
 import {createGraphMaterial} from './shaderGraphMaterial';
-import {ShaderMaterial,Color3 as GraphColor} from '@babylonjs/core';
+import {ShaderMaterial} from '@babylonjs/core/Materials/shaderMaterial';
+import {Color3 as GraphColor} from '@babylonjs/core/Maths/math.color';
 import {createPrimitive} from './geometry';
 import {loadModel} from './modelLoader';
 import {createAssetQueue} from '../core/assetQueue';
@@ -91,7 +102,7 @@ export function mountViewport(canvas:HTMLCanvasElement,onSelect:(id:string)=>voi
  const clear=()=>{keys.clear();touch.clear();pendingJump=false;};
  const clearKeys=()=>keys.clear();const visibility=()=>{sustained.reset();skipDelta=true;if(document.hidden){clear();racePresentation.reset();}};
  window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',clear);document.addEventListener('visibilitychange',visibility);canvas.addEventListener('blur',clearKeys);canvas.addEventListener('pointerdown',unlock);
- scene.onPointerDown=(_,pick)=>{if(contextLost||run||previewing)return;if(vertexMode){const data=authored?.entities.find(e=>e.id===selected)?.mesh;const mesh=meshes.get(selected)?.mesh;if(pick&&mesh&&pick.pickedMesh===mesh&&pick.pickedPoint&&data){const face=data.triangles[pick.faceId];if(face){let closest=face[0],distance=Infinity;for(const i of face){const point=vertexPoint(i);if(point){const d=Vector3.DistanceSquared(point,pick.pickedPoint);if(d<distance){distance=d;closest=i;}}}onVertexPick?.(closest);}}return;}let node=pick?.pickedMesh as import('@babylonjs/core').Node|null|undefined;while(node){if(meshes.get(node.id)?.mesh===node){onSelect(node.id);return;}node=node.parent;}};
+ scene.onPointerDown=(_,pick)=>{if(contextLost||run||previewing)return;if(vertexMode){const data=authored?.entities.find(e=>e.id===selected)?.mesh;const mesh=meshes.get(selected)?.mesh;if(pick&&mesh&&pick.pickedMesh===mesh&&pick.pickedPoint&&data){const face=data.triangles[pick.faceId];if(face){let closest=face[0],distance=Infinity;for(const i of face){const point=vertexPoint(i);if(point){const d=Vector3.DistanceSquared(point,pick.pickedPoint);if(d<distance){distance=d;closest=i;}}}onVertexPick?.(closest);}}return;}let node=pick?.pickedMesh as Node|null|undefined;while(node){if(meshes.get(node.id)?.mesh===node){onSelect(node.id);return;}node=node.parent;}};
  function sync(project:Project){
  authored=project;if(contextLost){pendingSync=true;return;}pendingSync=false;
  environment.sync(project.environment);const nextGraphics=project.graphics??defaultGraphics;if(nextGraphics.renderScale!==graphics.renderScale)engine.setHardwareScalingLevel(1/nextGraphics.renderScale);graphics=nextGraphics;

@@ -234,3 +234,4 @@ test('reveal the selected row across pages without changing loaded filters or ex
  await expect(far).toHaveAttribute('aria-pressed','true');
  expect(await exportText()).toBe(before);
 });
+

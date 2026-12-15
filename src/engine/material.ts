@@ -1,4 +1,9 @@
-import {Color3,PBRMaterial,RawTexture,Texture,type Mesh,type Scene} from '@babylonjs/core';
+import {Color3} from '@babylonjs/core/Maths/math.color';
+import {PBRMaterial} from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import {RawTexture} from '@babylonjs/core/Materials/Textures/rawTexture';
+import {Texture} from '@babylonjs/core/Materials/Textures/texture';
+import type {Mesh} from '@babylonjs/core/Meshes/mesh';
+import type {Scene} from '@babylonjs/core/scene';
 import {texturePixels,TEXTURE_SIZE,decodeImageTexture,IMAGE_TEXTURE_SIZE} from '../core/textures';
 const textureCache=new WeakMap<PBRMaterial,string>();
 import type {Entity} from '../core/project';

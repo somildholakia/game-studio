@@ -1,5 +1,7 @@
 import {describe,it,expect} from 'vitest';
-import {NullEngine,Scene,VertexBuffer} from '@babylonjs/core';
+import {VertexBuffer} from '@babylonjs/core/Buffers/buffer';
+import {NullEngine} from '@babylonjs/core/Engines/nullEngine';
+import {Scene} from '@babylonjs/core/scene';
 import {entity} from '../core/project';
 import {defaultRig,neutralPose,type CharacterRig} from '../core/characterRig';
 import {createCharacterRig,syncCharacterRig,animateDecorativeRig} from './characterRig';
