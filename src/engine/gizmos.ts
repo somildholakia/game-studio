@@ -1,4 +1,6 @@
-import {GizmoManager,type Mesh,type Scene} from '@babylonjs/core';
+import {GizmoManager} from '@babylonjs/core/Gizmos/gizmoManager';
+import type {Mesh} from '@babylonjs/core/Meshes/mesh';
+import type {Scene} from '@babylonjs/core/scene';
 import type {Vec3} from '../core/project';
 export type Tool='select'|'move'|'rotate'|'scale';
 export type Transform={position:Vec3;rotation:Vec3;scale:Vec3};

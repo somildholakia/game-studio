@@ -1,4 +1,7 @@
-import {Mesh,MeshBuilder,VertexData,type Scene} from '@babylonjs/core';
+import {Mesh} from '@babylonjs/core/Meshes/mesh';
+import {MeshBuilder} from '@babylonjs/core/Meshes/meshBuilder';
+import {VertexData} from '@babylonjs/core/Meshes/mesh.vertexData';
+import type {Scene} from '@babylonjs/core/scene';
 import {cornerNormals} from '../core/meshNormals';
 import {projectUV} from '../core/uv';
 import {terrainGeometry,readTerrain} from '../core/terrain';

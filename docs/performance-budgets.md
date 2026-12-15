@@ -11,6 +11,10 @@ These reproducible checks measure the current bounded implementation, not parity
 
 Run npm test and npm run build, then npm run test:e2e. The required browser matrix archives `software-performance-chromium`, `software-performance-firefox` and `software-performance-webkit`: each compact JSON file ties both measured workloads to the exact checkout SHA and records the SHA-256 of each actual attachment. Evidence is accepted only after full suite coverage and must contain same-browser desktop and compact measurements, with a matching workload fingerprint for the active-game profiles. Browser metrics are deliberately generous smoke/regression budgets for software WebGL, not acceptable production frame rate targets. RAF intervals are not a GPU-only timing measurement. Run node scripts/room-load.mjs reports/room-load.json for a separate room transport report.
 
+## Editor bundle measurement
+
+In a local Vite 6.4.6 production build, replacing package-wide Babylon.js imports with the specific modules used by the editor reduced the editor entry from 7,085.18 kB (1,610.44 kB gzip) to 2,669.44 kB (695.97 kB gzip). The generated standalone player source fell from 6,458.84 kB (1,428.12 kB gzip) to 3,096.12 kB (718.24 kB gzip). This is a local artifact-size comparison, not a page-load or physical-device benchmark. The editor entry still exceeds Vite's 500 kB chunk warning and should be profiled further.
+
 ## Physical-device acceptance still required
 On an explicitly recorded desktop and low/mid-tier mobile device, record OS/browser/GPU/driver, screen resolution, render scale, memory, thermal state and sustained frame/simulation times for a reproducible five-minute playtest. Proposed targets are desktop p95 <= 33 ms and mobile p95 <= 50 ms, simulation p95 <= 8 ms, no crashes, no unbounded memory growth, and usable touch authoring. Measure before raising supported scene budgets. Do not claim these targets are met from software-browser CI. Profile CPU/GPU separately and repeat after upgrades.
 

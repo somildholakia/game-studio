@@ -1,4 +1,6 @@
-import {Color3,ShaderMaterial,type Scene} from '@babylonjs/core';
+import {Color3} from '@babylonjs/core/Maths/math.color';
+import {ShaderMaterial} from '@babylonjs/core/Materials/shaderMaterial';
+import type {Scene} from '@babylonjs/core/scene';
 import {compileShaderGraph} from '../core/shaderGraph';
 import type {Entity} from '../core/project';
 const vertexSource='precision highp float; attribute vec3 position; uniform mat4 worldViewProjection; varying vec3 vLocal; void main(){vLocal=position;gl_Position=worldViewProjection*vec4(position,1.0);}';

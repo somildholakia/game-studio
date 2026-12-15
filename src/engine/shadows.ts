@@ -1,4 +1,7 @@
-import {ShadowGenerator,type AbstractMesh,type DirectionalLight,type Mesh} from '@babylonjs/core';
+import type {AbstractMesh} from '@babylonjs/core/Meshes/abstractMesh';
+import type {Mesh} from '@babylonjs/core/Meshes/mesh';
+import {ShadowGenerator} from '@babylonjs/core/Lights/Shadows/shadowGenerator';
+import type {DirectionalLight} from '@babylonjs/core/Lights/directionalLight';
 import {defaultGraphics,type GraphicsSettings} from '../core/graphics';
 export function createShadows(sun:DirectionalLight){
  let generator:ShadowGenerator|null=null,size=0;const registered=new Set<AbstractMesh>();
