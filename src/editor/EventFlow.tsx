@@ -41,10 +41,17 @@ function Board({logic,entities,selected,onChange,onEdit}:Props){
  const [object,setObject]=useState('');
  const [second,setSecond]=useState('1');
  const [recipe,setRecipe]=useState<Recipe>('Award 10 points');
+ const [objectiveKey,setObjectiveKey]=useState('');
+ const [objectiveExit,setObjectiveExit]=useState('');
  const [run,setRun]=useState<{logic:Logic;input:string;preview:ReturnType<typeof previewEvent>}>();
  const preview=run?.logic===logic?run.preview:undefined;
  const role=eventSourceRole(event);
  const sources=role?entities.filter(e=>e.role===role):[];
+ const collectibles=entities.filter(e=>e.role==='collectible');
+ const goals=entities.filter(e=>e.role==='goal');
+ const chosenKey=collectibles.find(e=>e.id===objectiveKey);
+ const objectiveSource=chosenKey??collectibles.find(e=>e.id===selected);
+ const objectiveGoal=goals.find(e=>e.id===objectiveExit);
  const source=sources.find(e=>e.id===object);
  const input=JSON.stringify([event,source?.id,second]);
  const stale=Boolean(object&&!source);
@@ -77,6 +84,24 @@ function Board({logic,entities,selected,onChange,onEdit}:Props){
   onChange({...logic,rules:[...logic.rules,...rules]});
   setRun(undefined);
  }
+ function buildObjective(){
+  if(!objectiveSource||logic.rules.length>126)return;
+  const used=new Set(logic.rules.flatMap(rule=>[
+   ...(rule.action.kind==='counter'?[rule.action.key]:[]),
+   ...(rule.condition?[rule.condition.key]:[])
+  ]));
+  let key='keys',suffix=2;
+  while(used.has(key))key='keys'+suffix++;
+  const rules:Rule[]=[
+   {id:crypto.randomUUID(),event:'collect',sourceId:objectiveSource.id,minScore:0,
+    action:{kind:'counter',key,mode:'add',amount:1}},
+   {id:crypto.randomUUID(),event:'goal',...(objectiveGoal?{sourceId:objectiveGoal.id}:{}),minScore:0,
+    condition:{key,comparison:'gte',value:1},action:{kind:'win'}}
+  ];
+  onChange({...logic,autoWin:false,rules:[...logic.rules,...rules]});
+  setEvent('collect');setObject(objectiveSource.id);setRun(undefined);
+  announce('Built a key-and-exit objective. Collect '+objectiveSource.name+' before reaching the exit. Automatic goal wins are off.');
+ }
  function simulate(){
   const state=preview?.state??{score:0,message:'',won:false};
   setRun({logic,input,preview:previewEvent(logic,state,event,source?.id,Number(second))});
@@ -85,6 +110,19 @@ function Board({logic,entities,selected,onChange,onEdit}:Props){
  return <>
   <p className="hint">Connect a scene event to actions. Select a card to edit its conditions and values.</p>
   {current&&binding&&<button type="button" onClick={()=>{setEvent(binding);setObject(current.id)}}>Use selection · {current.name}</button>}
+  <details className="guided-objective">
+   <summary>Build a key-and-exit objective</summary>
+   <p className="hint">Collect one chosen item to earn a key. The exit only wins after that item is collected.</p>
+   <label>Key collectible<select value={objectiveSource?.id??''} onChange={e=>setObjectiveKey(e.target.value)}>
+    <option value="">Choose a collectible</option>{collectibles.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}
+   </select></label>
+   <label>Exit to unlock<select value={objectiveExit} onChange={e=>setObjectiveExit(e.target.value)}>
+    <option value="">Any exit</option>{goals.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}
+   </select></label>
+   <button type="button" disabled={!objectiveSource||logic.rules.length>126}
+    onClick={buildObjective}>{logic.rules.length>126?'Rule limit reached':'Create objective'}</button>
+   <p className="hint">Creates two editable event rules in one undo step. Automatic goal wins are switched off so the key requirement is enforced. The new counter uses an unused name.</p>
+  </details>
   <label>Flow event<select value={event} onChange={e=>{setEvent(e.target.value as EventKind);setObject('')}}>
    {events.map(e=><option key={e}>{e}</option>)}
   </select></label>

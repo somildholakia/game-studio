@@ -35,3 +35,31 @@ test('attach, simulate, undo and persist a two-action flow',async({page})=>{
  await cards.last().click();
  await expect(page.getByRole('group',{name:'Rule '+(before+2),exact:true})).toBeFocused();
 });
+
+test('build a key-and-exit objective and simulate both events',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ await page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:/Gem A/}).click();
+ await page.getByText('Visual event flow',{exact:true}).click();
+ const flow=page.locator('.event-flow');
+ await flow.getByText('Build a key-and-exit objective',{exact:true}).click();
+ await flow.getByLabel('Exit to unlock').selectOption({label:'Exit'});
+ await flow.getByRole('button',{name:'Create objective'}).click();
+ await expect(page.getByLabel('Win at goal after collecting everything')).not.toBeChecked();
+ const event=flow.getByLabel('Flow event');
+ await event.selectOption('goal');
+ await flow.getByLabel('Flow source').selectOption({index:1});
+ await flow.getByRole('button',{name:'Test goal'}).click();
+ await expect(flow.locator('.flow-track button').last()).toContainText('Counter condition unmet');
+ await event.selectOption('collect');
+ await flow.getByLabel('Flow source').selectOption({index:1});
+ await flow.getByRole('button',{name:'Test collect'}).click();
+ await expect(flow.locator('.flow-outcome')).toContainText('keys 1');
+ await event.selectOption('goal');
+ await flow.getByLabel('Flow source').selectOption({index:1});
+ await flow.getByRole('button',{name:'Test goal'}).click();
+ await expect(flow.locator('.flow-outcome')).toContainText('Won');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(flow.getByText('No actions for this event yet.')).toBeVisible();
+ await expect(page.getByLabel('Win at goal after collecting everything')).toBeChecked();
+});
