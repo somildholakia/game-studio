@@ -49,6 +49,9 @@ export const SceneObjectBrowser=memo(function SceneObjectBrowser({entities,selec
   if(disabled||next<0||next>lastPage)return;
   pendingFocus.current=null;setFocused(null);setChoice({query,role,selected,page:next});
  }
+ function clearFilters(){
+  pendingFocus.current=null;setFocused(null);setChoice(null);setSearch('');setRole('all');input.current?.focus();
+ }
  function leave(event:FocusEvent<HTMLDivElement>){
   const next=event.relatedTarget;
   if(pendingFocus.current!==null||(next instanceof Node&&event.currentTarget.contains(next)))return;
@@ -67,6 +70,7 @@ export const SceneObjectBrowser=memo(function SceneObjectBrowser({entities,selec
    onKeyDown={e=>{if(e.key==='ArrowDown'&&!modifiers(e)&&results.length&&!disabled){e.preventDefault();focusObject(tabIndex);}}}/></label>
   <p id={instructions} className="hint">Use ↑ or ↓ to move, Home or End to jump, and Enter or Space to select. Escape returns to search.{lastPage>0?' Page Up and Page Down move through large results. From search, ↓ jumps into the list.':''}</p>
   <p className="hint" aria-live="polite" aria-atomic="true">{results.length?(results.length+' '+(results.length===1?'object':'objects')+(lastPage>0?' · Showing '+(start+1)+'–'+(start+rows.length):'')):(query||role!=='all'?'No matching objects.':'No scene objects yet.')}</p>
+  {!results.length&&(query||role!=='all')&&<button type="button" disabled={disabled} onClick={clearFilters}>Clear scene search and role filter</button>}
   {lastPage>0&&<div ref={pager} className="scene-object-pages" role="group" aria-label="Scene object pages">
    <button disabled={disabled} aria-disabled={page===0||disabled} onClick={()=>choosePage(page-1)}>Previous object page</button>
    <button disabled={disabled} aria-disabled={page===lastPage||disabled} onClick={()=>choosePage(page+1)}>Next object page</button>
