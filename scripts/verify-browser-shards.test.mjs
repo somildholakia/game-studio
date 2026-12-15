@@ -39,6 +39,7 @@ test('Chromium CI command attests both actual reports and rejects an incomplete 
   });
   const env={...process.env,GAME_STUDIO_BROWSER:'chromium'};
   assert.match(execFileSync(process.execPath,[...args,...files],{env,encoding:'utf8'}),/Chromium coverage verified: 2 unique tests/);
+  assert.match(execFileSync(process.execPath,[...args,files[0],files[2],files[3],files[4],files[5]],{env,encoding:'utf8'}),/Chromium coverage verified: 2 unique tests/);
   writeFileSync(files[1],JSON.stringify(report(['a'])));
   const divergent=spawnSync(process.execPath,[...args,...files],{env,encoding:'utf8'});
   assert.notEqual(divergent.status,0);
