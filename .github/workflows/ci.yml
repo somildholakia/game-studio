@@ -166,9 +166,9 @@ jobs:
           for shard in 1 2; do
             grep -Fx -- "$GITHUB_SHA" "test-results/chromium-ci/revision-${shard}.txt"
           done
-          cmp test-results/chromium-ci/full-1.json test-results/chromium-ci/full-2.json
           GAME_STUDIO_BROWSER=chromium node scripts/verify-browser-shards.mjs \
             test-results/chromium-ci/full-1.json \
+            test-results/chromium-ci/full-2.json \
             test-results/chromium-ci/list-1.json \
             test-results/chromium-ci/list-2.json \
             test-results/chromium-ci/run-1.json \

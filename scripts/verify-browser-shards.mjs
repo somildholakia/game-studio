@@ -22,6 +22,13 @@ function cases(report, label, executed) {
  return found;
 }
 
+function assertSameDiscovery(first, second) {
+ const expected=cases(first,'unsharded discovery 1',false);
+ const actual=cases(second,'unsharded discovery 2',false);
+ if(expected.size!==actual.size||[...expected].some(([id,name])=>actual.get(id)!==name))
+  throw Error('Independent full-suite discoveries differ');
+}
+
 export function verifyShards(full, discoveries, executed, browser = 'WebKit') {
  const expected=cases(full,'unsharded discovery',false), actual=new Map(), counts=[];
  if(discoveries.length!==2||executed.length!==2)throw Error('Expected exactly two '+browser+' shards');
@@ -81,12 +88,13 @@ export function collectPerformanceEvidence(revision,browser,executions){
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
  const paths=process.argv.slice(2);
- if(paths.length!==5)throw Error('Usage: verify-browser-shards.mjs full-list shard1-list shard2-list shard1-results shard2-results');
+ if(paths.length!==6)throw Error('Usage: verify-browser-shards.mjs full-list-1 full-list-2 shard1-list shard2-list shard1-results shard2-results');
  const reports=paths.map(file=>JSON.parse(readFileSync(file,'utf8')));
  const requested=process.env.GAME_STUDIO_BROWSER??'webkit';
  const browser=new Map([['chromium','Chromium'],['firefox','Firefox'],['webkit','WebKit']]).get(requested);
  if(!browser)throw Error('Unknown browser: '+requested);
- const {total,counts}=verifyShards(reports[0],reports.slice(1,3),reports.slice(3),browser);
+ assertSameDiscovery(reports[0],reports[1]);
+ const {total,counts}=verifyShards(reports[0],reports.slice(2,4),reports.slice(4),browser);
  const performancePath=process.env.GAME_STUDIO_PERFORMANCE_OUTPUT;
  if(performancePath){
   const evidence=collectPerformanceEvidence(process.env.GITHUB_SHA,requested,reports.slice(3));

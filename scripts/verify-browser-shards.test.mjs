@@ -33,12 +33,17 @@ test('Chromium CI command attests both actual reports and rejects an incomplete 
  const dir=mkdtempSync(join(tmpdir(),'game-chromium-coverage-'));
  try{
   const args=[fileURLToPath(new URL('./verify-browser-shards.mjs',import.meta.url))];
-  const files=[report(['a','b']),a,b,a,b].map((fixture,i)=>{
+  const secondFull=report(['a','b']);secondFull.stats={startTime:'different runner time',duration:123};
+  const files=[report(['a','b']),secondFull,a,b,a,b].map((fixture,i)=>{
    const path=join(dir,String(i)+'.json');writeFileSync(path,JSON.stringify(fixture));return path;
   });
   const env={...process.env,GAME_STUDIO_BROWSER:'chromium'};
   assert.match(execFileSync(process.execPath,[...args,...files],{env,encoding:'utf8'}),/Chromium coverage verified: 2 unique tests/);
-  writeFileSync(files[4],JSON.stringify(report(['a'])));
+  writeFileSync(files[1],JSON.stringify(report(['a'])));
+  const divergent=spawnSync(process.execPath,[...args,...files],{env,encoding:'utf8'});
+  assert.notEqual(divergent.status,0);
+  assert.match(divergent.stderr,/Independent full-suite discoveries differ/);
+  writeFileSync(files[1],JSON.stringify(secondFull));writeFileSync(files[5],JSON.stringify(report(['a'])));
   const incomplete=spawnSync(process.execPath,[...args,...files],{env,encoding:'utf8'});
   assert.notEqual(incomplete.status,0);
   assert.match(incomplete.stderr,/Chromium shard 2: executed tests differ from discovery/);
