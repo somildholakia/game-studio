@@ -72,6 +72,19 @@ test('build a key-and-exit objective and simulate both events',async({page})=>{
  await page.getByRole('button',{name:'Undo',exact:true}).click();
  await expect(flow.getByText('No actions for this event yet.')).toBeVisible();
  await expect(page.getByLabel('Win at goal after collecting everything')).toBeChecked();
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(page.getByLabel('Win at goal after collecting everything')).not.toBeChecked();
+ await event.selectOption('collect');
+ await expect(flow.locator('.flow-track button')).toHaveCount(2);
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ await page.getByText('Visual event flow',{exact:true}).click();
+ const reopened=page.locator('.event-flow');
+ await reopened.getByText('Build a key-and-exit objective',{exact:true}).click();
+ await expect(reopened.locator('.flow-track button')).toHaveCount(2);
+ await reopened.getByLabel('Flow event').selectOption('goal');
+ await expect(reopened.locator('.flow-track button')).toHaveCount(1);
+ await expect(reopened.locator('.flow-track button').first()).toContainText('keys ≥ 2');
 });
 
 test('stale guided-objective targets must be replaced before creating rules',async({page})=>{
