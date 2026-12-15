@@ -1,0 +1,35 @@
+import {expect,test} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+import {treasureTemplate} from '../src/core/templates';
+import {entity,type Project} from '../src/core/project';
+import {orderedScenes} from '../src/core/scenes';
+
+test('open and repair the exact diagnostic object in an inactive level with a duplicate name',async({page})=>{
+ const here=treasureTemplate(), there=treasureTemplate();
+ here.entities.push({...entity('box'),name:'Lookalike',scale:[1,1,1]});
+ const issue={...entity('box'),name:'Lookalike',scale:[0,1,1] as [number,number,number]};
+ there.entities.push(issue);
+ const fixture:Project={...here,sceneId:'first',sceneName:'Warehouse',sceneOrder:['first','second'],levels:[{id:'second',name:'Warehouse',entities:there.entities}]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'diagnostic-object.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const diagnostics=page.getByRole('group',{name:'Project diagnostics',exact:true});
+ const warning=diagnostics.getByRole('listitem').filter({hasText:'Object has a zero or near-zero scale: Lookalike'});
+ await expect(warning).toHaveCount(1);
+ const inspect=warning.getByRole('button',{name:'Inspect object for Object has a zero or near-zero scale: Lookalike',exact:true});
+ await inspect.focus({timeout:5000});await page.keyboard.press('Enter');
+ await expect(page.getByRole('heading',{name:'Inspector',exact:true})).toBeFocused();
+ const scale=page.getByRole('group',{name:'scale',exact:true}).getByRole('spinbutton',{name:'X',exact:true});
+ await expect(scale).toHaveValue('0');
+ await scale.fill('1');await expect(warning).toHaveCount(0);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(warning).toHaveCount(1);await expect(scale).toHaveValue('0');
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(warning).toHaveCount(0);
+ await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.reload();
+ const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export project',exact:true}).click();
+ const saved:Project=JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ expect(saved.sceneId).toBe('second');
+ expect(orderedScenes(saved).map(l=>l.entities.find(e=>e.name==='Lookalike')?.scale)).toEqual([[1,1,1],[1,1,1]]);
+ expect(saved.entities.find(e=>e.id===issue.id)?.scale[0]).toBe(1);
+});

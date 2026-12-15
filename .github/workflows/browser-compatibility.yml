@@ -1,0 +1,222 @@
+name: Browser compatibility
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'e2e/**'
+      - 'server/**'
+      - 'package*.json'
+      - 'playwright.config.ts'
+      - 'vite*.ts'
+      - 'vite*.mjs'
+      - 'tsconfig.json'
+      - 'scripts/firefox-webgl-probe*.mjs'
+      - 'scripts/verify-browser-shards*.mjs'
+      - '.github/workflows/browser-compatibility.yml'
+      - '.github/workflows/ci.yml' # Release-validation changes must also pass the full browser matrix.
+concurrency:
+  group: browser-compatibility-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    # Leave independent time for a slow runner package mirror and real browser tests.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      GAME_STUDIO_BROWSER: ${{ matrix.browser }}
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Install browser and native dependencies
+        timeout-minutes: 26
+        run: |
+          npx playwright install --with-deps ${{ matrix.browser }}
+      # Keep Chromium in the same required job/runner. Each complete file shard
+      # gets its own browser/server lifecycle, deadline and failure artifacts.
+      - name: Discover Chromium file shards and full suite
+        if: matrix.browser == 'chromium'
+        run: |
+          mkdir -p test-results/chromium-coverage
+          npm run --silent test:e2e -- --list --reporter=json > test-results/chromium-coverage/full.json
+          for shard in 1 2; do
+            npm run --silent test:e2e -- --list --reporter=json --shard="${shard}/2" > "test-results/chromium-coverage/list-${shard}.json"
+          done
+      - name: Run Chromium browser suite (shard 1 of 2)
+        id: chromium_shard_one
+        if: matrix.browser == 'chromium'
+        timeout-minutes: 15
+        run: |
+          PLAYWRIGHT_JSON_OUTPUT_FILE=test-results/chromium-coverage/run-1.json xvfb-run -a npm run test:e2e -- --shard=1/2 --reporter=line,json --output=test-results/chromium-1
+      - name: Run Chromium browser suite (shard 2 of 2)
+        if: ${{ !cancelled() && matrix.browser == 'chromium' && steps.chromium_shard_one.conclusion != 'skipped' }}
+        timeout-minutes: 15
+        run: |
+          PLAYWRIGHT_JSON_OUTPUT_FILE=test-results/chromium-coverage/run-2.json xvfb-run -a npm run test:e2e -- --shard=2/2 --reporter=line,json --output=test-results/chromium-2
+      - name: Verify complete Chromium coverage
+        if: matrix.browser == 'chromium'
+        run: |
+          GAME_STUDIO_PERFORMANCE_OUTPUT=test-results/chromium-coverage/performance.json node scripts/verify-browser-shards.mjs test-results/chromium-coverage/{full,list-1,list-2,run-1,run-2}.json
+      # Keep the WebKit required job, browser config, and 15-minute per-shard
+      # deadline. Prove that splitting only changed scheduling, not coverage.
+      - name: Discover WebKit file shards and full suite
+        if: matrix.browser == 'webkit'
+        run: |
+          mkdir -p test-results/webkit-coverage
+          npm run --silent test:e2e -- --list --reporter=json > test-results/webkit-coverage/full.json
+          for shard in 1 2; do
+            npm run --silent test:e2e -- --list --reporter=json --shard="${shard}/2" > "test-results/webkit-coverage/list-${shard}.json"
+          done
+      - name: Run WebKit browser suite (shard 1 of 2)
+        id: webkit_shard_one
+        if: matrix.browser == 'webkit'
+        timeout-minutes: 15
+        run: |
+          PLAYWRIGHT_JSON_OUTPUT_FILE=test-results/webkit-coverage/run-1.json xvfb-run -a npm run test:e2e -- --shard=1/2 --reporter=line,json --output=test-results/webkit-1
+      - name: Run WebKit browser suite (shard 2 of 2)
+        if: ${{ !cancelled() && matrix.browser == 'webkit' && steps.webkit_shard_one.conclusion != 'skipped' }}
+        timeout-minutes: 15
+        run: |
+          PLAYWRIGHT_JSON_OUTPUT_FILE=test-results/webkit-coverage/run-2.json xvfb-run -a npm run test:e2e -- --shard=2/2 --reporter=line,json --output=test-results/webkit-2
+      - name: Verify complete WebKit coverage
+        if: matrix.browser == 'webkit'
+        run: |
+          GAME_STUDIO_PERFORMANCE_OUTPUT=test-results/webkit-coverage/performance.json node scripts/verify-browser-shards.mjs test-results/webkit-coverage/{full,list-1,list-2,run-1,run-2}.json
+      - name: Archive revision-pinned software performance evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: software-performance-${{ matrix.browser }}
+          path: test-results/${{ matrix.browser }}-coverage/performance.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-results-${{ matrix.browser }}
+          path: test-results/
+          if-no-files-found: ignore
+
+  firefox-shard:
+    name: Firefox file shard ${{ matrix.shard }} of 2
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      GAME_STUDIO_BROWSER: firefox
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      FIREFOX_SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Install Firefox and native dependencies
+        timeout-minutes: 26
+        run: |
+          npx playwright install --with-deps firefox
+          if ! command -v pulseaudio >/dev/null || ! command -v pactl >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          fi
+      - name: Discover Firefox file shard and full suite
+        run: |
+          mkdir -p test-results/firefox-coverage
+          git rev-parse HEAD > test-results/firefox-coverage/revision.txt
+          grep -Fx -- "$GITHUB_SHA" test-results/firefox-coverage/revision.txt
+          npm run --silent test:e2e -- --list --reporter=json > test-results/firefox-coverage/full.json
+          npm run --silent test:e2e -- --list --reporter=json --shard="${FIREFOX_SHARD}/2" > test-results/firefox-coverage/list.json
+      - name: Run required Firefox file shard
+        id: firefox_suite
+        timeout-minutes: 15
+        run: |
+          # Preserve one real browser worker and real Web Audio with software output.
+          XDG_RUNTIME_DIR=$(mktemp -d "${RUNNER_TEMP}/game-studio-audio.XXXXXX")
+          export XDG_RUNTIME_DIR
+          export PULSE_SERVER="unix:${XDG_RUNTIME_DIR}/pulse/native"
+          pulseaudio --daemonize=no --exit-idle-time=-1 --log-target=stderr &
+          sink_process=$!
+          trap 'kill "$sink_process" 2>/dev/null || true' EXIT
+          for _ in {1..25}; do
+            if pactl info >/dev/null 2>&1; then break; fi
+            sleep .2
+          done
+          pactl load-module module-null-sink sink_name=game_studio_ci
+          pactl set-default-sink game_studio_ci
+          test "$(pactl get-default-sink)" = game_studio_ci
+          PLAYWRIGHT_JSON_OUTPUT_FILE=test-results/firefox-coverage/run.json xvfb-run -a npm run test:e2e -- --shard="${FIREFOX_SHARD}/2" --reporter=line,json --output="test-results/firefox-${FIREFOX_SHARD}"
+      - name: Diagnose native Firefox WebGL after the shard containing the cold-start test
+        if: ${{ !cancelled() && matrix.shard == 1 && (steps.firefox_suite.conclusion == 'success' || steps.firefox_suite.conclusion == 'failure') }}
+        timeout-minutes: 2
+        run: xvfb-run -a node scripts/firefox-webgl-probe.mjs test-results/firefox-webgl/report.json
+      - name: Archive native Firefox WebGL diagnostic
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        with:
+          name: firefox-webgl-diagnostic
+          path: test-results/firefox-webgl/report.json
+          if-no-files-found: ignore
+      - name: Archive exact Firefox coverage reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: firefox-coverage-${{ matrix.shard }}
+          path: test-results/firefox-coverage/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-results-firefox-${{ matrix.shard }}
+          path: test-results/
+          if-no-files-found: ignore
+
+  firefox-required:
+    # Keep the existing required check name. No shard can be skipped or treated as optional.
+    name: browser (firefox)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: firefox-shard
+    if: ${{ always() }}
+    env:
+      GAME_STUDIO_BROWSER: firefox
+    steps:
+      - name: Require both Firefox shard jobs to pass
+        env:
+          FIREFOX_RESULT: ${{ needs.firefox-shard.result }}
+        run: test "$FIREFOX_RESULT" = success
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: firefox-coverage-*
+          path: firefox-coverage
+      - name: Verify exact checkout and complete Firefox coverage
+        run: |
+          one=firefox-coverage/firefox-coverage-1
+          two=firefox-coverage/firefox-coverage-2
+          export GAME_STUDIO_PERFORMANCE_OUTPUT=firefox-coverage/performance.json
+          for path in "$one" "$two"; do
+            test "$(cat "$path/revision.txt")" = "$GITHUB_SHA"
+            node scripts/verify-browser-shards.mjs "$path/full.json" "$one/list.json" "$two/list.json" "$one/run.json" "$two/run.json"
+          done
+      - name: Archive revision-pinned Firefox software performance evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: software-performance-firefox
+          path: firefox-coverage/performance.json
+          if-no-files-found: error

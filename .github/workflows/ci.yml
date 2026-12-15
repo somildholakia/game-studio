@@ -1,0 +1,199 @@
+name: Validate
+on:
+  push:
+    branches: [main]
+  pull_request:
+concurrency:
+  group: validate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  editor-artifact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/dependency-review.mjs
+      - run: npm test
+      - name: Audit locked dependencies
+        shell: bash
+        run: npm audit --audit-level=high --json | tee reports/npm-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-security-review
+          path: |
+            reports/dependency-review.json
+            reports/npm-audit.json
+          if-no-files-found: ignore
+      - run: npm run build
+      - run: node --test scripts/*.test.mjs
+      - run: node scripts/room-load.mjs reports/room-load.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-room-load
+          path: reports/room-load.json
+          if-no-files-found: ignore
+      - run: node scripts/static-release.mjs write dist
+      - run: node scripts/static-release.mjs verify dist
+      - name: Rebuild and compare exact static editor output
+        shell: bash
+        run: |
+          rebuild="$RUNNER_TEMP/static-editor-rebuild"
+          npm run build:player
+          npx --no-install vite build --outDir "$rebuild" --emptyOutDir
+          node scripts/static-release.mjs write "$rebuild"
+          node scripts/static-release.mjs verify-rebuild dist "$rebuild" "$GITHUB_SHA"
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/upload-artifact@v4
+        id: editor_release
+        with:
+          name: static-editor-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Download and verify the exact uploaded editor release
+        id: checked_editor
+        timeout-minutes: 2
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.editor_release.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.editor_release.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$ARTIFACT_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          staging=$(mktemp -d "$RUNNER_TEMP/static-editor-download.XXXXXX")
+          # Fetch the immutable ID, not the same-job artifact name index.
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --retry 5 --retry-all-errors --retry-delay 3 --retry-max-time 35 --max-time 20 \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header 'Accept: application/vnd.github+json' \
+            --output "$staging/editor.zip" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip"
+          printf '%s  %s\n' "$ARTIFACT_DIGEST" "$staging/editor.zip" | sha256sum --check --strict
+          unzip -q "$staging/editor.zip" -d "$staging/extracted"
+          node scripts/static-release.mjs verify-rebuild dist "$staging/extracted" "$GITHUB_SHA"
+          node scripts/static-release.mjs verify-preview "$staging/extracted" "$GITHUB_SHA"
+          printf 'directory=%s\n' "$staging/extracted" >> "$GITHUB_OUTPUT"
+      - name: Play and export from the exact downloaded release
+        timeout-minutes: 2
+        env:
+          GAME_STUDIO_PREVIEW_ARTIFACT: ${{ steps.checked_editor.outputs.directory }}
+        run: |
+          test -n "$GAME_STUDIO_PREVIEW_ARTIFACT"
+          node scripts/static-release.mjs verify "$GAME_STUDIO_PREVIEW_ARTIFACT" "$GITHUB_SHA"
+          npm run test:e2e -- e2e/editor.spec.ts --grep 'author, save, play and export a browser game$' --output=test-results/downloaded-release
+      - name: Publish and recover a hosted game from the exact downloaded release
+        timeout-minutes: 2
+        env:
+          GAME_STUDIO_PREVIEW_ARTIFACT: ${{ steps.checked_editor.outputs.directory }}
+        run: |
+          test -n "$GAME_STUDIO_PREVIEW_ARTIFACT"
+          node scripts/static-release.mjs verify "$GAME_STUDIO_PREVIEW_ARTIFACT" "$GITHUB_SHA"
+          npm run test:e2e -- e2e/hosted-publishing.spec.ts --grep 'download and host a generated campaign, then recover corrupt cached level and model chunks$' --output=test-results/downloaded-hosted-game
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: staged-editor-smoke-results
+          path: test-results/
+          if-no-files-found: ignore
+
+  chromium-validate:
+    # Each complete file shard has an independent runner lifecycle and the same
+    # 25-minute limit. The coverage job verifies the shards cover the full suite.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      GAME_STUDIO_BROWSER: chromium
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Discover Chromium test suite and shard
+        shell: bash
+        run: |
+          mkdir -p test-results/chromium-ci
+          printf '%s\n' "$GITHUB_SHA" > "test-results/chromium-ci/revision-${{ matrix.shard }}.txt"
+          npm run --silent test:e2e -- --list --reporter=json > "test-results/chromium-ci/full-${{ matrix.shard }}.json"
+          npm run --silent test:e2e -- --list --reporter=json --shard="${{ matrix.shard }}/2" > "test-results/chromium-ci/list-${{ matrix.shard }}.json"
+      - name: Run Chromium suite shard ${{ matrix.shard }} of 2
+        timeout-minutes: 15
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/chromium-ci/run-${{ matrix.shard }}.json
+        run: xvfb-run -a npm run test:e2e -- --shard="${{ matrix.shard }}/2" --reporter=line,json --output="test-results/chromium-ci/shard-${{ matrix.shard }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chromium-suite-shard-${{ matrix.shard }}
+          path: test-results/
+          if-no-files-found: ignore
+
+  chromium-coverage:
+    needs: [chromium-validate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chromium-suite-shard-*
+          # Shards upload the test-results/ tree, which preserves the
+          # chromium-ci/ subdirectory inside each artifact.
+          path: test-results
+          merge-multiple: true
+      - name: Verify exact full-suite coverage
+        shell: bash
+        run: |
+          for shard in 1 2; do
+            grep -Fx -- "$GITHUB_SHA" "test-results/chromium-ci/revision-${shard}.txt"
+          done
+          GAME_STUDIO_BROWSER=chromium node scripts/verify-browser-shards.mjs \
+            test-results/chromium-ci/full-1.json \
+            test-results/chromium-ci/full-2.json \
+            test-results/chromium-ci/list-1.json \
+            test-results/chromium-ci/list-2.json \
+            test-results/chromium-ci/run-1.json \
+            test-results/chromium-ci/run-2.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chromium-suite-coverage
+          path: test-results/chromium-ci/
+          if-no-files-found: ignore
+
+  verify:
+    # Keep the existing required status. An incomplete, canceled or failed
+    # prerequisite must never report success.
+    needs: [editor-artifact, chromium-validate, chromium-coverage]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require both full verification jobs
+        shell: bash
+        env:
+          EDITOR_ARTIFACT: ${{ needs.editor-artifact.result }}
+          CHROMIUM_SUITE: ${{ needs.chromium-validate.result }}
+          CHROMIUM_COVERAGE: ${{ needs.chromium-coverage.result }}
+        run: |
+          printf 'Exact editor artifact: %s\nFull Chromium shards: %s\nCoverage verification: %s\n' "$EDITOR_ARTIFACT" "$CHROMIUM_SUITE" "$CHROMIUM_COVERAGE"
+          [[ "$EDITOR_ARTIFACT" == success && "$CHROMIUM_SUITE" == success && "$CHROMIUM_COVERAGE" == success ]]

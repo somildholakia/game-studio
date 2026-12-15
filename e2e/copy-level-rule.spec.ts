@@ -1,0 +1,42 @@
+import {expect,test} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+import {treasureTemplate} from '../src/core/templates';
+import type {Project} from '../src/core/project';
+import type {Rule} from '../src/runtime/rules';
+
+test('copy an unscoped rule to another level, retaining destination logic and active level',async({page})=>{
+ const a=treasureTemplate(), b=treasureTemplate();
+ const award:Rule={id:'award',event:'start',minScore:0,condition:{key:'ready',comparison:'gte',value:1},once:true,action:{kind:'score',amount:7}};
+ const scoped:Rule={id:'scoped',event:'collect',sourceId:a.entities[2].id,minScore:0,action:{kind:'score',amount:100}};
+ const setup:Rule={id:'setup',event:'start',minScore:0,action:{kind:'counter',key:'ready',mode:'set',amount:1}};
+ const fixture:Project={...a,name:'Cross-level rule fixture',sceneId:'main',sceneName:'Source',logic:{autoWin:true,rules:[award,scoped]},levels:[{id:'target',name:'Target',entities:b.entities,logic:{autoWin:true,maxLives:4,rules:[setup]}}],sceneOrder:['main','target']};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'cross-level-rules.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const region=page.getByRole('group',{name:'Copy gameplay rule to another level',exact:true});
+ const choice=region.getByRole('combobox',{name:'Rule to copy',exact:true});
+ await choice.focus({timeout:5000});
+ await expect(choice.getByRole('option',{name:/object-scoped/})).toBeEnabled();
+ await choice.selectOption('award');
+ const target=region.getByRole('combobox',{name:'Destination level',exact:true});
+ await target.selectOption('target');
+ const button=region.getByRole('button',{name:'Copy gameplay rule',exact:true});
+ await button.focus();await page.keyboard.press('Enter');await expect(target).toBeFocused();
+ const exportProject=async():Promise<Project>=>{
+  const download=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Export project',exact:true}).click();
+  return JSON.parse(await readFile((await (await download).path())!,'utf8'));
+ };
+ const copied=await exportProject();
+ expect(copied.sceneId).toBe('main');expect(copied.logic?.rules).toEqual([award,scoped]);
+ const destination=copied.levels?.find(x=>x.id==='target')?.logic;
+ expect(destination?.maxLives).toBe(4);expect(destination?.rules).toHaveLength(2);expect(destination?.rules[0]).toEqual(setup);
+ expect(destination!.rules[1].id).not.toBe(award.id);
+ expect(destination!.rules[1]).toEqual({...award,id:destination!.rules[1].id});
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ expect((await exportProject()).levels?.[0].logic?.rules).toEqual([setup]);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();
+ await page.getByRole('button',{name:'Edit level 2',exact:true}).click();
+ await page.getByRole('button',{name:'▶ Play',exact:true}).click();
+ await expect(page.locator('.game-hud')).toContainText('Score: 7');
+});

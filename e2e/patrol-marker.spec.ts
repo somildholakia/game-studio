@@ -1,0 +1,62 @@
+import {expect,test} from '@playwright/test';
+import {copyFile,readFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {entity,type Project,type Vec3} from '../src/core/project';
+import {treasureTemplate} from '../src/core/templates';
+import type {Patrol} from '../src/runtime/patrol';
+
+test('place patrol destination from a same-name marker without linking the object or timing',async({page},info)=>{
+ const [floor,player,gem]=treasureTemplate().entities;
+ const patrol:Patrol={offset:[4,0,0],startDelay:.4,period:.5,easing:'smooth',mode:'once'};
+ const start:[number,number,number]=[player.position[0]+4,.6,player.position[2]+2];
+ const target:[number,number,number]=[player.position[0],.6,player.position[2]];
+ const marker={...entity('box'),name:'Arrival pin',role:'decoration' as const,position:target};
+ const far={...entity('box'),name:marker.name,role:'decoration' as const,position:[start[0]+101,.6,start[2]] as Vec3};
+ const pickup={...gem,name:'Delivery pickup',position:start,patrol};
+ const fixture:Project={version:1,name:'Marker delivery',entities:[floor,player,pickup,far,marker],logic:{autoWin:false,rules:[
+  {id:'pickup',event:'collect',sourceId:pickup.id,minScore:0,action:{kind:'score',amount:19}}
+ ]}};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'patrol-marker.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const object=page.getByRole('button',{name:'Delivery pickup collectible',exact:true});
+ await object.click();
+ const panel=page.getByRole('group',{name:'Moving gameplay object',exact:true});
+ await panel.getByText('Set destination from another object',{exact:true}).click();
+ const picker=panel.getByRole('combobox',{name:'Destination marker',exact:true});
+ const apply=panel.getByRole('button',{name:'Use marker position',exact:true});
+ const axes=panel.getByRole('group',{name:'Destination offset',exact:true});
+ const x=axes.getByRole('spinbutton',{name:'X',exact:true}),z=axes.getByRole('spinbutton',{name:'Z',exact:true});
+ const save=async()=>{
+  const download=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Export project',exact:true}).click();
+  return JSON.parse(await readFile((await (await download).path())!,'utf8')) as Project;
+ };
+ await expect(picker.getByRole('option',{name:/Arrival pin \(object \d+\)/})).toHaveCount(2);
+ await picker.selectOption(far.id);
+ await expect(panel.getByText('This marker is more than 100 scene units away on at least one axis.',{exact:true})).toBeVisible();
+ await expect(apply).toBeDisabled();
+ await apply.focus();await page.keyboard.press('Enter');
+ expect((await save()).entities).toEqual(fixture.entities);
+ await picker.selectOption(marker.id);
+ await expect(apply).toBeEnabled();
+ await apply.focus();await page.keyboard.press('Space');
+ await expect(apply).toBeFocused();
+ await expect(apply).toBeDisabled();
+ await expect(x).toHaveValue('-4');await expect(z).toHaveValue('-2');
+ const result=[floor,player,{...pickup,patrol:{...patrol,offset:[-4,0,-2]}},far,marker];
+ expect((await save()).entities).toEqual(result);
+ await apply.focus();await page.keyboard.press('Enter');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(x).toHaveValue('4');await expect(z).toHaveValue('0');
+ expect((await save()).entities).toEqual(fixture.entities);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();await object.click();
+ expect((await save()).entities).toEqual(result);
+ await page.getByRole('button',{name:'▶ Play',exact:true}).click();
+ await expect(page.locator('.game-hud')).toContainText('Score: 19');
+ await page.getByRole('button',{name:'■ Stop',exact:true}).click();
+ const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export playable HTML',exact:true}).click();
+ const output=info.outputPath('patrol-marker.html');await copyFile((await (await download).path())!,output);
+ await page.context().setOffline(true);await page.goto(pathToFileURL(output).href);
+ await expect(page.locator('#hud')).toContainText('Score: 19');
+});

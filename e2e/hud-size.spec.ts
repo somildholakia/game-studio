@@ -1,0 +1,35 @@
+import {expect,test} from '@playwright/test';
+import {copyFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {defaultPresentation} from '../src/core/presentation';
+import {treasureTemplate} from '../src/core/templates';
+
+test('author readable larger HUD text and timer in the editor and a narrow offline export',async({page},testInfo)=>{
+ const title='LongUnbrokenTitle'.repeat(5);
+ const fixture={...treasureTemplate(),presentation:{...defaultPresentation,hudTitle:title,showTimer:true}};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'hud-size.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ const panel=page.getByRole('group',{name:'Game UI and camera',exact:true});
+ const size=panel.getByRole('combobox',{name:'HUD text size',exact:true});
+ await expect(size).toHaveValue('standard');
+ await size.selectOption('extra-large');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(size).toHaveValue('standard');
+ await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(size).toHaveValue('extra-large');
+ await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();
+ await expect(size).toHaveValue('extra-large');
+ await page.getByRole('button',{name:'▶ Play',exact:true}).click();
+ const hud=page.locator('.game-hud');
+ await expect(hud.getByRole('status')).toContainText(title);
+ await expect(hud.getByRole('status')).toHaveCSS('font-size','24px');
+ await expect(hud.getByRole('timer')).toHaveCSS('font-size','24px');
+ await page.getByRole('button',{name:'■ Stop',exact:true}).click();
+ const pending=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Export playable HTML',exact:true}).click();
+ const path=testInfo.outputPath('large-hud.html');await copyFile((await (await pending).path())!,path);
+ await page.setViewportSize({width:390,height:740});await page.context().setOffline(true);await page.goto(pathToFileURL(path).href);
+ await expect(page.locator('#hud')).toContainText(title);
+ await expect(page.locator('#hud')).toHaveCSS('font-size','24px');
+ await expect(page.getByRole('timer')).toHaveCSS('font-size','24px');
+ expect(await page.locator('aside').evaluate(el=>({right:el.getBoundingClientRect().right,fit:el.scrollWidth===el.clientWidth}))).toEqual({right:378,fit:true});
+ await expect(page.getByRole('button',{name:'Pause',exact:true})).toBeInViewport();
+});
