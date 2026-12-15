@@ -193,3 +193,7 @@ No new completion percentage is assigned. Open gates include physical GPU/mobile
 ### Compressed backup recovery check
 
 The editor’s compressed backup preview offers a plain JSON download only after the bundle checksum and project validation pass. This is a normalized project document, not the original compressed bytes. It does not open the project or modify local history. In the browser regression, a corrupted checksum blocks the action, an intervening workspace edit blocks opening in place but not downloading, and the downloaded JSON opens in an independent workspace. This is local portability evidence only, not a cloud restore or migration sign-off.
+
+
+### Recover from empty scene search results
+The Scene Object Browser has a keyboard-accessible reset when combined text and role filters hide every result. Activating it clears only those filters, returns focus to search, and preserves the selected object and scene history. The real browser keyboard regression verifies Tab, Enter, resumed roving focus and one Undo still undoing the preceding authored change.
