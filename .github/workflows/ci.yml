@@ -156,9 +156,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: chromium-suite-shard-*
-          path: test-results/chromium-ci
+          # Shards upload the test-results/ tree, which preserves the
+          # chromium-ci/ subdirectory inside each artifact.
+          path: test-results
           merge-multiple: true
-          if-no-artifact-found: error
       - name: Verify exact full-suite coverage
         shell: bash
         run: |
