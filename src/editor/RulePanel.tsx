@@ -1,8 +1,9 @@
+import {EventFlow} from './EventFlow';
 import {useLayoutEffect,useRef,useState} from 'react';
 import {events,defaultLogic,eventSourceRole,type Logic,type Rule,type Action,type EventKind,type CounterCondition} from '../runtime/rules';
 import {cues,type Cue} from '../runtime/audio';
 import type {Entity} from '../core/project';
-export function RulePanel({value,onChange,onRenameCounter,disabled,entities}:{value?:Logic;onChange:(logic:Logic)=>void;onRenameCounter:(source:string,target:string)=>void;disabled:boolean;entities:Entity[]}){
+export function RulePanel({selected,value,onChange,onCreateObjective,onRenameCounter,disabled,entities}:{selected?:string;value?:Logic;onChange:(logic:Logic)=>void;onCreateObjective?:(logic:Logic)=>void;onRenameCounter:(source:string,target:string)=>void;disabled:boolean;entities:Entity[]}){
  const logic=value??defaultLogic;const edit=(id:string,patch:Partial<Rule>)=>onChange({...logic,rules:logic.rules.map(r=>r.id===id?{...r,...patch}:r)});
  const [selectedRule,setSelectedRule]=useState(''),[newPosition,setNewPosition]=useState('');
  const positionInput=useRef<HTMLSelectElement>(null);
@@ -70,6 +71,8 @@ export function RulePanel({value,onChange,onRenameCounter,disabled,entities}:{va
  <label><input type="checkbox" checked={!!logic.preserveCheckpointProgress} onChange={e=>onChange({...logic,preserveCheckpointProgress:e.target.checked?true:undefined})}/> Keep progress at checkpoints</label>
  {logic.preserveCheckpointProgress&&<p className="hint">Respawning restores the score, pickups and counters saved when the current checkpoint became active. Lives and the level clock are not restored.</p>}
  <p className="hint">Rules run top to bottom when an event occurs. Jump fires on a grounded jump; second fires once per simulated second; optional timing sets the first second and repeat interval. Counters start at zero, can gate later rules, and normally reset on respawn. No code required.</p>
+ <EventFlow logic={logic} entities={entities} selected={selected} onChange={onChange} onCreateObjective={onCreateObjective}
+  onEdit={id=>ruleRows.current.get(id)?.focus()}/>
  {counters.length>0&&<details><summary>Rename a counter in this level</summary>
   <label>Counter to rename<select value={validSource} onChange={e=>{setCounterSource(e.target.value);setCounterError('');}}>
    <option value="">Choose a counter</option>{counters.map(key=><option key={key}>{key}</option>)}

@@ -1,4 +1,8 @@
-import {Color3,Color4,Vector3,Scene,HemisphericLight,DirectionalLight} from '@babylonjs/core';
+import {Color3,Color4} from '@babylonjs/core/Maths/math.color';
+import {Vector3} from '@babylonjs/core/Maths/math.vector';
+import {DirectionalLight} from '@babylonjs/core/Lights/directionalLight';
+import {HemisphericLight} from '@babylonjs/core/Lights/hemisphericLight';
+import {Scene} from '@babylonjs/core/scene';
 import {defaultEnvironment,type Environment} from '../core/environment';
 export function createEnvironment(scene:Scene){
  const ambient=new HemisphericLight('ambient',new Vector3(0,1,0),scene);

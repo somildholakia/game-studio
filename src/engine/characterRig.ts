@@ -1,4 +1,9 @@
-import {Mesh,MeshBuilder,TransformNode,VertexData,VertexBuffer,type Scene} from '@babylonjs/core';
+import {VertexBuffer} from '@babylonjs/core/Buffers/buffer';
+import {Mesh} from '@babylonjs/core/Meshes/mesh';
+import {MeshBuilder} from '@babylonjs/core/Meshes/meshBuilder';
+import {VertexData} from '@babylonjs/core/Meshes/mesh.vertexData';
+import {TransformNode} from '@babylonjs/core/Meshes/transformNode';
+import type {Scene} from '@babylonjs/core/scene';
 import {defaultRig,motionPose,sampleRig,type Joint,type JointPose,type CharacterRig} from '../core/characterRig';
 import type {Entity} from '../core/project';
 import {limbSkin,skinLimb,type LimbSkin} from '../core/skinning';
