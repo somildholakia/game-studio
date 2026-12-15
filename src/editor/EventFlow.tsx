@@ -105,7 +105,7 @@ function Board({logic,entities,selected,onChange,onCreateObjective,onEdit}:Props
   const nextLogic={...logic,autoWin:false,rules:[...logic.rules,...rules]};
   if(onCreateObjective)onCreateObjective(nextLogic);else onChange(nextLogic);
   setEvent('collect');setObject(objectiveSources[0].id);setRun(undefined);
-  announce('Built a key-and-exit objective. Collect '+(objectiveMode==='all'?'all '+objectiveSources.length+' items':objectiveSources[0].name)+' before reaching the exit. Automatic goal wins are off.');
+  announce('Built a key-and-exit objective. Collect '+(objectiveMode==='all'?'all '+objectiveSources.length+' items':objectiveSources[0].name)+' before reaching the exit. Automatic goal wins are off and the named-counter HUD is on.');
  }
  function simulate(){
   const state=preview?.state??{score:0,message:'',won:false};
@@ -129,7 +129,7 @@ function Board({logic,entities,selected,onChange,onCreateObjective,onEdit}:Props
    </select></label>
    <button type="button" disabled={!objectiveSources.length||objectiveSelectionInvalid||staleObjectiveExit||logic.rules.length+objectiveSources.length+1>128}
     onClick={buildObjective}>{logic.rules.length+objectiveSources.length+1>128?'Rule limit reached':'Create objective'}</button>
-   <p className="hint">Creates {objectiveSources.length+1} editable event rules in one undo step. Automatic goal wins are switched off so the key requirement is enforced. The new counter uses an unused name.</p>
+   <p className="hint">Creates {objectiveSources.length+1} editable event rules in one undo step. Automatic goal wins are switched off so the key requirement is enforced. The new counter uses an unused name and appears in the HUD.</p>
   </details>
   <label>Flow event<select value={event} onChange={e=>{setEvent(e.target.value as EventKind);setObject('')}}>
    {events.map(e=><option key={e}>{e}</option>)}

@@ -91,6 +91,38 @@ test('build a key-and-exit objective and simulate both events',async({page})=>{
  await expect(reopened.locator('.flow-track button').first()).toContainText('keys ≥ 2');
 });
 
+test('build a single-key objective and keep its counter visible',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ await page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:/Gem A/}).click();
+ await page.getByText('Visual event flow',{exact:true}).click();
+ const flow=page.locator('.event-flow');
+ await flow.getByText('Build a key-and-exit objective',{exact:true}).click();
+ await flow.getByLabel('Key collectible').selectOption({label:'Gem B'});
+ await flow.getByLabel('Exit to unlock').selectOption({label:'Exit'});
+ await flow.getByRole('button',{name:'Create objective'}).click();
+ await expect(page.getByLabel('Show named counters')).toBeChecked();
+ await expect(flow.locator('span[aria-live="polite"]')).toContainText('named-counter HUD is on');
+ await expect(flow.locator('.flow-track button')).toHaveCount(1);
+ const event=flow.getByLabel('Flow event');
+ await event.selectOption('goal');
+ await flow.getByLabel('Flow source').selectOption({index:1});
+ await flow.getByRole('button',{name:'Test goal'}).click();
+ await expect(flow.locator('.flow-track button').first()).toContainText('Counter condition unmet');
+ await event.selectOption('collect');
+ const source=flow.getByLabel('Flow source');
+ await source.selectOption({index:1});
+ await flow.getByRole('button',{name:'Test collect'}).click();
+ await expect(flow.locator('.flow-track button').first()).toContainText('Different object');
+ await source.selectOption({index:2});
+ await flow.getByRole('button',{name:'Test collect'}).click();
+ await expect(flow.locator('.flow-outcome')).toContainText('keys 1');
+ await event.selectOption('goal');
+ await flow.getByLabel('Flow source').selectOption({index:1});
+ await flow.getByRole('button',{name:'Test goal'}).click();
+ await expect(flow.locator('.flow-outcome')).toContainText('Won');
+});
+
 test('stale guided-objective targets must be replaced before creating rules',async({page})=>{
  await page.goto('/');
  await page.getByRole('button',{name:'Load Treasure Run'}).click();
