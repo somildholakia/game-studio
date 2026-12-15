@@ -72,3 +72,44 @@ test('build a key-and-exit objective and simulate both events',async({page})=>{
  await expect(flow.getByText('No actions for this event yet.')).toBeVisible();
  await expect(page.getByLabel('Win at goal after collecting everything')).toBeChecked();
 });
+
+test('stale guided-objective targets must be replaced before creating rules',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ const objects=page.getByRole('toolbar',{name:'Scene objects'});
+ await objects.getByRole('button',{name:/Gem A/}).click();
+ await page.getByText('Visual event flow',{exact:true}).click();
+ const flow=page.locator('.event-flow');
+ await flow.getByText('Build a key-and-exit objective',{exact:true}).click();
+ await flow.getByLabel('Key collectible').selectOption({label:'Gem B'});
+ await flow.getByLabel('Exit to unlock').selectOption({label:'Exit'});
+ const sections=page.getByRole('toolbar',{name:'Inspector sections'});
+ await objects.getByRole('button',{name:/Gem B/}).click();
+ await sections.getByRole('button',{name:'Object',exact:true}).click();
+ await page.getByRole('button',{name:'Delete entity',exact:true}).click();
+ await sections.getByRole('button',{name:'Gameplay',exact:true}).click();
+ await expect(flow.getByLabel('Key collectible').locator('option', {hasText:'Deleted collectible'})).toHaveCount(1);
+ await expect(flow.getByRole('button',{name:'Create objective'})).toBeDisabled();
+ await objects.getByRole('button',{name:/Exit/}).click();
+ await sections.getByRole('button',{name:'Object',exact:true}).click();
+ await page.getByRole('button',{name:'Delete entity',exact:true}).click();
+ await sections.getByRole('button',{name:'Gameplay',exact:true}).click();
+ await expect(flow.getByLabel('Exit to unlock').locator('option', {hasText:'Deleted exit'})).toHaveCount(1);
+ await expect(flow.getByRole('button',{name:'Create objective'})).toBeDisabled();
+});
+
+test('guided objective choices remain touch-sized at a compact viewport',async({browser,browserName})=>{
+ const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,...(browserName==='firefox'?{}:{isMobile:true})});
+ try{
+  const page=await context.newPage();
+  await page.goto('/');
+  await page.getByRole('button',{name:'Load Treasure Run'}).click();
+  await page.getByText('Visual event flow',{exact:true}).click();
+  const flow=page.locator('.event-flow');
+  await flow.getByText('Build a key-and-exit objective',{exact:true}).click();
+  const choice=flow.locator('label.objective-choice').nth(1);
+  expect((await choice.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await choice.tap();
+  await expect(choice.getByRole('radio')).toBeChecked();
+ }finally{await context.close();}
+});

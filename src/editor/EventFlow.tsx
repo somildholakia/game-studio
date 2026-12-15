@@ -51,9 +51,12 @@ function Board({logic,entities,selected,onChange,onEdit}:Props){
  const collectibles=entities.filter(e=>e.role==='collectible');
  const goals=entities.filter(e=>e.role==='goal');
  const chosenKey=collectibles.find(e=>e.id===objectiveKey);
- const objectiveSource=chosenKey??collectibles.find(e=>e.id===selected);
+ const objectiveSource=objectiveKey?chosenKey:collectibles.find(e=>e.id===selected);
+ const staleObjectiveSource=Boolean(objectiveKey&&!chosenKey);
  const objectiveSources=objectiveMode==='all'?collectibles:objectiveSource?[objectiveSource]:[];
  const objectiveGoal=goals.find(e=>e.id===objectiveExit);
+ const staleObjectiveExit=Boolean(objectiveExit&&!objectiveGoal);
+ const objectiveSelectionInvalid=goals.length===0||(objectiveMode==='one'?staleObjectiveSource||!objectiveSource:collectibles.length===0);
  const source=sources.find(e=>e.id===object);
  const input=JSON.stringify([event,source?.id,second]);
  const stale=Boolean(object&&!source);
@@ -87,7 +90,7 @@ function Board({logic,entities,selected,onChange,onEdit}:Props){
   setRun(undefined);
  }
  function buildObjective(){
-  if(!objectiveSources.length||logic.rules.length+objectiveSources.length+1>128)return;
+  if(!objectiveSources.length||objectiveSelectionInvalid||staleObjectiveExit||logic.rules.length+objectiveSources.length+1>128)return;
   const used=new Set(logic.rules.flatMap(rule=>[
    ...(rule.action.kind==='counter'?[rule.action.key]:[]),
    ...(rule.condition?[rule.condition.key]:[])
@@ -114,15 +117,16 @@ function Board({logic,entities,selected,onChange,onEdit}:Props){
   <details className="guided-objective">
    <summary>Build a key-and-exit objective</summary>
    <p className="hint">Choose one item or require all collectibles before the exit wins.</p>
-   <label><input type="radio" name="objective-mode" checked={objectiveMode==='one'} onChange={()=>setObjectiveMode('one')}/> One collectible</label>
-   {objectiveMode==='one'&&<label>Key collectible<select value={objectiveSource?.id??''} onChange={e=>setObjectiveKey(e.target.value)}>
-    <option value="">Choose a collectible</option>{collectibles.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}
+   {!goals.length&&<p className="hint">Add at least one goal object before building an exit objective.</p>}
+   <label className="objective-choice"><input type="radio" name="objective-mode" checked={objectiveMode==='one'} onChange={()=>setObjectiveMode('one')}/> One collectible</label>
+   {objectiveMode==='one'&&<label>Key collectible<select value={staleObjectiveSource?objectiveKey:objectiveKey||objectiveSource?.id||''} onChange={e=>setObjectiveKey(e.target.value)}>
+    <option value="">Choose a collectible</option>{staleObjectiveSource&&<option value={objectiveKey}>Deleted collectible · choose again</option>}{collectibles.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}
    </select></label>}
-   <label><input type="radio" name="objective-mode" checked={objectiveMode==='all'} onChange={()=>setObjectiveMode('all')}/> Every collectible ({collectibles.length})</label>
+   <label className="objective-choice"><input type="radio" name="objective-mode" checked={objectiveMode==='all'} onChange={()=>setObjectiveMode('all')}/> Every collectible ({collectibles.length})</label>
    <label>Exit to unlock<select value={objectiveExit} onChange={e=>setObjectiveExit(e.target.value)}>
-    <option value="">Any exit</option>{goals.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}
+    <option value="">Any exit</option>{staleObjectiveExit&&<option value={objectiveExit}>Deleted exit · choose again</option>}{goals.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}
    </select></label>
-   <button type="button" disabled={!objectiveSources.length||logic.rules.length+objectiveSources.length+1>128}
+   <button type="button" disabled={!objectiveSources.length||objectiveSelectionInvalid||staleObjectiveExit||logic.rules.length+objectiveSources.length+1>128}
     onClick={buildObjective}>{logic.rules.length+objectiveSources.length+1>128?'Rule limit reached':'Create objective'}</button>
    <p className="hint">Creates {objectiveSources.length+1} editable event rules in one undo step. Automatic goal wins are switched off so the key requirement is enforced. The new counter uses an unused name.</p>
   </details>
