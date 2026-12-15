@@ -7,3 +7,5 @@
 .flow-track b,.flow-outcome {color:#8feac9}
 .flow-track button[data-ran=true] {border-color:#72dcba}
 .flow-track small {font-size:12px}
+.flow-track button[draggable=true]{cursor:grab}
+.flow-track button[data-target=true]{box-shadow:inset 0 0 0 2px #8feac9}

@@ -25,6 +25,13 @@ test('attach, simulate, undo and persist a two-action flow',async({page})=>{
  await page.reload();
  await open.click();
  await expect(cards).toHaveCount(before+2);
+ const reward=cards.nth(before);
+ await expect(reward).toContainText('Score +10');
+ await cards.last().dragTo(reward);
+ await expect(reward).toContainText('Play collect');
+ await reward.press('Alt+ArrowDown');
+ await expect(cards.last()).toContainText('Play collect');
+ await expect(cards.last()).toBeFocused();
  await cards.last().click();
  await expect(page.getByRole('group',{name:'Rule '+(before+2),exact:true})).toBeFocused();
 });

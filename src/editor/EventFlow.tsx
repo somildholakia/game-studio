@@ -51,6 +51,20 @@ function Board({logic,entities,selected,onChange,onEdit}:Props){
  const current=entities.find(e=>e.id===selected);
  const binding=current&&events.find(e=>eventSourceRole(e)===current.role);
  const rows=logic.rules.map((rule,index)=>({rule,index})).filter(({rule})=>rule.event===event);
+ const [drag,setDrag]=useState('');
+ const [target,setTarget]=useState('');
+ const [announcement,announce]=useState('');
+ function move(id:string,to:number){
+  const from=rows.findIndex(row=>row.rule.id===id);
+  if(from<0||!rows[to]||from===to)return;
+  const ordered=rows.map(row=>row.rule);
+  ordered.splice(to,0,...ordered.splice(from,1));
+  const rules=logic.rules.slice();
+  rows.forEach(({index},i)=>{rules[index]=ordered[i]});
+  setRun(undefined);
+  onChange({...logic,rules});
+  announce('Moved '+event+' action to position '+(to+1)+' of '+rows.length);
+ }
  const batch=actions[recipe];
  const full=logic.rules.length+batch.length>128;
  function attach(){
@@ -84,11 +98,25 @@ function Board({logic,entities,selected,onChange,onEdit}:Props){
   </select></label>
   {recipe==='Win with a key'&&<p className="hint">Requires keys ≥ 1. Disable automatic goal wins if this should be the only way to win.</p>}
   <button type="button" disabled={full||stale} onClick={attach}>{full?'Rule limit reached':'Attach actions'}</button>
+  {rows.length>1&&<p className="hint">Drag a card onto another position or use Alt + ↑ / ↓. Other events keep their slots.</p>}
+  <span aria-live="polite">{announcement}</span>
   <div className="flow-track">
-   {rows.map(({rule:r,index})=>{
+   {rows.map(({rule:r,index},position)=>{
     const bound=r.sourceId?sources.find(e=>e.id===r.sourceId):undefined;
     const result=run?.input===input?preview?.results.get(r.id):undefined;
-    return <button type="button" key={r.id} onClick={()=>onEdit(r.id)} data-ran={result==='Ran'}>
+    return <button type="button" key={r.id} draggable={rows.length>1}
+     data-target={target===r.id&&drag!==r.id}
+     onDragStart={e=>{setDrag(r.id);e.dataTransfer.setData('application/x-studio-rule',r.id);e.dataTransfer.effectAllowed='move'}}
+     onDragOver={e=>{if(drag){e.preventDefault();setTarget(r.id)}}}
+     onDragEnd={()=>{setDrag('');setTarget('')}}
+     onDrop={e=>{if(drag){e.preventDefault();move(drag,position);setDrag('');setTarget('')}}}
+     onKeyDown={e=>{
+      if(e.altKey&&['ArrowUp','ArrowDown'].includes(e.key)){
+       e.preventDefault();e.stopPropagation();
+       move(r.id,position+(e.key==='ArrowUp'?-1:1));
+      }
+     }}
+     onClick={()=>onEdit(r.id)} data-ran={result==='Ran'}>
      <strong>#{index+1} · {event} {r.sourceId?bound?.name??'⚠ Missing object':role?'· Any '+role:''}</strong>
      <span>{guards(r)}</span><b>↳ {describe(r.action)}</b>
      {result&&<small>{result}</small>}
