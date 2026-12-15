@@ -3,13 +3,17 @@ import {joints,readJointClip,retargetJointClip,type CharacterRig,type JointClip}
 export function AnimationBlendPanel({rig,sources,onChange}:{rig:CharacterRig;sources:{id:string;name:string;clip:JointClip}[];onChange:(r:CharacterRig)=>void}){
  const [source,setSource]=useState(''),[raw,setRaw]=useState(''),[mapping,setMapping]=useState(JSON.stringify(Object.fromEntries(joints.map(j=>[j,{source:j,sign:1,offset:0}])),null,2)),[error,setError]=useState('');
  const chosen=sources.find(item=>item.id===source);
- const names=new Map<string,number>();
- for(const item of sources)names.set(item.name,(names.get(item.name)??0)+1);
+ const sourceNameCounts=new Map<string,number>(),sourceNameOccurrences=new Map<string,number>();
+ for(const item of sources)sourceNameCounts.set(item.name,(sourceNameCounts.get(item.name)??0)+1);
+ const sourceLabels=sources.map(item=>{
+  const ordinal=(sourceNameOccurrences.get(item.name)??0)+1;sourceNameOccurrences.set(item.name,ordinal);
+  return {item,label:(sourceNameCounts.get(item.name)??0)>1?item.name+' (character '+ordinal+')':item.name};
+ });
  const alreadyAttached=!!chosen&&!!rig.blend&&JSON.stringify(chosen.clip)===JSON.stringify(rig.blend.clip);
  const attach=(clip:JointClip)=>onChange({...rig,blend:{clip,weight:rig.blend?.weight??.5,speed:rig.blend?.speed??1}});
  const safe=(f:()=>void)=>{try{f();setError('');}catch(e){setError(e instanceof Error?e.message:String(e));}};
  return <fieldset><legend>Animation blending and retargeting</legend><p className="hint">Blend a second joint clip into the primary timeline or rest pose. Copy a clip from another character; canonical joint angles adapt to the receiving character's proportions.</p>
- <label>Source character<select value={chosen?.id??''} onChange={e=>setSource(e.target.value)}><option value="">Choose a character clip</option>{sources.map((item,index)=><option value={item.id} key={item.id}>{(names.get(item.name)??0)>1?item.name+' (character '+(index+1)+')':item.name}</option>)}</select></label>
+ <label>Source character<select value={chosen?.id??''} onChange={e=>setSource(e.target.value)}><option value="">Choose a character clip</option>{sourceLabels.map(({item,label})=><option value={item.id} key={item.id}>{label}</option>)}</select></label>
  <button type="button" disabled={!chosen} aria-disabled={!chosen||alreadyAttached} onClick={()=>{if(chosen&&!alreadyAttached)safe(()=>attach(readJointClip(chosen.clip)));}}>Retarget character clip</button>
  {alreadyAttached&&<p className="hint">This clip is already attached. Blend weight and speed are unchanged.</p>}
  <details><summary>Import named joint channels</summary><p className="hint">Import scalar joint animation JSON with time, loop and named pose channels. Map each target joint to a source name, sign and offset in degrees.</p><label>Source clip JSON<textarea aria-label="Source clip JSON" rows={5} maxLength={100000} value={raw} onChange={e=>setRaw(e.target.value)}/></label><label>Joint mapping JSON<textarea aria-label="Joint mapping JSON" rows={8} maxLength={10000} value={mapping} onChange={e=>setMapping(e.target.value)}/></label><button disabled={!raw.trim()} onClick={()=>safe(()=>attach(retargetJointClip(JSON.parse(raw),JSON.parse(mapping))))}>Import retargeted clip</button></details>

@@ -683,9 +683,10 @@ test('choose one of two same-name retarget sources without writing duplicate his
  const {defaultRig,neutralPose}=await import('../src/core/characterRig');
  const clip=(angle:number)=>({loop:true,keys:[{time:0,pose:neutralPose},{time:1,pose:{...neutralPose,leftElbow:angle}}]});
  const first={...entity('character'),name:'Twin rig',rig:{...defaultRig,clip:clip(15)}};
+ const middle={...entity('character'),name:'Different rig',rig:{...defaultRig,clip:clip(45)}};
  const second={...entity('character'),name:'Twin rig',rig:{...defaultRig,clip:clip(90)}};
  const target={...entity('character'),name:'Recipient rig',rig:{...defaultRig,blend:{clip:clip(30),weight:.7,speed:1.25}}};
- const fixture={version:1,name:'Retarget duplicate names',entities:[first,second,target]};
+ const fixture={version:1,name:'Retarget duplicate names',entities:[first,middle,second,target]};
  await page.goto('/');
  await page.locator('header input[type=file]').setInputFiles({name:'same-name-rigs.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await page.getByRole('button',{name:target.name,exact:true}).click();
@@ -705,10 +706,10 @@ test('choose one of two same-name retarget sources without writing duplicate his
  };
  const saved=await snapshot();
  expect(saved.entities[0].rig).toEqual(first.rig);
- expect(saved.entities[1].rig).toEqual(second.rig);
- expect(saved.entities[2].rig.blend).toEqual({clip:second.rig.clip,weight:.7,speed:1.25});
+ expect(saved.entities[2].rig).toEqual(second.rig);
+ expect(saved.entities[3].rig.blend).toEqual({clip:second.rig.clip,weight:.7,speed:1.25});
  await page.getByRole('button',{name:'Undo',exact:true}).click();
- expect((await snapshot()).entities[2].rig.blend).toEqual(target.rig.blend);
+ expect((await snapshot()).entities[3].rig.blend).toEqual(target.rig.blend);
 });
 
 test('review and resolve independent collaborator project changes with undo',async({page},testInfo)=>{
