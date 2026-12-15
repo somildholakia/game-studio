@@ -214,10 +214,15 @@ export function advanceBodies(specs:readonly BodySpec[],previous:BodyStates,soli
 /** Remove only substep-sized downward drift after all sequential body contacts.
  * A later body in authored order may transfer a small impulse into a body whose
  * floor contact was already processed. Resolve settled supports bottom-up so
- * stable stacks do not keep carrying that one-step gravity velocity. */
+ * stable stacks do not keep carrying that one-step gravity velocity. Angular
+ * bodies qualify only with no world pin and negligible angular velocity. */
 function settleRestingStacks(specs:readonly BodySpec[],states:Map<string,BodyState>,cached:ReadonlyMap<string,Bounds>,floors:readonly Bounds[],terrains:readonly Surface[],gravity:number,dt:number){
  const tolerance=Math.max(.02,Math.abs(gravity*dt)*1.01),contactEpsilon=.002;
- const movable=specs.filter(spec=>!spec.angularShape).map(spec=>({spec,state:states.get(spec.id)!,bound:cached.get(spec.id)!})).sort((a,b)=>a.state.position[1]-b.state.position[1]);
+ const movable=specs.filter(spec=>{
+  if(!spec.angularShape)return true;
+  const state=states.get(spec.id)!;
+  return !spec.angularShape.pinAnchor&&Math.hypot(...(state.angular?.angularVelocity??[0,0,0]))<=1e-6;
+ }).map(spec=>({spec,state:states.get(spec.id)!,bound:cached.get(spec.id)!})).sort((a,b)=>a.state.position[1]-b.state.position[1]);
  for(const {state,bound} of movable){
   if(state.velocity[1]>=0||state.velocity[1]<-tolerance)continue;
   const bottom=state.position[1]-bound.half[1];

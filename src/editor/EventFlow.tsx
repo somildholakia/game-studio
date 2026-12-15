@@ -28,7 +28,7 @@ function guards(r:Rule){
   t&&('At '+t.start+'s'+(t.repeat?' then every '+t.repeat+'s':'')),r.once&&'Once'].filter(Boolean).join(' · ');
 }
 
-type Props={logic:Logic;entities:Entity[];selected?:string;onChange:(logic:Logic)=>void;onEdit:(id:string)=>void};
+type Props={logic:Logic;entities:Entity[];selected?:string;onChange:(logic:Logic)=>void;onCreateObjective?:(logic:Logic)=>void;onEdit:(id:string)=>void};
 export function EventFlow(props:Props){
  const [open,setOpen]=useState(false);
  return <details className="event-flow" onToggle={e=>setOpen(e.currentTarget.open)}>
@@ -36,7 +36,7 @@ export function EventFlow(props:Props){
   {open&&<Board {...props}/>}
  </details>;
 }
-function Board({logic,entities,selected,onChange,onEdit}:Props){
+function Board({logic,entities,selected,onChange,onCreateObjective,onEdit}:Props){
  const [event,setEvent]=useState<EventKind>('collect');
  const [object,setObject]=useState('');
  const [second,setSecond]=useState('1');
@@ -102,7 +102,8 @@ function Board({logic,entities,selected,onChange,onEdit}:Props){
    {id:crypto.randomUUID(),event:'goal',...(objectiveGoal?{sourceId:objectiveGoal.id}:{}),minScore:0,
     condition:{key,comparison:'gte',value:objectiveSources.length},action:{kind:'win'}}
   ];
-  onChange({...logic,autoWin:false,rules:[...logic.rules,...rules]});
+  const nextLogic={...logic,autoWin:false,rules:[...logic.rules,...rules]};
+  if(onCreateObjective)onCreateObjective(nextLogic);else onChange(nextLogic);
   setEvent('collect');setObject(objectiveSources[0].id);setRun(undefined);
   announce('Built a key-and-exit objective. Collect '+(objectiveMode==='all'?'all '+objectiveSources.length+' items':objectiveSources[0].name)+' before reaching the exit. Automatic goal wins are off.');
  }

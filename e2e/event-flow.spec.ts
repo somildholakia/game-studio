@@ -48,6 +48,7 @@ test('build a key-and-exit objective and simulate both events',async({page})=>{
  await flow.getByLabel('Exit to unlock').selectOption({label:'Exit'});
  await flow.getByRole('button',{name:'Create objective'}).click();
  await expect(page.getByLabel('Win at goal after collecting everything')).not.toBeChecked();
+ await expect(page.getByLabel('Show named counters')).toBeChecked();
  const event=flow.getByLabel('Flow event');
  await event.selectOption('goal');
  await flow.getByLabel('Flow source').selectOption({index:1});
@@ -72,12 +73,15 @@ test('build a key-and-exit objective and simulate both events',async({page})=>{
  await page.getByRole('button',{name:'Undo',exact:true}).click();
  await expect(flow.getByText('No actions for this event yet.')).toBeVisible();
  await expect(page.getByLabel('Win at goal after collecting everything')).toBeChecked();
+ await expect(page.getByLabel('Show named counters')).not.toBeChecked();
  await page.getByRole('button',{name:'Redo',exact:true}).click();
  await expect(page.getByLabel('Win at goal after collecting everything')).not.toBeChecked();
+ await expect(page.getByLabel('Show named counters')).toBeChecked();
  await event.selectOption('collect');
  await expect(flow.locator('.flow-track button')).toHaveCount(2);
  await expect(page.locator('footer')).toContainText('Saved on this device');
  await page.reload();
+ await expect(page.getByLabel('Show named counters')).toBeChecked();
  await page.getByText('Visual event flow',{exact:true}).click();
  const reopened=page.locator('.event-flow');
  await reopened.getByText('Build a key-and-exit objective',{exact:true}).click();

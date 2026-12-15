@@ -28,6 +28,15 @@ function column(order:'bottom-first'|'top-first'){
  return layers.map(layer=>state.get(layer.id)!);
 }
 
+function angularStack(order:'bottom-first'|'top-first'){
+ const ids=order==='bottom-first'?['lower','upper']:['upper','lower'];
+ const p:Project={version:1,name:'Angular-enabled resting stack',entities:ids.map(id=>
+  ({...entity('box'),id,role:'dynamic',position:[0,id==='lower'?.75:2.25,0],body:{...defaultBody,restitution:0,friction:4,angular:{velocity:[0,0,0],damping:0}}}))};
+ const specs=compileBodies(p);let state=initialBodies(specs);
+ for(let i=0;i<1200;i++)state=advanceBodies(specs,state,[],[floor],[],20,-30,1/120,player,[0,0,0]);
+ return {lower:state.get('lower')!,upper:state.get('upper')!};
+}
+
 it('settles a two-body stack independently of authored body ordering',()=>{
  const results=[stack('bottom-first'),stack('top-first')];
  for(const {lower,upper} of results){
@@ -47,5 +56,17 @@ it('settles a three-body column bottom-up when authored from the top downward',(
  for(const [index,state] of states.entries()){
   expect(state.position[1]).toBeCloseTo(.75+index*1.5,3);
   expect(Math.abs(state.velocity[1])).toBeLessThan(.001);
+ }
+});
+
+it('settles non-spinning angular-enabled bodies',()=>{
+ for(const order of ['bottom-first','top-first'] as const){
+  const {lower,upper}=angularStack(order);
+  expect(lower.position[1]).toBeCloseTo(.75,1);
+  expect(upper.position[1]).toBeCloseTo(2.25,1);
+  expect(Math.abs(lower.velocity[1])).toBeLessThan(.001);
+  expect(Math.abs(upper.velocity[1])).toBeLessThan(.001);
+  expect(Math.hypot(...lower.angular!.angularVelocity)).toBeLessThan(1e-6);
+  expect(Math.hypot(...upper.angular!.angularVelocity)).toBeLessThan(1e-6);
  }
 });
