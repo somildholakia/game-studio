@@ -94,7 +94,7 @@ function Board({logic,entities,selected,onChange,onEdit}:Props){
   const used=new Set(logic.rules.flatMap(rule=>[
    ...(rule.action.kind==='counter'?[rule.action.key]:[]),
    ...(rule.condition?[rule.condition.key]:[])
-  ]));
+  ]).concat(entities.flatMap(entity=>entity.gate?[entity.gate.key]:[])));
   let key='keys',suffix=2;
   while(used.has(key))key='keys'+suffix++;
   const rules:Rule[]=[...objectiveSources.map((source):Rule=>({id:crypto.randomUUID(),event:'collect',sourceId:source.id,minScore:0,

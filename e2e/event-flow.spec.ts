@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {skyTransitTemplate} from '../src/core/templates';
 test('attach, simulate, undo and persist a two-action flow',async({page})=>{
  await page.goto('/');
  await page.getByRole('button',{name:'Load Treasure Run'}).click();
@@ -112,4 +113,21 @@ test('guided objective choices remain touch-sized at a compact viewport',async({
   await choice.tap();
   await expect(choice.getByRole('radio')).toBeChecked();
  }finally{await context.close();}
+});
+
+test('guided objective avoids reusing a counter referenced only by an existing gate',async({page})=>{
+ const project=skyTransitTemplate();project.logic={autoWin:true,rules:[]};
+ await page.goto('/');
+ await page.locator('header input[type=file]').setInputFiles({name:'gate-only-counter.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
+ await page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:/Transit key/}).click();
+ await page.getByText('Visual event flow',{exact:true}).click();
+ const flow=page.locator('.event-flow');
+ await flow.getByText('Build a key-and-exit objective',{exact:true}).click();
+ await flow.getByLabel('Key collectible').selectOption({label:'Transit key'});
+ await flow.getByLabel('Exit to unlock').selectOption({label:'Arrival'});
+ await flow.getByRole('button',{name:'Create objective'}).click();
+ await expect(flow.locator('.flow-track button').first()).toContainText('keys2 · add 1');
+ await flow.getByLabel('Flow event').selectOption('goal');
+ await flow.getByLabel('Flow source').selectOption({index:1});
+ await expect(flow.locator('.flow-track button').last()).toContainText('keys2 ≥ 1');
 });
