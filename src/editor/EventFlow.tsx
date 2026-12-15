@@ -41,6 +41,7 @@ function Board({logic,entities,selected,onChange,onEdit}:Props){
  const [object,setObject]=useState('');
  const [second,setSecond]=useState('1');
  const [recipe,setRecipe]=useState<Recipe>('Award 10 points');
+ const [objectiveMode,setObjectiveMode]=useState<'one'|'all'>('one');
  const [objectiveKey,setObjectiveKey]=useState('');
  const [objectiveExit,setObjectiveExit]=useState('');
  const [run,setRun]=useState<{logic:Logic;input:string;preview:ReturnType<typeof previewEvent>}>();
@@ -51,6 +52,7 @@ function Board({logic,entities,selected,onChange,onEdit}:Props){
  const goals=entities.filter(e=>e.role==='goal');
  const chosenKey=collectibles.find(e=>e.id===objectiveKey);
  const objectiveSource=chosenKey??collectibles.find(e=>e.id===selected);
+ const objectiveSources=objectiveMode==='all'?collectibles:objectiveSource?[objectiveSource]:[];
  const objectiveGoal=goals.find(e=>e.id===objectiveExit);
  const source=sources.find(e=>e.id===object);
  const input=JSON.stringify([event,source?.id,second]);
@@ -85,22 +87,21 @@ function Board({logic,entities,selected,onChange,onEdit}:Props){
   setRun(undefined);
  }
  function buildObjective(){
-  if(!objectiveSource||logic.rules.length>126)return;
+  if(!objectiveSources.length||logic.rules.length+objectiveSources.length+1>128)return;
   const used=new Set(logic.rules.flatMap(rule=>[
    ...(rule.action.kind==='counter'?[rule.action.key]:[]),
    ...(rule.condition?[rule.condition.key]:[])
   ]));
   let key='keys',suffix=2;
   while(used.has(key))key='keys'+suffix++;
-  const rules:Rule[]=[
-   {id:crypto.randomUUID(),event:'collect',sourceId:objectiveSource.id,minScore:0,
-    action:{kind:'counter',key,mode:'add',amount:1}},
+  const rules:Rule[]=[...objectiveSources.map((source):Rule=>({id:crypto.randomUUID(),event:'collect',sourceId:source.id,minScore:0,
+    action:{kind:'counter',key,mode:'add',amount:1}})),
    {id:crypto.randomUUID(),event:'goal',...(objectiveGoal?{sourceId:objectiveGoal.id}:{}),minScore:0,
-    condition:{key,comparison:'gte',value:1},action:{kind:'win'}}
+    condition:{key,comparison:'gte',value:objectiveSources.length},action:{kind:'win'}}
   ];
   onChange({...logic,autoWin:false,rules:[...logic.rules,...rules]});
-  setEvent('collect');setObject(objectiveSource.id);setRun(undefined);
-  announce('Built a key-and-exit objective. Collect '+objectiveSource.name+' before reaching the exit. Automatic goal wins are off.');
+  setEvent('collect');setObject(objectiveSources[0].id);setRun(undefined);
+  announce('Built a key-and-exit objective. Collect '+(objectiveMode==='all'?'all '+objectiveSources.length+' items':objectiveSources[0].name)+' before reaching the exit. Automatic goal wins are off.');
  }
  function simulate(){
   const state=preview?.state??{score:0,message:'',won:false};
@@ -112,16 +113,18 @@ function Board({logic,entities,selected,onChange,onEdit}:Props){
   {current&&binding&&<button type="button" onClick={()=>{setEvent(binding);setObject(current.id)}}>Use selection · {current.name}</button>}
   <details className="guided-objective">
    <summary>Build a key-and-exit objective</summary>
-   <p className="hint">Collect one chosen item to earn a key. The exit only wins after that item is collected.</p>
-   <label>Key collectible<select value={objectiveSource?.id??''} onChange={e=>setObjectiveKey(e.target.value)}>
+   <p className="hint">Choose one item or require all collectibles before the exit wins.</p>
+   <label><input type="radio" name="objective-mode" checked={objectiveMode==='one'} onChange={()=>setObjectiveMode('one')}/> One collectible</label>
+   {objectiveMode==='one'&&<label>Key collectible<select value={objectiveSource?.id??''} onChange={e=>setObjectiveKey(e.target.value)}>
     <option value="">Choose a collectible</option>{collectibles.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}
-   </select></label>
+   </select></label>}
+   <label><input type="radio" name="objective-mode" checked={objectiveMode==='all'} onChange={()=>setObjectiveMode('all')}/> Every collectible ({collectibles.length})</label>
    <label>Exit to unlock<select value={objectiveExit} onChange={e=>setObjectiveExit(e.target.value)}>
     <option value="">Any exit</option>{goals.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}
    </select></label>
-   <button type="button" disabled={!objectiveSource||logic.rules.length>126}
-    onClick={buildObjective}>{logic.rules.length>126?'Rule limit reached':'Create objective'}</button>
-   <p className="hint">Creates two editable event rules in one undo step. Automatic goal wins are switched off so the key requirement is enforced. The new counter uses an unused name.</p>
+   <button type="button" disabled={!objectiveSources.length||logic.rules.length+objectiveSources.length+1>128}
+    onClick={buildObjective}>{logic.rules.length+objectiveSources.length+1>128?'Rule limit reached':'Create objective'}</button>
+   <p className="hint">Creates {objectiveSources.length+1} editable event rules in one undo step. Automatic goal wins are switched off so the key requirement is enforced. The new counter uses an unused name.</p>
   </details>
   <label>Flow event<select value={event} onChange={e=>{setEvent(e.target.value as EventKind);setObject('')}}>
    {events.map(e=><option key={e}>{e}</option>)}

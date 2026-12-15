@@ -193,3 +193,11 @@ No new completion percentage is assigned. Open gates include physical GPU/mobile
 ### Compressed backup recovery check
 
 The editor’s compressed backup preview offers a plain JSON download only after the bundle checksum and project validation pass. This is a normalized project document, not the original compressed bytes. It does not open the project or modify local history. In the browser regression, a corrupted checksum blocks the action, an intervening workspace edit blocks opening in place but not downloading, and the downloaded JSON opens in an independent workspace. This is local portability evidence only, not a cloud restore or migration sign-off.
+
+## Open PR #259 continuation — locally verified, not scored
+
+The visual event-flow editor now includes a guided one-item or all-collectibles exit objective. It emits source-scoped counter events and a threshold-gated win event, picks an unused counter name, and disables automatic goal wins as one undoable project change. The event simulator verifies that a goal stays blocked until its required collection events run. It remains a rule preview, not a physics or full-level simulation.
+
+The dynamic-body step now applies a bounded bottom-up settling pass to translation-only bodies already resting on a floor, terrain, or lower body. It removes only downward drift no greater than the gravity substep. Unit tests verify two-box order independence and a three-box top-down-authored column. This does not complete general rigid-body physics, angular stack stability, or broad contact manifolds.
+
+Local verification for this continuation passed the production build, 454 unit tests, and two Chromium event-flow E2E tests. The E2E scope includes the all-collectibles objective, blocked-then-open exit behavior, undo, and the earlier drag/keyboard flow. The CI run and full Chromium/Firefox/WebKit matrix for the current PR head remain required before this ledger can credit any acceptance checkpoint. The controlled historical score above is unchanged.
