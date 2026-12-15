@@ -107,10 +107,16 @@ jobs:
           if-no-files-found: ignore
 
   chromium-validate:
-    # The complete suite has its own runner lifecycle and unchanged deadline;
-    # a slow run can no longer consume the tested-release artifact job's budget.
+    # Each complete file shard has an independent runner lifecycle and the same
+    # 25-minute limit. The coverage job verifies the shards cover the full suite.
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      GAME_STUDIO_BROWSER: chromium
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -119,18 +125,64 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - name: Discover Chromium test suite and shard
+        shell: bash
+        run: |
+          mkdir -p test-results/chromium-ci
+          printf '%s\n' "$GITHUB_SHA" > "test-results/chromium-ci/revision-${{ matrix.shard }}.txt"
+          npm run --silent test:e2e -- --list --reporter=json > "test-results/chromium-ci/full-${{ matrix.shard }}.json"
+          npm run --silent test:e2e -- --list --reporter=json --shard="${{ matrix.shard }}/2" > "test-results/chromium-ci/list-${{ matrix.shard }}.json"
+      - name: Run Chromium suite shard ${{ matrix.shard }} of 2
+        timeout-minutes: 15
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/chromium-ci/run-${{ matrix.shard }}.json
+        run: xvfb-run -a npm run test:e2e -- --shard="${{ matrix.shard }}/2" --reporter=line,json --output="test-results/chromium-ci/shard-${{ matrix.shard }}"
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
-          name: browser-test-results
+          name: chromium-suite-shard-${{ matrix.shard }}
           path: test-results/
+          if-no-files-found: ignore
+
+  chromium-coverage:
+    needs: [chromium-validate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chromium-suite-shard-*
+          path: test-results/chromium-ci
+          merge-multiple: true
+          if-no-artifact-found: error
+      - name: Verify exact full-suite coverage
+        shell: bash
+        run: |
+          for shard in 1 2; do
+            grep -Fx -- "$GITHUB_SHA" "test-results/chromium-ci/revision-${shard}.txt"
+          done
+          cmp test-results/chromium-ci/full-1.json test-results/chromium-ci/full-2.json
+          GAME_STUDIO_BROWSER=chromium node scripts/verify-browser-shards.mjs \
+            test-results/chromium-ci/full-1.json \
+            test-results/chromium-ci/list-1.json \
+            test-results/chromium-ci/list-2.json \
+            test-results/chromium-ci/run-1.json \
+            test-results/chromium-ci/run-2.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chromium-suite-coverage
+          path: test-results/chromium-ci/
           if-no-files-found: ignore
 
   verify:
     # Keep the existing required status. An incomplete, canceled or failed
     # prerequisite must never report success.
-    needs: [editor-artifact, chromium-validate]
+    needs: [editor-artifact, chromium-validate, chromium-coverage]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -140,6 +192,7 @@ jobs:
         env:
           EDITOR_ARTIFACT: ${{ needs.editor-artifact.result }}
           CHROMIUM_SUITE: ${{ needs.chromium-validate.result }}
+          CHROMIUM_COVERAGE: ${{ needs.chromium-coverage.result }}
         run: |
-          printf 'Exact editor artifact: %s\nFull Chromium suite: %s\n' "$EDITOR_ARTIFACT" "$CHROMIUM_SUITE"
-          [[ "$EDITOR_ARTIFACT" == success && "$CHROMIUM_SUITE" == success ]]
+          printf 'Exact editor artifact: %s\nFull Chromium shards: %s\nCoverage verification: %s\n' "$EDITOR_ARTIFACT" "$CHROMIUM_SUITE" "$CHROMIUM_COVERAGE"
+          [[ "$EDITOR_ARTIFACT" == success && "$CHROMIUM_SUITE" == success && "$CHROMIUM_COVERAGE" == success ]]

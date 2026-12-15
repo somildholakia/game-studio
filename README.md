@@ -2,6 +2,8 @@
 
 Browser-native 3D game authoring with a modular editor, local project persistence, and a separate playable HTML runtime.
 
+The product direction combines Godot-inspired scene and event authoring, Unity-inspired prefab and material workflows, and Unreal-inspired visual gameplay and shader authoring. Game Studio currently runs on its own browser project model with Babylon.js rendering. See [the architecture guide](docs/architecture.md) for the implemented surfaces and their limits.
+
 ## Development
 
 Node.js 22+.

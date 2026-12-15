@@ -3,6 +3,17 @@
 ## Product
 Manual-first browser authoring with beginner and expert workflows. Benchmark Unreal, Unity, Blender, PlayCanvas, GDevelop, Spline and Rosebud. Current implementation is an experimental scene editor with a separate browser game runtime, multi-level export and bounded authoring tools. The modules and milestones below describe the target architecture; not all capabilities are implemented.
 
+## Engine workflow blend
+Game Studio combines familiar authoring workflows from Godot, Unity and Unreal in a browser-native product. It uses its own project model and Babylon.js renderer/runtime. The current surfaces show the intended blend, with the scope bounded by the implementation and acceptance evidence below.
+
+| Reference workflow | Current Game Studio surface |
+|---|---|
+| Godot-style scene hierarchy and event-oriented authoring | Scene object browser, multi-level campaigns and visual event flow |
+| Unity-style reusable prefab and material workflows | Prefab library, material presets, model import and standalone HTML export |
+| Unreal-style visual gameplay logic and authored shaders | Visual event rules, shader graphs and real-time viewport previews |
+
+These references guide product design. Game Studio does not embed the Godot, Unity or Unreal editor or runtime.
+
 ## Modules
 - Core: versioned scene schema, command history, migrations and stable IDs.
 - Engine: Babylon renderer adapter; initial WebGL, feature-detected WebGPU later.
