@@ -1,3 +1,4 @@
+import {defaultRig} from '../core/characterRig'
 import {entity,type Project,type Entity,type Vec3} from '../core/project'
 import type {SceneData} from '../core/scenes'
 import {defaultEnvironment} from '../core/environment'
@@ -118,16 +119,28 @@ function makeLevel(f:Flow,blocks:Block[],index:number,positions?:Map<string,numb
  let trees=0
  function road(from:number,to:number){
   const z=(from+to)/2,len=to-from
+  // The soil, floating islands and trail markers are visual only. Gaps stay open.
+  put('Scenery · soil','box','decoration',[0,-.47,z],[6.39,.59,len/1.5],'#a7664f')
+  put('Scenery · turf','box','decoration',[0,-.13,z],[6.4,.17,len/1.5],grass)
   put('Meadow','ground','decoration',[0,0,z],[.8,1,len/12],grass)
   put('Trail','box','decoration',[0,-.065,z],[3.9,.1,len/1.5],path)
   for(let i=from+1.2;i<to;i+=3.6){
    const x=trees++%2?3.85:-3.85
+   put('Scenery · edging','box','decoration',[Math.sign(x)*2.82,.015,i],[.1,.024,1.2],'#fff1b6')
+   put('Scenery · bush','sphere','decoration',[-x+.28,.32,i+.64],[.67,.56,.67],leaf)
+   if(trees%3===1){
+    const side=trees%2?1:-1
+    put('Scenery · island','cone','decoration',[side*10,-3.3,i+4],[4.2,3.2,4.2],'#ab6e68',{rotation:[Math.PI,0,0]})
+    put('Scenery · hill','sphere','decoration',[side*10,-1,i+4],[4.2,.92,4.2],grass)
+    put('Scenery · pine','cone','decoration',[side*10,1,i+4],[1.95,2.3,1.95],leaf)
+    put('Scenery · cloud','sphere','decoration',[-side*8,-3,i],[5,1.25,2.6],'#fff7dc')
+   }
    put('Trunk','box','decoration',[x,.66,i],[.28,.88,.28],'#8e5140')
    put('Crown','sphere','decoration',[x,1.8,i],[1.13,1.4,1.13],trees%3?leaf:fruit)
    put('Rock','sphere','decoration',[-x,.15,i],[.5,.38,.46],'#fff1bd')
   }
  }
- put('Explorer','character','player',[0,.8,0],[1,1,1],'#df5139')
+ put('Explorer','character','player',[0,.8,0],[1,1,1],'#ef5533',{rig:{...defaultRig,hairStyle:'cap',hair:'#ef9a22',clothing:'#334671',skinMode:'weighted'}})
  let z=3,from=-3,gems=0
  rules.push({id:'count',event:'collect',minScore:0,action:{kind:'counter',key:'gems',mode:'add',amount:1}})
  for(const b of blocks){
@@ -136,7 +149,10 @@ function makeLevel(f:Flow,blocks:Block[],index:number,positions?:Map<string,numb
   switch(b.kind){
    case 'gems':
     for(let i=0;i<b.n;i++,z+=2){
-     put('Gem '+(++gems),'sphere','collectible',[x,.78,z],[.44,.52,.44],'#ffad13',{material:{metallic:.3,roughness:.25,emissive:'#ff9b0c'}})
+     put('Gem '+(++gems),'mesh','collectible',[x,.78,z],[.44,.52,.44],'#ffbf14',{
+      mesh:{vertices:[[0,.75,0],[0,-.75,0],[-.75,0,0],[0,0,-.75],[.75,0,0],[0,0,.75]],
+       triangles:[[0,2,3],[0,3,4],[0,4,5],[0,5,2],[1,3,2],[1,4,3],[1,5,4],[1,2,5]]},
+      material:{metallic:.14,roughness:.26,emissive:'#f4740c'}})
     }
     continue
    case 'gap':road(from,z);from=z+.6*b.n;z=from;break
@@ -178,7 +194,7 @@ function makeLevel(f:Flow,blocks:Block[],index:number,positions?:Map<string,numb
  if(gems)rules.push({id:'missed',event:'goal',minScore:0,condition:{key:'gems',comparison:'lte',value:gems-1},action:{kind:'message',text:'Some gems are missing. Go back and collect them.'}})
  rules.push(...f.rules.flatMap(branchRules))
  rules.push({id:'finish',event:'goal',minScore:0,condition:{key:'gems',comparison:'gte',value:gems},action:{kind:'win'}})
- return {id,name:'Level '+(index+1),entities:objects,environment:{...defaultEnvironment,sky},audio:{...defaultAudio,enabled:true},
+ return {id,name:'Level '+(index+1),entities:objects,environment:{...defaultEnvironment,sky,fogEnabled:true,fogRange:{start:16,end:50},fogColor:worlds[f.world][1]},audio:{...defaultAudio,enabled:true},
   physics:{...defaults,moveSpeed:f.speed,coyoteTime:.13,jumpBuffer:.14,fallLimit:-5},
   logic:{autoWin:false,maxLives:f.lives,preserveCheckpointProgress:true,rules}}
 }
@@ -187,5 +203,6 @@ export function compileFlow(f:Flow,positions?:Map<string,number>):Project{
  for(const b of f.blocks)if(b.kind==='level')groups.push([]);else groups[groups.length-1].push(b)
  const [{id,name,...first},...levels]=groups.map((g,i)=>makeLevel(f,g,i,positions))
  return {version:1,name:f.name.trim()||'My game',sceneId:id,sceneName:name,...first,levels,
-  presentation:{...defaultPresentation,showTimer:f.rules.some(r=>r.event==='second'),contrastBackdrop:true}}
+  graphics:{renderScale:1,shadows:true,shadowSize:1024},
+  presentation:{...defaultPresentation,distance:10,showTimer:f.rules.some(r=>r.event==='second'),contrastBackdrop:true}}
 }

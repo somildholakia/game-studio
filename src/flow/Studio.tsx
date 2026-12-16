@@ -1,3 +1,5 @@
+import {Play3D} from './Play3D'
+import {addBuild,builds,suggestions,type Build} from './guide'
 import {stageCopy} from './Transfer'
 import {Fragment,useEffect,useRef,useState,type PointerEvent} from 'react'
 import {RuleCanvas,outcome} from './RuleCanvas'
@@ -56,19 +58,46 @@ export function Studio(){
  const [tab,switchTab]=useState<'blocks'|'rules'>('blocks')
  const [id,select]=useState(f.blocks[0]?.id??'start')
  const [drawer,show]=useState<''|'library'|'settings'>('')
- const [playing,play]=useState(false),[saved,save]=useState(boot.ok)
+ const [use3D,mode]=useState(false)
+ const [playing,play]=useState<number|null>(null),[saved,save]=useState(boot.ok)
  const [query,search]=useState(''),[slot,choose]=useState<number|null>(null)
  const [alert,notify]=useState(''),[busy,wait]=useState(false)
  const file=useRef<HTMLInputElement>(null),menu=useRef<HTMLDialogElement>(null)
  const runButton=useRef<HTMLButtonElement>(null)
  const stage=useRef<HTMLDivElement>(null)
  const [hover,mark]=useState<number|null>(null)
- const touch=useRef<{pointer:number;x:number;y:number;b:Block;when?:Block['event'];active:boolean}|null>(null)
+ const touch=useRef<{pointer:number;x:number;y:number;b:Block;when?:Block['event'];build?:Build;active:boolean}|null>(null)
  const ghost=useRef<HTMLDivElement>(null)
  const rules=tab==='rules',list=f[tab],i=list.findIndex(b=>b.id===id),item=list[i]
  const dest=slot??list.length
  const currentLevel=rules?0:list.slice(0,i<0?0:i+1).filter(b=>b.kind==='level').length
- const levelCount=f.blocks.filter(b=>b.kind==='level').length+1
+ const starts=['start',...f.blocks.filter(b=>b.kind==='level').map(b=>b.id)]
+ const levelCount=starts.length
+ const tips=suggestions(f)
+ const scroll=useRef(0)
+ function reveal(target:string){
+  select(target);choose(null);show('')
+  requestAnimationFrame(()=>document.getElementById('step-'+target)?.scrollIntoView({block:'nearest'}))
+ }
+ function addSet(k:Build,at:number){
+  try{
+   const {blocks,first}=addBuild(f,k,at)
+   edit({blocks});reveal(first.id);notify('Added 3 steps. Select any step to change it.')
+  }catch(e){notify((e as Error).message)}
+ }
+ function tip(b:Block){
+  const t=tips.get(b.id)
+  if(!t)return null
+  return <div className="flowTip"><span>{t.why}</span><button onClick={()=>{
+   try{edit(t.fix());notify('Updated your flow. Use Undo to go back.')}
+   catch(e){notify((e as Error).message)}
+  }}>{t.label}</button></div>
+ }
+ function run(level:number,webgl=false){
+  mode(webgl)
+  scroll.current=stage.current?.scrollTop??0
+  play(level);show('')
+ }
  useEffect(()=>{
   if(!boot.ok)return
   try{localStorage.setItem(key,JSON.stringify(f));save(true)}catch{save(false)}
@@ -108,18 +137,18 @@ export function Studio(){
   const el=document.elementFromPoint(x,y)
   return {target:f.rules.find(b=>b.id===el?.closest<HTMLElement>('[data-rule]')?.dataset.rule),side:el?.closest<HTMLElement>('[data-side]')?.dataset.side}
  }
- function draggable(get:()=>Block,when?:Block['event']){
+ function draggable(get:()=>Block,when?:Block['event'],build?:Build){
   return {
    onPointerDown(e:PointerEvent<HTMLButtonElement>){
     if(!e.isPrimary||e.button!==0||e.pointerType==='touch'&&!(e.target as Element).closest('.grip'))return
     e.currentTarget.setPointerCapture(e.pointerId)
-    touch.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,b:get(),when,active:false}
+    touch.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,b:get(),when,build,active:false}
    },
    onPointerMove(e:PointerEvent<HTMLButtonElement>){
     const t=touch.current
     if(!t||t.pointer!==e.pointerId||(!t.active&&Math.hypot(t.x-e.clientX,t.y-e.clientY)<6))return
     t.active=true
-    const g=ghost.current!;g.hidden=false;g.textContent=t.when?events[t.when]:activities[t.b.kind][0]
+    const g=ghost.current!;g.hidden=false;g.textContent=t.build?builds[t.build].label:t.when?events[t.when]:activities[t.b.kind][0]
     g.style.left=e.clientX+'px';g.style.top=e.clientY+'px'
     const box=stage.current!.getBoundingClientRect()
     if(e.clientY<box.top+45)stage.current!.scrollTop-=12
@@ -147,7 +176,8 @@ export function Studio(){
   const box=stage.current!.getBoundingClientRect()
   if(e.clientY>=box.top&&e.clientY<=box.bottom&&e.clientX>=box.left&&e.clientX<=box.right){
    const {target,side}=dropTarget(e.clientX,e.clientY)
-   if(t.when)attach(t.when,target,findSlot(e.clientY))
+   if(t.build)addSet(t.build,findSlot(e.clientY))
+   else if(t.when)attach(t.when,target,findSlot(e.clientY))
    else if(rules&&target&&side&&!list.includes(t.b)){
     const action=outcome(t.b.kind)
     setRule(target,side==='no'&&target.choice?{choice:{...target.choice,otherwise:action}}:action)
@@ -175,9 +205,13 @@ export function Studio(){
  const palette:[string,Kind[]][]=rules?[['Actions',effects]]:groups
  const matches=palette.map(([name,kinds])=>({name,kinds:kinds.filter(k=>activities[k][0].toLowerCase().includes(query.trim().toLowerCase()))})).filter(g=>g.kinds.length)
  const triggers=(Object.keys(events) as Block['event'][]).filter(k=>events[k].toLowerCase().includes(query.trim().toLowerCase()))
+ const kits=rules?[]:(Object.keys(builds) as Build[]).filter(k=>(builds[k].label+' '+builds[k].hint).toLowerCase().includes(query.trim().toLowerCase()))
  const current=item?activities[item.kind]:null
  let gems=0
- if(playing)return <Run flow={f} close={()=>{play(false);requestAnimationFrame(()=>runButton.current?.focus())}}/>
+ function exitGame(){
+  play(null);requestAnimationFrame(()=>{stage.current?.scrollTo(0,scroll.current);runButton.current?.focus()})
+ }
+ if(playing!==null)return use3D?<Play3D flow={f} initialLevel={playing} close={exitGame} fallback={level=>{mode(false);play(level)}}/>:<Run flow={f} initialLevel={playing} close={exitGame}/>
  return <div className="flowStudio">
  <div className="flowTop">
  <div className="wordmark"><span><Icon name="level" size={25}/></span>Game Studio</div>
@@ -187,14 +221,18 @@ export function Studio(){
  <button className="square" aria-label="Undo" disabled={!history.past.length} onClick={()=>{set(undo);choose(null)}}><Icon name="undo"/></button>
  <button className="square" aria-label="Redo" disabled={!history.future.length} onClick={()=>{set(redo);choose(null)}}><Icon name="redo"/></button>
  <button className="exportBtn" aria-label="Export game" disabled={busy} onClick={()=>menu.current?.showModal()}><Icon name="download"/><span>Export</span></button>
- <button className="primary" ref={runButton} onClick={()=>play(true)}><Icon name="play" size={16}/>Play</button>
+ <button className="play3D" aria-label="Play in 3D" title="Play in 3D" onClick={()=>run(0,true)}><Icon name="start"/><span>3D</span></button>
+ <button className="primary" ref={runButton} onClick={()=>run(0)}><Icon name="play" size={16}/>Play</button>
  </div>
  <div className={'flowLayout drawer-'+drawer}>
  <div className="shelf">
  <div className="panelTitle">{rules?'Rule blocks':'Blocks'}<button className="mobileOnly" onClick={()=>show('')} aria-label="Close blocks"><Icon name="close"/></button></div>
  <div className="searchBar"><Icon name="search"/><input type="search" placeholder={'Find a block'} aria-label="Find blocks" value={query} onChange={e=>search(e.target.value)}/></div>
  {slot!==null&&<button className="insertNote" onClick={()=>{choose(null);show('')}}>Insert at step {slot+1} <Icon name="close" size={15}/></button>}
- {!matches.length&&(!rules||!triggers.length)&&<p>No matches. Try a shorter name.</p>}
+ {!kits.length&&!matches.length&&(!rules||!triggers.length)&&<p>No matches. Try a shorter name.</p>}
+ {!!kits.length&&<><h3>Quick builds</h3>
+ {kits.map(k=><button key={k} className={'brick kit kit-'+k} {...draggable(()=>block('gems'),undefined,k)} onClick={()=>addSet(k,dest)}>
+ {icon(builds[k].icon)}<span>{builds[k].label}<small>{builds[k].hint}</small></span>{handle()}</button>)}</>}
  {matches.map(group=><Fragment key={group.name}><h3>{group.name}</h3>
  {group.kinds.map(k=><button key={k} className="brick" {...draggable(()=>block(k))} onClick={()=>place(block(k),dest)}>
  {icon(k)}{activities[k][0]}{handle()}</button>)}</Fragment>)}
@@ -211,28 +249,32 @@ export function Studio(){
  <div className="flowCanvas" ref={stage}>
  <div className="rail">
  <p className="intro">{rules?'Drop an event on a rule or an action on a branch.':<><span className="desktopOnly">Drag blocks between steps or click a block to add it.</span><span className="mobileOnly">Tap + to insert a block. Drag its handle to move it.</span></>}</p>
- <button className={'cap '+(id==='start'?'focused':'')} onClick={()=>{select('start');show('settings')}}>{icon(rules?'rules':'start')}{rules?'When an event happens':'Start game'}</button>
+ <button id="step-start" className={'cap '+(id==='start'?'focused':'')} onClick={()=>{select('start');show('settings')}}>{icon(rules?'rules':'start')}{rules?'When an event happens':'Start game'}</button>
  {connector(0)}
  {list.map((b,n)=>{
-  if(rules)return <Fragment key={b.id}><RuleCanvas item={b} number={n+1} selected={id===b.id} drag={draggable(()=>b)} pick={()=>{select(b.id);choose(null);show('settings')}} update={patch=>setRule(b,patch)}/>{connector(n+1)}</Fragment>
+  if(rules)return <Fragment key={b.id}><RuleCanvas item={b} number={n+1} selected={id===b.id} drag={draggable(()=>b)} pick={()=>{select(b.id);choose(null);show('settings')}} update={patch=>setRule(b,patch)}/>{tip(b)}{connector(n+1)}</Fragment>
   if(b.kind==='level')gems=0
   if(b.kind==='gems')gems+=b.n
   return <Fragment key={b.id}><button data-row id={'step-'+b.id} {...draggable(()=>b)} aria-pressed={id===b.id}
   className="flowCard" onClick={()=>{select(b.id);choose(null);show('settings')}}>
   {handle()}{icon(b.kind)}<span><b>{activities[b.kind][0]}{b.kind==='points'?'  +'+b.n:''}</b>
   <small>{describe(b,gems)}</small></span><span className="number">{String(n+1).padStart(2,'0')}</span></button>
-  {connector(n+1)}</Fragment>
+  {tip(b)}{connector(n+1)}</Fragment>
  })}
- {!list.length&&<button className="emptySlot" onClick={()=>{show('library');choose(0)}}>＋ Add your first {rules?'action':'block'}</button>}
+ {!list.length&&<button className="emptySlot" onClick={()=>{show('library');choose(0);search('');requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('.searchBar input')?.focus())}}>＋ Add your first {rules?'action':'block'}</button>}
  <div className="cap end">{icon(rules?'save':'finish')}{rules?'Continue playing':'Reach the portal'}</div>
  </div></div>
- <div className="flowBottom"><span>{levelCount} level{levelCount===1?'':'s'}　·　{f.blocks.length} block{f.blocks.length===1?'':'s'}　·　{f.rules.length} rule{f.rules.length===1?'':'s'}</span>
+ <div className="flowBottom">
+ {!rules&&levelCount>1?<div className="levelNav">
+ <select aria-label="Go to level" value={currentLevel} onChange={e=>{const index=+e.target.value;reveal(starts[index]);if(index===0)stage.current?.scrollTo(0,0)}}>
+ {starts.map((target,n)=><option key={target} value={n}>Level {n+1} of {levelCount}</option>)}</select>
+ <button aria-label={'Test level '+(currentLevel+1)} onClick={()=>run(currentLevel)}><Icon name="play" size={13}/>Test</button></div>:<span>{levelCount} level{levelCount===1?'':'s'}　·　{f.blocks.length} block{f.blocks.length===1?'':'s'}　·　{f.rules.length} rule{f.rules.length===1?'':'s'}</span>}
  <button className="mobileOnly primary" onClick={()=>{choose(null);show('library')}}>＋ Add {rules?'action':'block'}</button>
  <button className="desktopOnly" onClick={()=>{const fresh=example(true);edit(fresh);resetUI(fresh)}}>Start blank</button></div>
  </div>
  <div className="details">
  <div className="panelTitle">Game preview<button aria-label="Close settings" className="mobileOnly" onClick={()=>show('')}><Icon name="close"/></button></div>
- <button className="picture" aria-label="Play from first level" onClick={()=>play(true)}><Picture flow={f} level={currentLevel} focus={item?.id}/><span>Level {currentLevel+1}</span></button>
+ <button className="picture" aria-label={'Play from level '+(currentLevel+1)} onClick={()=>run(currentLevel)}><Picture flow={f} level={currentLevel} focus={item?.id}/><span>Level {currentLevel+1}</span></button>
  <div className="settings">
  {item&&current?<><div className="settingsTitle">{icon(item.kind)}<b>{current[0]}</b></div>
  {rules&&<label>When<select value={item.event} onChange={e=>update({event:e.target.value as Block['event']})}>

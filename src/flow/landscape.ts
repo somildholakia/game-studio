@@ -49,7 +49,7 @@ export function draw(canvas:HTMLCanvasElement,project:Project,state:GameState,th
   if(y+b<eye)poly(color,point(-1,1,1),point(1,1,1),point(1,1,-1),point(-1,1,-1))
  }
  const at=(e:Project['entities'][number]):Vec3=>e.role==='player'?state.position:state.bodies.get(e.id)?.position??(e.patrol?patrolPosition(e.position,e.patrol,state.elapsed):e.position)
- const visible=project.entities.filter(e=>e.role!=='trigger'&&!state.collected.has(e.id)&&!state.openGates.has(e.id))
+ const visible=project.entities.filter(e=>!e.name.startsWith('Scenery ·')&&e.role!=='trigger'&&!state.collected.has(e.id)&&!state.openGates.has(e.id))
  for(const e of visible.filter(e=>e.kind==='ground')){
   const a=e.position[2]-6*e.scale[2],b=e.position[2]+6*e.scale[2]
   if(b<pz-6||a>pz+70)continue

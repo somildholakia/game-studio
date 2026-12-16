@@ -4,6 +4,10 @@
 
 Open **Level flow** at the site root. Press **Play** and hold the up arrow to try Peach Valley. Drag a block to a plus sign, or select a plus sign and tap a block. Drag by the dotted grip to change the order. On a phone, **Add block** opens the library. Select a step to change it, duplicate it or remove it. **Start game** controls lives and speed.
 
+Drag **Gem hunt**, **Jump challenge** or **Zigzag trail** from **Quick builds** to add three editable steps together. **Undo** removes the whole set in one click. A tip under a step can add missing gems or a checkpoint, or adjust a condition that no level can reach. Tips are optional and do not certify that a course can be finished.
+
+On a multi-level course, choose a level in the bottom bar and press **Test** to start there. The preview starts the displayed level too. **Play** starts at the beginning. **3D** runs the whole game in the browser's WebGL engine, including touch controls. If graphics are unavailable, **Play in standard view** starts the current level again. Press Escape or **Back to flow** to return. To share the 3D version, use **Export → Advanced 3D tools → Download WebGL game**.
+
 **Game rules** pairs an event with an action. For example, add **Give points** when a gem is collected, then **Win level** on the same event with a minimum score of 30. Actions run in order. A timer runs once per level. Additional win rules can end a level before reaching the portal. **Next level** inserts a portal and resets progress on the new trail.
 
 Drag a **When** event onto an existing rule, or tap an event to change the selected rule. Choose **Add if / otherwise** to split the action based on the number of gems held. Drop an action on either path to replace it. **Test this rule** shows the outcome for the supplied gem count and score at the moment the rule runs. It evaluates only that rule. **Play** runs the whole flow. The project menu contains **Try Dusk Dash**, a timed two-level example with a branching reward.

@@ -21,9 +21,9 @@ export function Picture({flow,level=0,focus}:{flow:Flow;level?:number;focus?:str
  return <canvas aria-label="Course preview" ref={canvas}/>
 }
 const keys:Record<string,Control>={w:'up',arrowup:'up',a:'left',arrowleft:'left',s:'down',arrowdown:'down',d:'right',arrowright:'right',' ':'jump'}
-export function Run({flow,close}:{flow:Flow;close?:()=>void}){
+export function Run({flow,initialLevel=0,close}:{flow:Flow;initialLevel?:number;close?:()=>void}){
  const levels=useMemo(()=>campaign(compileFlow(flow)),[flow])
- const [index,go]=useState(0),[round,restart]=useState(0)
+ const [index,go]=useState(initialLevel),[round,restart]=useState(0)
  const [paused,pause]=useState(false)
  const frozen=useRef(false)
  const [hud,update]=useState({message:'',score:0,lives:flow.lives,seconds:0,gems:0,won:false,lost:false})
@@ -95,7 +95,7 @@ export function Run({flow,close}:{flow:Flow;close?:()=>void}){
  {close&&<button onClick={close}>Back to flow</button>}</div>
  <div className="runMessage" role="status">{done?'':hud.message}</div>
  {(paused||done)&&<div className="runFinish"><strong>{hud.won?more?'Level complete':'You won!':hud.lost?'Game over':'Paused'}</strong>
- <button onClick={()=>done?reset(more?index+1:hud.won?0:index):toggle()}>{more?'Next level':done?'Play again':'Keep playing'}</button></div>}
+ <button onClick={()=>done?reset(more?index+1:hud.won?initialLevel:index):toggle()}>{more?'Next level':done?'Play again':'Keep playing'}</button></div>}
  <div ref={pad} className="runPad" hidden={paused||done}>
  <span>WASD or arrows · Space to jump</span>
  {(['left','up','down','right','jump'] as const).map((key,i)=><button key={key} aria-label={key} data-control={key}>{['←','↑','↓','→','Jump'][i]}</button>)}
