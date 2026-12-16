@@ -128,3 +128,28 @@
 .flowStudio .flowCard:active,.flowStudio .brick:active{cursor:grabbing}
 .flowStudio button svg{pointer-events:none}
 .flowStudio .flowCard .grip,.flowStudio .brick .grip{cursor:grab}
+.decision{width:min(100%,486px);padding:8px 16px 13px;border:1px solid #e1d4cc;border-radius:18px;background:#fffefa;box-shadow:0 4px 14px #5f332909;text-align:center;scroll-margin:24px}
+.decision.chosen{outline:2px solid #ed7545}
+.decision .ruleHead{display:flex;padding:0;width:100%;min-height:32px;color:#7f6352;cursor:grab;user-select:none;font-size:12px}
+.decision .ruleHead .grip{font-size:18px}
+.eventLine,.condition,.decision label,.tryRule{display:flex;justify-content:center;align-items:center;gap:9px}
+.decision .eventLine{background:#f4ecfd;border-radius:10px;padding:7px 12px;margin:5px 0;color:#6a4184}
+.decision .eventLine select{flex:1;color:var(--ink)}
+.decision label{display:flex;font-size:13px;margin:6px 0}
+.flowStudio .decision input[type=number]{width:72px;margin:0}
+.decision .branchBtn{margin:4px 0;font-size:12px;color:var(--accent)}
+.condition{margin:10px auto;border:1px solid #f8d395;background:#fff3d4;border-radius:16px;width:fit-content;padding:1px 6px 1px 15px}
+.fork{display:flex;position:relative;gap:10px}
+.fork:has([data-side=no]){padding-top:15px}
+.fork:has([data-side=no]):before{position:absolute;content:'';inset:0 24% auto;height:15px;border:2px solid #cfaf91;border-bottom:0;border-radius:10px 10px 0 0}
+.outcome{flex:1;min-width:0;background:#e2f4eb;border-radius:12px;padding:10px;color:#26604e;font-size:13px}
+.outcome[data-side=no]{background:#ffebdf;color:#954831}
+.decision .outcome select,.decision .outcome input{margin-top:6px}
+.flowStudio .decision select,.flowStudio .decision input:not([type=file]){font-size:13px;padding:8px 6px}
+.decision details{font-size:13px;color:#675547;margin-top:12px}
+.decision summary{cursor:pointer}
+.tryRule{flex-wrap:wrap}
+.decision output{display:block;background:#f6ede4;color:#45271c;padding:8px;border-radius:8px;overflow-wrap:anywhere}
+.flowStudio .dropHere{outline:3px dashed #d75621;outline-offset:2px}
+@media(max-width:500px){.decision{padding:6px 8px 12px}.fork{gap:4px}.outcome{padding:7px 4px}.flowStudio .decision select,.flowStudio .decision input:not([type=file]){font-size:13px;padding:7px 2px}.decision label{gap:4px}.decision .eventLine{padding:6px}}
+.transferBar{padding:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#533142;color:#fff5de}

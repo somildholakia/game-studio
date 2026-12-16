@@ -4,7 +4,7 @@ import {defaultEnvironment} from '../core/environment'
 import {defaultPresentation} from '../core/presentation'
 import {defaults} from '../runtime/physicsSettings'
 import {defaultAudio} from '../runtime/audio'
-import type {Rule} from '../runtime/rules'
+import {trigger,type Rule} from '../runtime/rules'
 
 export const activities={
  gems:['Collect gems','How many gems?',1,6,3],
@@ -29,7 +29,9 @@ export const worlds={
  Glacier:['#8ec9f1','#fff5ea','#7fc8cf','#d9edf4','#4570ae','#7568ad'],
  Dusk:['#946bba','#ffcdab','#8775ab','#e79a79','#493d80','#ff7595']
 }
-export type Block={id:string;kind:Kind;n:number;text:string;event:keyof typeof events;after:number;minimum:number;lane:number}
+export type Outcome=Pick<Block,'kind'|'n'|'text'>
+export type Choice={gems:number;otherwise:{kind:Kind;n:number;text:string}}
+export type Block={choice?:Choice;id:string;kind:Kind;n:number;text:string;event:keyof typeof events;after:number;minimum:number;lane:number}
 export type Flow={version:1;name:string;world:keyof typeof worlds;lives:number;speed:number;blocks:Block[];rules:Block[]}
 export const effects:Kind[]=['points','say','chime','win','lose']
 export function block(kind:Kind):Block{
@@ -38,6 +40,13 @@ export function block(kind:Kind):Block{
 export function example(blank=false):Flow{
  return {version:1,name:blank?'My game':'Peach Valley',world:'Orchard',speed:5,lives:3,
   blocks:blank?[]:[block('gems'),block('save'),block('gate')],rules:blank?[]:[block('points')]}
+}
+export function challenge():Flow{
+ const f=example()
+ const bonus=block('say')
+ bonus.choice={gems:3,otherwise:{kind:'points',n:5,text:''}}
+ bonus.text='Gate open! Reach the portal.'
+ return {...f,name:'Dusk Dash',world:'Dusk',blocks:[...f.blocks,block('level'),block('gems'),block('save'),block('jump'),block('gate')],rules:[...f.rules,bonus,{...block('lose'),after:45}]}
 }
 export function readFlow(raw:string):Flow{
  if(raw.length>50000)throw Error('Flow file too large')
@@ -53,7 +62,13 @@ export function readFlow(raw:string):Flow{
    const spec=activities[kind as Kind]
    if(typeof id!=='string'||!/^[\w-]{1,60}$/.test(id)||ids.has(id)||!integer(n,spec[2]??1,spec[3]??1)||typeof text!=='string'||text.length>100||typeof event!=='string'||!Object.hasOwn(events,event)||!integer(after,1,300)||!integer(minimum,0,1000)||!integer(lane,-1,1))throw Error('Invalid block settings')
    ids.add(id)
-   return {id,kind,n,text,event,after,minimum,lane}
+   const out:Block={id,kind,n,text,event,after,minimum,lane}
+   if(b.choice!==undefined){
+    const c=b.choice,a=c?.otherwise
+    if(!actions||!integer(c?.gems,1,144)||!a||!effects.includes(a.kind)||!integer(a.n,1,a.kind==='points'?100:1)||typeof a.text!=='string'||a.text.length>100)throw Error('Invalid branch')
+    out.choice={gems:c.gems,otherwise:{kind:a.kind,n:a.n,text:a.text}}
+   }
+   return out
   })
  }
  return {version:1,name:f.name,world:f.world,lives:f.lives,speed:f.speed,blocks:list(f.blocks,false),rules:list(f.rules,true)}
@@ -72,6 +87,24 @@ function action(b:Block):Rule{
  if(b.kind==='chime')rule.action={kind:'sound',cue:'checkpoint'}
  if(b.kind==='win'||b.kind==='lose')rule.action={kind:b.kind}
  return rule
+}
+export function branchRules(b:Block):Rule[]{
+ const yes=action(b)
+ if(!b.choice)return [yes]
+ const {gems,otherwise}=b.choice
+ // Outcomes never mutate the gem counter, so the complementary tests stay exclusive.
+ const no=action({...b,...otherwise,id:'else.'+b.id})
+ yes.condition={key:'gems',comparison:'gte',value:gems}
+ no.condition={key:'gems',comparison:'lte',value:gems-1}
+ return [yes,no]
+}
+export function testAction(b:Block,gems:number,score:number){
+ const sounds=new Set<import('../runtime/audio').Cue>()
+ const result=trigger({autoWin:false,rules:branchRules(b)},{won:false,score,message:'',counters:{gems}},b.event,undefined,b.after,sounds)
+ if(score<b.minimum)return 'Skipped · score below '+b.minimum
+ const prefix=b.choice?(gems>=b.choice.gems?'Yes · ':'Otherwise · '):''
+ const outcome=result.lost?'Game over':result.won?'Level won':sounds.size?'Chime':result.score!==score?'Score becomes '+result.score:result.message||'Message cleared'
+ return prefix+outcome
 }
 function makeLevel(f:Flow,blocks:Block[],index:number,positions?:Map<string,number>):SceneData{
  const [sky,,grass,path,leaf,fruit]=worlds[f.world]
@@ -143,7 +176,7 @@ function makeLevel(f:Flow,blocks:Block[],index:number,positions?:Map<string,numb
  put('Portal','torus','goal',[0,1.26,z],[1.8,1.8,1.8],'#258273',{rotation:[Math.PI/2,0,0],material:{metallic:.25,roughness:.24,emissive:'#1ae1a9'}})
  rules.unshift({id:'welcome',event:'start',minScore:0,action:{kind:'message',text:gems?'Collect '+gems+' gems and reach the portal.':'Reach the green portal.'}})
  if(gems)rules.push({id:'missed',event:'goal',minScore:0,condition:{key:'gems',comparison:'lte',value:gems-1},action:{kind:'message',text:'Some gems are missing. Go back and collect them.'}})
- rules.push(...f.rules.map(action))
+ rules.push(...f.rules.flatMap(branchRules))
  rules.push({id:'finish',event:'goal',minScore:0,condition:{key:'gems',comparison:'gte',value:gems},action:{kind:'win'}})
  return {id,name:'Level '+(index+1),entities:objects,environment:{...defaultEnvironment,sky},audio:{...defaultAudio,enabled:true},
   physics:{...defaults,moveSpeed:f.speed,coyoteTime:.13,jumpBuffer:.14,fallLimit:-5},

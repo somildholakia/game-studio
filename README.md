@@ -6,6 +6,10 @@ Open **Level flow** at the site root. Press **Play** and hold the up arrow to tr
 
 **Game rules** pairs an event with an action. For example, add **Give points** when a gem is collected, then **Win level** on the same event with a minimum score of 30. Actions run in order. A timer runs once per level. Additional win rules can end a level before reaching the portal. **Next level** inserts a portal and resets progress on the new trail.
 
+Drag a **When** event onto an existing rule, or tap an event to change the selected rule. Choose **Add if / otherwise** to split the action based on the number of gems held. Drop an action on either path to replace it. **Test this rule** shows the outcome for the supplied gem count and score at the moment the rule runs. It evaluates only that rule. **Play** runs the whole flow. The project menu contains **Try Dusk Dash**, a timed two-level example with a branching reward.
+
+To continue in 3D, choose **Export → Advanced 3D tools → Edit a 3D copy**. Review the prompt in the advanced editor before opening the copy. The previous project is retained in the undo history for that session.
+
 The project menu downloads an editable flow or a standalone HTML game. Browser storage remembers one flow per origin. Download it before switching browsers or deployments. The lightweight player uses the simulation and a perspective canvas renderer for trail games. Export a separate 3D project to import it into **Advanced editor** at `/?advanced`, or download the Babylon WebGL game directly. Advanced scene edits stay separate from the flow. The full editor workflows below are available from **Advanced editor**.
 
 

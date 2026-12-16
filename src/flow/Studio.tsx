@@ -1,5 +1,7 @@
+import {stageCopy} from './Transfer'
 import {Fragment,useEffect,useRef,useState,type PointerEvent} from 'react'
-import {activities,block,compileFlow,effects,events,example,insert,readFlow,worlds,type Block,type Flow,type Kind} from './model'
+import {RuleCanvas,outcome} from './RuleCanvas'
+import {activities,challenge,block,compileFlow,effects,events,example,insert,readFlow,worlds,type Block,type Flow,type Kind} from './model'
 import {start,commit,undo,redo} from '../core/history'
 import {downloadJson,downloadProjectJson} from '../editor/projectDownload'
 import {downloadGame} from '../core/exportGame'
@@ -61,7 +63,7 @@ export function Studio(){
  const runButton=useRef<HTMLButtonElement>(null)
  const stage=useRef<HTMLDivElement>(null)
  const [hover,mark]=useState<number|null>(null)
- const touch=useRef<{pointer:number;x:number;y:number;b:Block;active:boolean}|null>(null)
+ const touch=useRef<{pointer:number;x:number;y:number;b:Block;when?:Block['event'];active:boolean}|null>(null)
  const ghost=useRef<HTMLDivElement>(null)
  const rules=tab==='rules',list=f[tab],i=list.findIndex(b=>b.id===id),item=list[i]
  const dest=slot??list.length
@@ -93,23 +95,42 @@ export function Studio(){
   const index=rows.findIndex(el=>{const box=el.getBoundingClientRect();return box.top+box.height/2>y})
   return index<0?list.length:index
  }
- function draggable(get:()=>Block){
+ function setRule(target:Block,patch:Partial<Block>){
+  edit({rules:f.rules.map(b=>b===target?{...b,...patch}:b)})
+  select(target.id);choose(null)
+ }
+ function attach(event:Block['event'],target:Block|undefined,at:number){
+  if(target)setRule(target,{event})
+  else place({...block('say'),event},at)
+  show('')
+ }
+ function dropTarget(x:number,y:number){
+  const el=document.elementFromPoint(x,y)
+  return {target:f.rules.find(b=>b.id===el?.closest<HTMLElement>('[data-rule]')?.dataset.rule),side:el?.closest<HTMLElement>('[data-side]')?.dataset.side}
+ }
+ function draggable(get:()=>Block,when?:Block['event']){
   return {
    onPointerDown(e:PointerEvent<HTMLButtonElement>){
     if(!e.isPrimary||e.button!==0||e.pointerType==='touch'&&!(e.target as Element).closest('.grip'))return
     e.currentTarget.setPointerCapture(e.pointerId)
-    touch.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,b:get(),active:false}
+    touch.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,b:get(),when,active:false}
    },
    onPointerMove(e:PointerEvent<HTMLButtonElement>){
     const t=touch.current
     if(!t||t.pointer!==e.pointerId||(!t.active&&Math.hypot(t.x-e.clientX,t.y-e.clientY)<6))return
     t.active=true
-    const g=ghost.current!;g.hidden=false;g.textContent=activities[t.b.kind][0]
+    const g=ghost.current!;g.hidden=false;g.textContent=t.when?events[t.when]:activities[t.b.kind][0]
     g.style.left=e.clientX+'px';g.style.top=e.clientY+'px'
     const box=stage.current!.getBoundingClientRect()
     if(e.clientY<box.top+45)stage.current!.scrollTop-=12
     if(e.clientY>box.bottom-45)stage.current!.scrollTop+=12
-    mark(findSlot(e.clientY))
+    const drop=dropTarget(e.clientX,e.clientY)
+    const replace=rules&&drop.target&&(t.when||!list.includes(t.b)&&drop.side)
+    stage.current!.querySelector('.dropHere')?.classList.remove('dropHere')
+    if(replace){
+     document.elementFromPoint(e.clientX,e.clientY)?.closest(t.when?'.eventLine,[data-rule]':'[data-side]')?.classList.add('dropHere')
+     mark(null)
+    }else mark(findSlot(e.clientY))
    },
    onLostPointerCapture(){if(touch.current)endTouch()},
    onPointerCancel(){endTouch()},
@@ -121,9 +142,17 @@ export function Studio(){
  }
  function endTouch(e?:PointerEvent){
   const t=touch.current;touch.current=null;ghost.current!.hidden=true;mark(null)
+  stage.current?.querySelector('.dropHere')?.classList.remove('dropHere')
   if(!e||!t?.active)return
   const box=stage.current!.getBoundingClientRect()
-  if(e.clientY>=box.top&&e.clientY<=box.bottom&&e.clientX>=box.left&&e.clientX<=box.right)place(t.b,findSlot(e.clientY))
+  if(e.clientY>=box.top&&e.clientY<=box.bottom&&e.clientX>=box.left&&e.clientX<=box.right){
+   const {target,side}=dropTarget(e.clientX,e.clientY)
+   if(t.when)attach(t.when,target,findSlot(e.clientY))
+   else if(rules&&target&&side&&!list.includes(t.b)){
+    const action=outcome(t.b.kind)
+    setRule(target,side==='no'&&target.choice?{choice:{...target.choice,otherwise:action}}:action)
+   }else place(t.b,findSlot(e.clientY))
+  }
   const target=e.currentTarget
   target.addEventListener('click',ev=>{ev.stopPropagation();ev.preventDefault()},{once:true,capture:true,signal:AbortSignal.timeout(250)})
  }
@@ -145,6 +174,7 @@ export function Studio(){
  }
  const palette:[string,Kind[]][]=rules?[['Actions',effects]]:groups
  const matches=palette.map(([name,kinds])=>({name,kinds:kinds.filter(k=>activities[k][0].toLowerCase().includes(query.trim().toLowerCase()))})).filter(g=>g.kinds.length)
+ const triggers=(Object.keys(events) as Block['event'][]).filter(k=>events[k].toLowerCase().includes(query.trim().toLowerCase()))
  const current=item?activities[item.kind]:null
  let gems=0
  if(playing)return <Run flow={f} close={()=>{play(false);requestAnimationFrame(()=>runButton.current?.focus())}}/>
@@ -161,14 +191,16 @@ export function Studio(){
  </div>
  <div className={'flowLayout drawer-'+drawer}>
  <div className="shelf">
- <div className="panelTitle">{rules?'Actions':'Blocks'}<button className="mobileOnly" onClick={()=>show('')} aria-label="Close blocks"><Icon name="close"/></button></div>
- <div className="searchBar"><Icon name="search"/><input type="search" placeholder={rules?'Find an action':'Find a block'} aria-label="Find blocks" value={query} onChange={e=>search(e.target.value)}/></div>
+ <div className="panelTitle">{rules?'Rule blocks':'Blocks'}<button className="mobileOnly" onClick={()=>show('')} aria-label="Close blocks"><Icon name="close"/></button></div>
+ <div className="searchBar"><Icon name="search"/><input type="search" placeholder={'Find a block'} aria-label="Find blocks" value={query} onChange={e=>search(e.target.value)}/></div>
  {slot!==null&&<button className="insertNote" onClick={()=>{choose(null);show('')}}>Insert at step {slot+1} <Icon name="close" size={15}/></button>}
- {!matches.length&&<p>No matches. Try a shorter name.</p>}
+ {!matches.length&&(!rules||!triggers.length)&&<p>No matches. Try a shorter name.</p>}
  {matches.map(group=><Fragment key={group.name}><h3>{group.name}</h3>
  {group.kinds.map(k=><button key={k} className="brick" {...draggable(()=>block(k))} onClick={()=>place(block(k),dest)}>
  {icon(k)}{activities[k][0]}{handle()}</button>)}</Fragment>)}
- <a className="advanced" href="?advanced">Advanced editor ↗</a>
+ {rules&&triggers.length>0&&<><h3>When</h3>{triggers.map(k=><button key={k} className="brick" {...draggable(()=>block('say'),k)} onClick={()=>attach(k,slot===null?item:undefined,dest)}>
+ {icon('rules')}{events[k]}{handle()}</button>)}</>}
+ <a className="advanced"  href="?advanced">Advanced editor ↗</a>
  </div>
  <div className="flowMid">
  <div className="modeBar">
@@ -178,10 +210,11 @@ export function Studio(){
  </div>
  <div className="flowCanvas" ref={stage}>
  <div className="rail">
- <p className="intro">{rules?'Choose an action, then set when it happens. Rules run in order on every level.':<><span className="desktopOnly">Drag blocks between steps or click a block to add it.</span><span className="mobileOnly">Tap + to insert a block. Drag its handle to move it.</span></>}</p>
+ <p className="intro">{rules?'Drop an event on a rule or an action on a branch.':<><span className="desktopOnly">Drag blocks between steps or click a block to add it.</span><span className="mobileOnly">Tap + to insert a block. Drag its handle to move it.</span></>}</p>
  <button className={'cap '+(id==='start'?'focused':'')} onClick={()=>{select('start');show('settings')}}>{icon(rules?'rules':'start')}{rules?'When an event happens':'Start game'}</button>
  {connector(0)}
  {list.map((b,n)=>{
+  if(rules)return <Fragment key={b.id}><RuleCanvas item={b} number={n+1} selected={id===b.id} drag={draggable(()=>b)} pick={()=>{select(b.id);choose(null);show('settings')}} update={patch=>setRule(b,patch)}/>{connector(n+1)}</Fragment>
   if(b.kind==='level')gems=0
   if(b.kind==='gems')gems+=b.n
   return <Fragment key={b.id}><button data-row id={'step-'+b.id} {...draggable(()=>b)} aria-pressed={id===b.id}
@@ -230,8 +263,10 @@ export function Studio(){
  <button onClick={()=>downloadJson(f,'game.flow.json')}>Save editable flow</button>
  <button onClick={()=>file.current?.click()}>Open saved flow</button>
  <div className="arrange">{[true,false].map(blank=><button key={String(blank)} onClick={()=>{const next=example(blank);edit(next);resetUI(next)}}>{blank?'New blank game':'Try example'}</button>)}</div>
+ <button onClick={()=>{const next=challenge();edit(next);resetUI(next);changeTab('rules');select(next.rules[1].id)}}>Try Dusk Dash · branching rules</button>
  <details><summary>Advanced 3D tools</summary>
  <p>Export an independent copy for the 3D editor. Changes there stay separate from your flow.</p>
+ <button onClick={()=>{try{stageCopy(f)}catch{notify("Session storage unavailable. Download the 3D project instead.")}}}>Edit a 3D copy</button>
  <button onClick={()=>downloadProjectJson(compileFlow(f),'course.game-studio.json')}>Download 3D project</button>
  <button disabled={busy} onClick={()=>void download(true)}>Download WebGL game</button>
  <a href="?advanced">Open advanced editor ↗</a></details>
