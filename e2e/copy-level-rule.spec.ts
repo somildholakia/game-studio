@@ -10,7 +10,7 @@ test('copy an unscoped rule to another level, retaining destination logic and ac
  const scoped:Rule={id:'scoped',event:'collect',sourceId:a.entities[2].id,minScore:0,action:{kind:'score',amount:100}};
  const setup:Rule={id:'setup',event:'start',minScore:0,action:{kind:'counter',key:'ready',mode:'set',amount:1}};
  const fixture:Project={...a,name:'Cross-level rule fixture',sceneId:'main',sceneName:'Source',logic:{autoWin:true,rules:[award,scoped]},levels:[{id:'target',name:'Target',entities:b.entities,logic:{autoWin:true,maxLives:4,rules:[setup]}}],sceneOrder:['main','target']};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'cross-level-rules.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const region=page.getByRole('group',{name:'Copy gameplay rule to another level',exact:true});
  const choice=region.getByRole('combobox',{name:'Rule to copy',exact:true});

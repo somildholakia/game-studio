@@ -16,7 +16,7 @@ test('preserve checkpoint pickups, score and keys in editor and downloaded game'
   {id:'camp',event:'checkpoint',once:true,minScore:0,action:{kind:'score',amount:5}},
   {id:'respawn',event:'respawn',minScore:15,condition:{key:'keys',comparison:'eq',value:1},action:{kind:'message',text:'Back to camp'}},
  ]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'checkpoint.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
  await expect(page.locator('header')).toContainText('Camp checkpoint');
  const keep=page.getByLabel('Keep progress at checkpoints',{exact:true});

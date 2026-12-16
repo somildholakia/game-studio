@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import type {Project} from '../src/core/project';
 
 test('keyboard texture import recovers after rejection and preserves embedded PNG pixels on reuse',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  const box=page.getByRole('button',{name:'+ box',exact:true});
  await box.click();
  const src=await page.evaluate(()=>{

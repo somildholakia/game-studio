@@ -24,7 +24,6 @@ import {createGraphMaterial} from './shaderGraphMaterial';
 import {ShaderMaterial} from '@babylonjs/core/Materials/shaderMaterial';
 import {Color3 as GraphColor} from '@babylonjs/core/Maths/math.color';
 import {createPrimitive} from './geometry';
-import {loadModel} from './modelLoader';
 import {createAssetQueue} from '../core/assetQueue';
 import {createAudio,defaultAudio,type AudioSettings,type Cue} from '../runtime/audio';
 import {pollGamepad,type Control} from '../runtime/controls';
@@ -113,7 +112,15 @@ export function mountViewport(canvas:HTMLCanvasElement,onSelect:(id:string)=>voi
  const signature=JSON.stringify([e.kind,e.character,e.assetId,e.mesh,e.terrain,e.rig?.hairStyle,e.rig?.skinMode,e.uvProjection,e.uvTransform,e.smoothNormals,e.creaseDegrees,e.shader]);
  if(entry&&(entry.signature!==signature||entry.assetData!==asset?.data)){meshes.delete(e.id);destroy(entry);entry=undefined;}
  if(!entry){const m=e.kind==='model'?new Mesh(e.id,scene):createPrimitive(e,scene);m.id=e.id;if(e.kind!=='model'&&e.kind!=='character')m.material=e.shader?createGraphMaterial(e,scene,onError):createMaterial(e,scene);entry={mesh:m,signature,assetData:asset?.data};meshes.set(e.id,entry);
- if(asset){const current=entry;const valid=()=>!disposed&&meshes.get(e.id)===current;void assetQueue.enqueue(valid,async()=>{const container=await loadModel(asset,scene,m,valid);if(container&&valid()){current.container=container;refreshShadows();}else if(container){container.removeAllFromScene();container.dispose();}}).catch(err=>{if(valid())onError('Model '+e.name+': '+String(err));});}}
+ if(asset){
+  const current=entry,valid=()=>!disposed&&meshes.get(e.id)===current;
+  void assetQueue.enqueue(valid,async()=>{
+   // Load the optional GLB decoder only when a model asset is present.
+   const {loadModel}=await import('./modelLoader'),container=await loadModel(asset,scene,m,valid);
+   if(container&&valid()){current.container=container;refreshShadows();}
+   else if(container){container.removeAllFromScene();container.dispose();}
+  }).catch(err=>{if(valid())onError('Model '+e.name+': '+String(err));});
+ }}
  const m=entry.mesh;m.setEnabled(true);m.position.set(...e.position);m.rotationQuaternion=null;m.rotation.set(...e.rotation);m.scaling.set(...e.scale);if(m.material instanceof ShaderMaterial){m.material.setColor3('baseColor',GraphColor.FromHexString(e.color));m.material.wireframe=e.role==='trigger';}else updateMaterial(m,e);if(e.kind==='character')syncCharacterRig(m,e);}
  assetQueue.prune();refreshShadows();refreshGizmo();
  }

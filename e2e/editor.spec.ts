@@ -3,7 +3,7 @@ import {pathToFileURL} from 'node:url';
 import {copyFile,readFile} from 'node:fs/promises';
 test('author, save, play and export a browser game',async({page},testInfo)=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto('/');
+ await page.goto('/?advanced');
  await expect(page.getByRole('button',{name:'Load Treasure Run'})).toBeVisible();
  await page.getByRole('button',{name:'Load Treasure Run'}).click();
  await expect(page.locator('footer')).toContainText('Saved on this device');
@@ -27,7 +27,7 @@ test('author, save, play and export a browser game',async({page},testInfo)=>{
  expect(errors).toEqual([]);
 });
 test('configure a gameplay rule and see it in play mode',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();
  await page.getByRole('button',{name:'+ Add event rule'}).click();
  const rule=page.getByRole('group',{name:'Rule 1',exact:true});await rule.getByLabel('When').selectOption('start');
  await rule.getByLabel('Do').selectOption('message');await rule.getByLabel('Message',{exact:true}).fill('Ready to explore');
@@ -35,7 +35,7 @@ test('configure a gameplay rule and see it in play mode',async({page})=>{
 });
 
 test('edit topology and capture animation poses',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
  const model=page.getByRole('group',{name:'Model Studio · Mesh topology',exact:true});const stats=model.getByTestId('mesh-topology-stats');await expect(stats).toContainText('8 vertices · 12 triangles');
  await model.getByRole('button',{name:'Subdivide triangle',exact:true}).click();await expect(stats).toContainText('9 vertices · 14 triangles');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(stats).toContainText('8 vertices · 12 triangles');
@@ -50,7 +50,7 @@ test('edit topology and capture animation poses',async({page})=>{
 });
 
 test('preview, approve and undo a declarative AI edit',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  const ai=page.getByRole('group',{name:'AI Studio · Command preview',exact:true});
  await ai.getByLabel('JSON edit plan').fill(JSON.stringify({version:1,summary:'Add a wall',commands:[{op:'add',kind:'box',ref:'wall',patch:{name:'Draft wall',role:'solid',position:[2,1,0]}},{op:'edit',id:'@wall',patch:{name:'AI test wall'}}]}));
  await ai.getByRole('button',{name:'Validate and preview'}).click();
@@ -64,7 +64,7 @@ test('preview, approve and undo a declarative AI edit',async({page})=>{
 });
 
 test('generate terrain and edit environment settings',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Meadow Explorer'}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Meadow Explorer'}).click();
  await page.getByRole('button',{name:'Rolling meadow',exact:true}).click();
  const terrain=page.getByRole('group',{name:'Terrain Studio · Procedural heightfield',exact:true});
  await expect(terrain.getByLabel('Grid resolution')).toHaveValue('32');
@@ -77,7 +77,7 @@ test('generate terrain and edit environment settings',async({page})=>{
  await expect(page.locator('.game-hud')).toContainText('Collectibles 0 / 2');
 });
 test('customize character appearance and preserve the rig on reload',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ character',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ character',exact:true}).click();
  const rig=page.getByRole('group',{name:'Character Studio · Appearance and joints',exact:true});
  await rig.getByLabel('Hair style').selectOption('cap');
  await rig.getByLabel('Automatic walk and jump poses').uncheck();
@@ -88,7 +88,7 @@ test('customize character appearance and preserve the rig on reload',async({page
 });
 
 test('create and reorder levels in the authoring workspace',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();
  const levels=page.getByRole('group',{name:'Level Manager',exact:true});
  await levels.getByLabel('Level name').fill('Forest');await levels.getByRole('button',{name:'Add level',exact:true}).click();
  await expect(levels.getByText('2. Forest (editing)',{exact:true})).toBeVisible();
@@ -103,7 +103,7 @@ test('play and export an ordered multi-level campaign',async({page},testInfo)=>{
  const player=(id:string)=>({id,name:'Player',kind:'box',position:[0,1,0],rotation:[0,0,0],scale:[1,1,1],color:'#6688bb',role:'player'});
  const logic={autoWin:false,rules:[{id:'win',event:'start',minScore:0,action:{kind:'win'}}]};
  const fixture={version:1,name:'Campaign test',sceneId:'a',sceneName:'First stage',sceneOrder:['a','b'],entities:[player('p1')],logic,levels:[{id:'b',name:'Second stage',entities:[player('p2')],logic}]};
- await page.goto('/');await page.locator('header input[type=file]').setInputFiles({name:'campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ await page.goto('/?advanced');await page.locator('header input[type=file]').setInputFiles({name:'campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText('Campaign test');
  await page.getByRole('button',{name:'Play campaign',exact:true}).click();
  await expect(page.locator('.game-hud')).toContainText('First stage');
@@ -121,7 +121,7 @@ test('play and export an ordered multi-level campaign',async({page},testInfo)=>{
  await expect(page.locator('#hud')).toContainText('Game complete!');
 });
 test('filter workspace and configure a custom HUD',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();
  const navigation=page.getByRole('toolbar',{name:'Workspace sections'});
  await navigation.getByRole('button',{name:'Scene',exact:true}).click();await page.getByLabel('Find scene objects').fill('Gem A');
  await expect(page.getByRole('button',{name:'Gem A collectible',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Gem B collectible',exact:true})).toHaveCount(0);
@@ -132,7 +132,7 @@ test('filter workspace and configure a custom HUD',async({page})=>{
 
 test('adjust graphics quality and see renderer diagnostics',async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();
  await page.getByRole('toolbar',{name:'Inspector sections'}).getByRole('button',{name:'World',exact:true}).click();
  const graphics=page.getByRole('group',{name:'Graphics and performance',exact:true});
  await expect(graphics.getByText('Frame rate',{exact:true})).toBeVisible({timeout:15000});
@@ -146,7 +146,7 @@ test('adjust graphics quality and see renderer diagnostics',async({page})=>{
 });
 
 test('extrude a mesh and undo the edit',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
  const model=page.getByRole('group',{name:'Model Studio · Mesh topology',exact:true});
  await model.getByRole('button',{name:'Extrude triangle',exact:true}).click();
  await expect(model.getByTestId('mesh-topology-stats')).toContainText('11 vertices · 18 triangles');
@@ -157,7 +157,7 @@ test('extrude a mesh and undo the edit',async({page})=>{
  await model.getByRole('button',{name:'Exit vertex picking',exact:true}).click();
 });
 test('update and detach linked prefab appearances',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'box',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'box',exact:true}).click();
  const prefabs=page.getByRole('group',{name:'Reusable prefabs',exact:true});
  await prefabs.getByRole('button',{name:'Save selected as prefab'}).click();
  await prefabs.getByRole('button',{name:'Place linked',exact:true}).click();
@@ -168,7 +168,7 @@ test('update and detach linked prefab appearances',async({page})=>{
 });
 
 test('configure dynamic body and moving trigger, then play and restore scene',async({page})=>{
- const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/?advanced');
  await page.getByRole('button',{name:'Load Physics Playground',exact:true}).click();
  await page.getByRole('button',{name:'Pushable crate dynamic',exact:true}).click();
  const body=page.getByRole('group',{name:'Dynamic body',exact:true});await body.getByLabel('Mass',{exact:true}).fill('2');await expect(body.getByLabel('Mass',{exact:true})).toHaveValue('2');
@@ -180,7 +180,7 @@ test('configure dynamic body and moving trigger, then play and restore scene',as
 });
 
 test('sculpt a mesh, change its texture and retain material settings on reload',async({page})=>{
- const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/?advanced');
  await page.getByRole('button',{name:'+ mesh',exact:true}).click();
  const sculpt=page.getByRole('group',{name:'Sculpt brush',exact:true});
  await sculpt.getByLabel('Brush mode').selectOption('smooth');await sculpt.getByRole('button',{name:'Apply brush stroke'}).click();
@@ -192,14 +192,14 @@ test('sculpt a mesh, change its texture and retain material settings on reload',
  await expect(page.getByLabel('UV projection')).toHaveValue('xz');await expect(texture.getByLabel('Pattern',{exact:true})).toHaveValue('brick');await expect(texture.getByLabel('Horizontal repeat')).toHaveValue('3');expect(errors).toEqual([]);
 });
 test('author a named counter rule and display it during play',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'+ Add event rule'}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'+ Add event rule'}).click();
  const rule=page.getByRole('group',{name:'Rule 1',exact:true});await rule.getByLabel('When').selectOption('start');await rule.getByLabel('Do').selectOption('counter');
  await rule.getByLabel('Counter name').fill('keys');await rule.getByLabel('Counter amount').fill('3');
  await page.getByLabel('Show named counters').check();await page.getByRole('button',{name:'▶ Play',exact:true}).click();await expect(page.locator('.game-hud')).toContainText('keys: 3');
 });
 
 test('export a custom GLB and reuse it in the asset library',async({page},testInfo)=>{
- await page.goto('/');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export mesh GLB (solid material)',exact:true}).click();
  const file=await download;const path=testInfo.outputPath('model.glb');await file.saveAs(path);
  await page.locator('input[accept=".glb"]').setInputFiles(path);
@@ -208,7 +208,7 @@ test('export a custom GLB and reuse it in the asset library',async({page},testIn
 });
 
 test('preview and undo a multi-level AI plan',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  const ai=page.getByRole('group',{name:'AI Studio · Command preview',exact:true});
  await ai.getByLabel('JSON edit plan').fill(JSON.stringify({version:1,summary:'Create a second level',commands:[{op:'add-level',name:'Forest'},{op:'add',kind:'box',patch:{name:'Forest exit',role:'goal'}}]}));
  await ai.getByRole('button',{name:'Validate and preview'}).click();
@@ -221,7 +221,7 @@ test('preview and undo a multi-level AI plan',async({page})=>{
 
 test('subdivide entire mesh, undo and redo shared topology',async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto('/');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
  const stats=page.getByTestId('mesh-topology-stats');
  await expect(stats).toContainText('8 vertices · 12 triangles');
  await page.getByRole('button',{name:'Subdivide entire mesh',exact:true}).click();
@@ -236,10 +236,10 @@ test('subdivide entire mesh, undo and redo shared topology',async({page})=>{
 });
 
 test('a stale editor tab cannot silently overwrite the active saved workspace',async({page,context})=>{
- await page.goto('/');await expect(page.locator('footer')).toContainText('Saved on this device');
+ await page.goto('/?advanced');await expect(page.locator('footer')).toContainText('Saved on this device');
  const other=await context.newPage();
  try{
-  await other.goto('/');await expect(other.locator('footer')).toContainText('Saved on this device');
+  await other.goto('/?advanced');await expect(other.locator('footer')).toContainText('Saved on this device');
   await page.getByRole('button',{name:'+ cylinder',exact:true}).click();
   await expect(page.locator('footer')).toContainText('Saved on this device');
   await other.getByRole('button',{name:'+ sphere',exact:true}).click();
@@ -256,7 +256,7 @@ test('publish a self-contained HTML game with an escaped project title',async({p
  const name='Game </title><script>window.injected=true</script> & adventure';
  const player={id:'player',name:'Player',kind:'box',position:[0,1,0],rotation:[0,0,0],scale:[1,1,1],color:'#6688bb',role:'player'};
  const fixture={version:1,name,entities:[player],logic:{autoWin:false,rules:[{id:'win',event:'start',minScore:0,action:{kind:'win'}}]}};
- await page.goto('/');await page.locator('header input[type=file]').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ await page.goto('/?advanced');await page.locator('header input[type=file]').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText(name);
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export playable HTML'}).click();
  const file=await download;const path=testInfo.outputPath('published.html');await file.saveAs(path);
@@ -269,7 +269,7 @@ test('publish a self-contained HTML game with an escaped project title',async({p
 });
 
 test('review and apply AI lighting, audio and game presentation settings as one edit',async({page})=>{
- await page.goto('/');const ai=page.getByRole('group',{name:'AI Studio · Command preview',exact:true});
+ await page.goto('/?advanced');const ai=page.getByRole('group',{name:'AI Studio · Command preview',exact:true});
  await ai.getByLabel('JSON edit plan').fill(JSON.stringify({version:1,summary:'Night atmosphere',commands:[
   {op:'environment',patch:{sky:'#101828',fogEnabled:true}},
   {op:'audio',patch:{enabled:true,volume:.3,tones:{collect:{frequency:660}}}},
@@ -290,7 +290,7 @@ test('review and apply AI lighting, audio and game presentation settings as one 
 });
 
 test('configure an object-specific collectible event and persist its source',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
  await page.getByRole('button',{name:'+ Add event rule',exact:true}).click();
  const rule=page.getByRole('group',{name:'Rule 1',exact:true});
  const source=rule.getByLabel('Event object',{exact:true});
@@ -303,7 +303,7 @@ test('configure an object-specific collectible event and persist its source',asy
  await rule.getByLabel('When').selectOption('collect');await expect(source).toHaveValue('');
 });
 test('persist animation interpolation and ping-pong loop options',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
  await page.getByRole('button',{name:'Create animation at 0s',exact:true}).click();
  await page.getByLabel('Interpolation',{exact:true}).selectOption('smooth');
  await page.getByLabel('Ping-pong loop',{exact:true}).check();
@@ -316,7 +316,7 @@ test('persist animation interpolation and ping-pong loop options',async({page})=
 });
 
 test('duplicate a level with independent objects and undo the duplication',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
  const levels=page.getByRole('group',{name:'Level Manager',exact:true});
  await levels.getByRole('button',{name:'Duplicate level 1',exact:true}).click();
  await expect(levels.getByText('2. Level 1 copy (editing)',{exact:true})).toBeVisible();
@@ -335,7 +335,7 @@ test('duplicate a level with independent objects and undo the duplication',async
 });
 
 test('author, duplicate, reorder and play a timed no-code rule',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();
  await page.getByRole('button',{name:'+ Add event rule'}).click();
  const first=page.getByRole('group',{name:'Rule 1',exact:true});
  await first.getByLabel('When').selectOption('second');
@@ -356,7 +356,7 @@ test('author, duplicate, reorder and play a timed no-code rule',async({page})=>{
 });
 
 test('author a timed loss with limited lives and restart the exported game',async({page},testInfo)=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();
  await page.getByLabel('Limit player lives').check();await page.getByLabel('Starting lives').fill('2');
  await page.getByRole('button',{name:'+ Add event rule'}).click();
  const rule=page.getByRole('group',{name:'Rule 1',exact:true});
@@ -377,7 +377,7 @@ test('author a timed loss with limited lives and restart the exported game',asyn
 });
 
 test('smoothly subdivide mesh topology and undo the operation',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
  const stats=page.getByTestId('mesh-topology-stats');
  await page.getByRole('button',{name:'Smooth subdivision',exact:true}).click();
  await expect(stats).toContainText('26 vertices · 48 triangles');
@@ -386,7 +386,7 @@ test('smoothly subdivide mesh topology and undo the operation',async({page})=>{
 });
 
 test('pause and resume the simulation clock in editor and exported play',async({page},testInfo)=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByLabel('Show level timer').check();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByLabel('Show level timer').check();
  await page.getByRole('button',{name:'▶ Play',exact:true}).click();
  const timer=page.getByRole('timer'),canvas=page.getByLabel('3D game viewport',{exact:true});
  const pause=page.getByRole('button',{name:'Pause',exact:true});
@@ -412,7 +412,7 @@ test('pause and resume the simulation clock in editor and exported play',async({
 });
 
 test('create an invisible trigger zone and fire its scoped entry event',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'+ box',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'+ box',exact:true}).click();
  await page.getByLabel('Name',{exact:true}).last().fill('Welcome zone');
  await page.getByLabel('Gameplay role').selectOption('trigger');
  const position=page.getByRole('group',{name:'position',exact:true});
@@ -426,7 +426,7 @@ test('create an invisible trigger zone and fire its scoped entry event',async({p
 });
 
 test('capture decorative character joint animation and preserve it across reload',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ character',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ character',exact:true}).click();
  const timeline=page.getByRole('group',{name:'Joint animation timeline',exact:true});
  await timeline.getByRole('button',{name:'Create joint animation',exact:true}).click();
  await page.getByRole('slider',{name:/leftShoulder/}).fill('45');await timeline.getByRole('button',{name:'Capture joint pose',exact:true}).click();
@@ -439,7 +439,7 @@ test('capture decorative character joint animation and preserve it across reload
 });
 
 test('import an embedded image texture and restore it after reload',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ box',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ box',exact:true}).click();
  const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d')!;x.fillStyle='#33aa77';x.fillRect(0,0,8,8);return c.toDataURL('image/png').split(',')[1];});
  const panel=page.getByRole('group',{name:'Image texture',exact:true});
  await panel.locator('input[type=file]').setInputFiles({name:'paint.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
@@ -450,7 +450,7 @@ test('import an embedded image texture and restore it after reload',async({page}
 });
 
 test('author a counter-controlled gate and undo its settings',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ box',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ box',exact:true}).click();
  await page.getByLabel('Gameplay role').selectOption('solid');
  const gate=page.getByRole('group',{name:'Counter gate',exact:true});await gate.getByLabel('Open using a counter').check();
  await expect(gate.getByLabel('Gate threshold')).toHaveValue('1');await gate.getByLabel('Gate threshold').fill('3');
@@ -459,14 +459,14 @@ test('author a counter-controlled gate and undo its settings',async({page})=>{
 });
 
 test('import a bounded WAV effect and restore it after reload',async({page})=>{
- await page.goto('/');const audio=page.getByRole('group',{name:'Audio Studio · Event sounds',exact:true});
+ await page.goto('/?advanced');const audio=page.getByRole('group',{name:'Audio Studio · Event sounds',exact:true});
  const wav=Buffer.alloc(44+1600);wav.write('RIFF',0);wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(1600,40);
  await audio.locator('input[type=file]').setInputFiles({name:'collect.wav',mimeType:'audio/wav',buffer:wav});await expect(audio.getByText('collect.wav',{exact:true})).toBeVisible();
  await expect(page.locator('footer')).toContainText('Saved on this device');await page.reload();await expect(page.getByRole('group',{name:'Audio Studio · Event sounds',exact:true}).getByText('collect.wav',{exact:true})).toBeVisible();
 });
 
 test('run a parameterized creator tool as an undoable edit',async({page})=>{
- await page.goto('/');const tool=page.getByRole('group',{name:'Creator tools · Declarative extensions',exact:true});
+ await page.goto('/?advanced');const tool=page.getByRole('group',{name:'Creator tools · Declarative extensions',exact:true});
  await tool.getByLabel('Platform name').fill('Tool platform');await tool.getByLabel('Height',{exact:true}).fill('4');
  await tool.getByRole('button',{name:'Preview tool changes'}).click();await expect(tool.getByText('Add: Tool platform (box)',{exact:true})).toBeVisible();
  await tool.getByRole('button',{name:'Apply creator tool'}).click();await expect(page.getByRole('button',{name:'Tool platform solid'})).toBeVisible();
@@ -474,7 +474,7 @@ test('run a parameterized creator tool as an undoable edit',async({page})=>{
 });
 
 test('suspend simulation during WebGL context loss and resume after recovery',async({page,browserName})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'+ box',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'+ box',exact:true}).click();
  await page.getByRole('group',{name:'box',exact:true}).getByLabel('Name',{exact:true}).fill('Recovery marker');await page.getByRole('group',{name:'position',exact:true}).getByLabel('X',{exact:true}).fill('12');
  await expect(page.locator('footer')).toContainText('Saved on this device');await page.getByLabel('Show level timer').check();await page.getByRole('button',{name:'▶ Play',exact:true}).click();
  await expect(page.getByRole('timer')).toHaveText(/Time: 0:0[0-9]/);
@@ -496,13 +496,13 @@ test('suspend simulation during WebGL context loss and resume after recovery',as
 test('local multiplayer room UI exchanges presence through its validated transport',async({page})=>{
  const code='abcdef12',id='0123456789abcdef',token='a'.repeat(48);let updates=0;
  await page.route('**/api/rooms',async route=>{const p=route.request().postDataJSON();if(p.action==='create')await route.fulfill({json:{code,id,token,peers:[]}});else if(p.action==='update'){updates++;await route.fulfill({json:{peers:[{id:'fedcba9876543210',name:'Peer',position:[1,1,1]}]}});}else await route.fulfill({json:{left:true}});});
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'▶ Play',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'▶ Play',exact:true}).click();
  const room=page.getByRole('group',{name:'Local multiplayer preview',exact:true});await room.getByRole('button',{name:'Create local room'}).click();await expect(room.getByText(code,{exact:true})).toBeVisible();await expect(room.getByText('Peer',{exact:true})).toBeVisible();expect(updates).toBeGreaterThan(0);
  await room.getByRole('button',{name:'Leave room'}).click();await expect(room.getByRole('button',{name:'Create local room'})).toBeVisible();
 });
 
 test('save and reuse materials with undo and reload',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ box',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ box',exact:true}).click();
  const library=page.getByRole('group',{name:'Material library',exact:true});
  await library.getByRole('button',{name:'Apply Brushed steel',exact:true}).click();
  await library.getByLabel('Preset name').fill('My steel');
@@ -522,7 +522,7 @@ test('save and reuse materials with undo and reload',async({page})=>{
 });
 
 test('keyboard navigation reaches authoring controls and exposes selection',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  const workspace=page.getByRole('heading',{name:'Workspace',exact:true});
  await expect(workspace).toBeVisible();
  await page.keyboard.press('Tab');
@@ -582,7 +582,7 @@ test('keyboard navigation reaches authoring controls and exposes selection',asyn
 });
 
 test('solve a character limb target and capture the pose',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ character',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ character',exact:true}).click();
  const ik=page.getByRole('group',{name:'Inverse kinematics · limb target'});await ik.getByRole('button',{name:'Solve limb pose'}).click();
  const rig=page.getByRole('group',{name:'Character Studio · Appearance and joints'});
  await expect(rig.getByRole('slider',{name:/^leftElbow/})).toHaveValue('90');
@@ -595,7 +595,7 @@ test('solve a character limb target and capture the pose',async({page})=>{
 
 test('author a bounded GPU shader, persist it and use it in exported play',async({page},testInfo)=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/shader|compilation/i.test(m.text()))errors.push(m.text());});
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'+ box',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'+ box',exact:true}).click();
  const graph=page.getByRole('group',{name:'Shader Studio · GPU surface graph'});
  await graph.getByRole('button',{name:'Bands example'}).click();await graph.getByRole('button',{name:'Apply shader graph'}).click();
  await expect(graph.getByText('GPU graph active · 3 nodes')).toBeVisible();await expect(page.locator('footer')).toContainText('Saved on this device');
@@ -608,7 +608,7 @@ test('author a bounded GPU shader, persist it and use it in exported play',async
 });
 
 test('edit, persist, remove and bake a non-destructive modifier stack',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
  const panel=page.getByRole('group',{name:'Model Studio · Non-destructive modifiers'});
  await panel.getByRole('button',{name:'Apply modifier stack'}).click();await expect(panel.getByTestId('modifier-summary')).toContainText('evaluated 26 vertices · 48 triangles');
  await expect(page.getByRole('group',{name:'Model Studio · Mesh topology'})).toHaveCount(0);
@@ -620,7 +620,7 @@ test('edit, persist, remove and bake a non-destructive modifier stack',async({pa
 });
 
 test('GPU shader changes the actual rendered canvas color',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  const fixture={version:1,name:'Shader render proof',entities:[{id:'proof',kind:'box',name:'Proof cube',position:[0,1,0],rotation:[0,0,0],scale:[2,2,2],color:'#335577',role:'decoration'}]};
  await page.locator('header input[type=file]').setInputFiles({name:'shader-proof.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await page.getByRole('button',{name:'Proof cube',exact:true}).click();
@@ -642,7 +642,7 @@ test('GPU shader changes the actual rendered canvas color',async({page})=>{
 });
 
 test('build shader and modifier graphs using visual controls without writing JSON',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
  const shader=page.getByRole('group',{name:'Shader Studio · GPU surface graph'});
  await shader.getByRole('button',{name:'Add color node'}).click();
  await shader.getByLabel('Node 3 color').fill('#00ff00');
@@ -656,7 +656,7 @@ test('build shader and modifier graphs using visual controls without writing JSO
 });
 
 test('author weighted skeletal limbs and retain the skinning mode',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ character',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ character',exact:true}).click();
  const rig=page.getByRole('group',{name:'Character Studio · Appearance and joints'});
  await rig.getByLabel('Limb skinning').selectOption('weighted');await rig.getByRole('slider',{name:/^leftElbow/}).fill('90');
  await expect(rig.getByRole('slider',{name:/^leftElbow/})).toHaveValue('90');await expect(page.locator('footer')).toContainText('Saved on this device');
@@ -667,7 +667,7 @@ test('author weighted skeletal limbs and retain the skinning mode',async({page})
 });
 
 test('retarget another character clip and author a persistent blend',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ character',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ character',exact:true}).click();
  await page.getByRole('group',{name:'character',exact:true}).getByLabel('Name',{exact:true}).fill('Source rig');
  const rig=page.getByRole('group',{name:'Character Studio · Appearance and joints'});await rig.getByRole('button',{name:'Create joint animation'}).click();
  await rig.getByRole('slider',{name:/^leftElbow/}).fill('80');await rig.getByRole('button',{name:'Capture joint pose'}).click();
@@ -679,7 +679,7 @@ test('retarget another character clip and author a persistent blend',async({page
 });
 
 test('review and resolve independent collaborator project changes with undo',async({page},testInfo)=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  const original={version:1,name:'Shared base',entities:[{id:'shared',kind:'box',name:'Shared cube',position:[0,1,0],rotation:[0,0,0],scale:[1,1,1],color:'#6688bb',role:'decoration'},{id:'player',kind:'box',name:'Player',position:[0,.75,0],rotation:[0,0,0],scale:[1,1,1],color:'#334455',role:'player'}],logic:{autoWin:false,rules:[] as {id:string;event:string;minScore:number;action:{kind:string;text:string}}[]}};
  const local=structuredClone(original);local.entities[0].name='Local cube';local.entities[0].color='#123456';
  const incoming=structuredClone(original);incoming.entities[0].color='#abcdef';incoming.entities[0].position[0]=4;incoming.logic.rules.push({id:'welcome',event:'start',minScore:0,action:{kind:'message',text:'Recovered collaborator revision'}});
@@ -726,7 +726,7 @@ test('review and resolve independent collaborator project changes with undo',asy
 });
 
 test('AI preview warns about an unplayable generated level before approval',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  const ai=page.getByRole('group',{name:'AI Studio · Command preview',exact:true});
  await ai.getByLabel('JSON edit plan').fill(JSON.stringify({version:1,summary:'Incomplete level draft',commands:[
   {op:'add-level',name:'Draft level'},
@@ -741,14 +741,14 @@ test('AI preview warns about an unplayable generated level before approval',asyn
 });
 
 test('keyboard stop returns focus to play and allows a second play session without searching for controls',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();
  const play=page.getByRole('button',{name:'▶ Play',exact:true});await expect(play).toBeEnabled();await play.focus();await page.keyboard.press('Enter');
  const stop=page.getByRole('button',{name:'■ Stop',exact:true});await expect(stop).toBeVisible();await stop.focus();await page.keyboard.press('Space');
  await expect(play).toBeFocused();await page.keyboard.press('Enter');await expect(stop).toBeVisible();await stop.focus();await page.keyboard.press('Enter');await expect(play).toBeFocused();
 });
 
 test('stopping a campaign restores focus to its own launcher rather than single-scene Play',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Adventure Campaign',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Adventure Campaign',exact:true}).click();
  const campaign=page.getByRole('button',{name:'Play campaign',exact:true});
  const stop=page.getByRole('button',{name:'■ Stop',exact:true});
  await expect(campaign).toBeEnabled();await campaign.focus();await page.keyboard.press('Enter');

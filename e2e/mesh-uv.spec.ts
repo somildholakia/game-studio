@@ -54,7 +54,7 @@ test('adjust texture placement in the real editor and preserve render and model 
   {id:'mesh',name:'UV sample',kind:'mesh',position:[0,2,3],rotation:[0,0,0],scale:[2,2,2],color:'#ffffff',mesh:cubeMesh(),uvProjection:'xy',
    material:{metallic:0,roughness:1,emissive:'#000000',texture:{pattern:'stripes',color:'#d2183a',repeatU:1,repeatV:1}}},
  ]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'uv.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const sample=page.getByRole('button',{name:'UV sample',exact:true});
  await sample.click();await page.getByRole('button',{name:'select',exact:true}).click();
@@ -96,7 +96,7 @@ test('adjust texture placement in the real editor and preserve render and model 
 
 test('mirror each texture axis without changing the mesh or its placement',async({page})=>{
  const mesh={id:'mesh',name:'Mirrored label',kind:'mesh',position:[3,2,1],rotation:[0,0,0],scale:[2,2,2],color:'#ffffff',mesh:cubeMesh(),uvProjection:'xy'};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'mirror-label.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,name:'UV mirror',entities:[mesh]}))});
  const object=page.getByRole('button',{name:mesh.name,exact:true});await object.click();
  const panel=page.getByRole('group',{name:'Mesh texture placement',exact:true});
@@ -128,7 +128,7 @@ test('load a UV recipe into a draft then apply it without changing either mesh',
  const donor={...entity('mesh'),name:'Pattern sample',uvProjection:'xz' as const,uvTransform:{scaleU:1,scaleV:1,offsetU:0,offsetV:0,rotation:0 as const,flipU:true}};
  const target={...entity('mesh'),name:'Target mesh',position:[3,2,1] as [number,number,number],uvProjection:'xy' as const};
  const spare={...entity('mesh'),name:'Unconfigured mesh'};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'uv-reuse.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,name:'UV transfer',entities:[donor,target,spare]}))});
  const object=page.getByRole('button',{name:'Target mesh',exact:true});await object.click();
  const panel=page.getByRole('group',{name:'Mesh texture placement',exact:true});
@@ -158,7 +158,7 @@ test('discard donor or invalid UV drafts without replacing the applied GLB coord
  const {entity}=await import('../src/core/project');
  const donor={...entity('mesh'),name:'Copy sample',uvProjection:'xz' as const,uvTransform:{scaleU:1,scaleV:1,offsetU:0,offsetV:0,rotation:90 as const,flipU:true}};
  const target={...entity('mesh'),name:'Original label',uvProjection:'xy' as const,uvTransform:{scaleU:1.5,scaleV:1,offsetU:.25,offsetV:0,rotation:0 as const}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'uv-discard.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,name:'UV discard',entities:[donor,target]}))});
  const object=page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:target.name,exact:true});
  await expect(object).toBeVisible();

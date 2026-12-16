@@ -10,7 +10,7 @@ test('repair a mesh’s shared winding without changing its shape or disconnecte
  const model={...entity('mesh'),name:'Winding repair',mesh,position:[1,2,3] as [number,number,number]};
  const bad={...entity('mesh'),name:'Branching edge',mesh:{...mesh,triangles:[...mesh.triangles,[0,2,6]] as MeshData['triangles']}};
  const fixture:Project={version:1,name:'Winding fixture',entities:[model,bad]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'winding.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:model.name,exact:true});
  await object.click();

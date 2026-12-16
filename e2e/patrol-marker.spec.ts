@@ -16,7 +16,7 @@ test('place patrol destination from a same-name marker without linking the objec
  const fixture:Project={version:1,name:'Marker delivery',entities:[floor,player,pickup,far,marker],logic:{autoWin:false,rules:[
   {id:'pickup',event:'collect',sourceId:pickup.id,minScore:0,action:{kind:'score',amount:19}}
  ]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'patrol-marker.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Delivery pickup collectible',exact:true});
  await object.click();

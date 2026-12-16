@@ -15,7 +15,7 @@ function stereoWav(){
 test('keyboard WAV import keeps focus after rejection and preserves normalized cue on reuse',async({page})=>{
  const wav=stereoWav();
  const expected=importWav('source.wav',wav);
- await page.goto('/');
+ await page.goto('/?advanced');
  const audio=page.getByRole('group',{name:'Audio Studio · Event sounds',exact:true});
  const input=audio.locator('input[type=file]'),event=audio.getByLabel('Sound event');
  const importButton=audio.getByRole('button',{name:'Import WAV effect',exact:true});
@@ -87,7 +87,7 @@ test('switching sound events cancels its pending WAV import without interrupting
    });
   };
  });
- await page.goto('/');
+ await page.goto('/?advanced');
  const audio=page.getByRole('group',{name:'Audio Studio · Event sounds',exact:true});
  const event=audio.getByLabel('Sound event');
  const button=audio.getByRole('button',{name:'Import WAV effect',exact:true});

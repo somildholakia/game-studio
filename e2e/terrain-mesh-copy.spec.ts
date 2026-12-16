@@ -4,7 +4,7 @@ import type {Project} from '../src/core/project';
 import {terrainGeometry} from '../src/core/terrain';
 
 test('make an editable exact terrain mesh without replacing the colliding source',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.getByRole('button',{name:'Load Meadow Explorer'}).click();
  const source=page.getByRole('button',{name:'Rolling meadow',exact:true});
  await source.click();
@@ -55,7 +55,7 @@ test('reuse settings from the selected same-name terrain and bake the updated ge
  const other={...source,id:'other-terrain',position:[30,0,0] as [number,number,number],terrain:{...settings,seed:123}};
  const target={...entity('terrain'),name:'Local bed',color:'#efbda4',position:[2,1,3] as [number,number,number],scale:[1,2,1] as [number,number,number],terrain:{resolution:8,seed:12,amplitude:.4,frequency:2}};
  const fixture:Project={version:1,name:'Terrain recipe',entities:[source,other,target]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'terrain-profile.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Local bed',exact:true});await object.click();
  const panel=page.getByRole('group',{name:'Terrain Studio · Procedural heightfield',exact:true});
@@ -91,7 +91,7 @@ test('sample a grid-64 terrain into a real editable mesh and retain the original
  const {entity}=await import('../src/core/project');
  const {localHeight,makeTerrain}=await import('../src/core/terrain');
  const terrain={...entity('terrain'),name:'High detail slopes',color:'#8a7750',terrain:{resolution:64,seed:157,amplitude:2.2,frequency:4.75,edgeBlend:30}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'high-detail.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,name:'High detail',entities:[terrain]}))});
  const source=page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:terrain.name,exact:true});
  await source.click();

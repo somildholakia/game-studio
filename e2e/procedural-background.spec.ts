@@ -22,7 +22,7 @@ test('replace the background of a procedural texture in editor play and offline 
   {id:'mesh',name:'Two-color prop',kind:'mesh',position:[0,2,3],rotation:[0,0,0],scale:[2,2,2],color:'#ffffff',mesh:cubeMesh(),uvProjection:'xy',
    material:{metallic:0,roughness:1,emissive:'#000000',texture:{pattern:'stripes',color:'#d2183a',repeatU:1,repeatV:1}}},
  ]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'two-color.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Two-color prop',exact:true});await object.click();
  await page.getByRole('button',{name:'select',exact:true}).click();

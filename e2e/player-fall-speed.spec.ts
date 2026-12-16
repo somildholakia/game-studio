@@ -12,7 +12,7 @@ test('copy a level physics profile and verify descent in the editor and offline 
   levels:[{id:'source',name:'Physics library level',entities:treasureTemplate().entities,physics:sourcePhysics}],
   entities:[ground,{...player,position:[0,14,0]},{...gem,position:[0,8,0]},exit],
  logic:{autoWin:true,rules:[{id:'clock',event:'second',timing:{start:1,repeat:0},minScore:0,action:{kind:'message',text:'One second elapsed'}}]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'controlled-descent.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'World physics',exact:true});
  const cap=panel.getByRole('spinbutton',{name:'Maximum player fall speed',exact:true});
@@ -65,7 +65,7 @@ test('copy descent without overwriting movement, then play the exact offline res
   levels:[{id:'donor',name:'Donor',entities:treasureTemplate().entities,physics:donor}],
   entities:[ground,{...player,position:[0,14,0]},{...gem,position:[0,8,0]},exit],physics:own,
   logic:{autoWin:true,rules:[{id:'clock',event:'second',timing:{start:1,repeat:0},minScore:0,action:{kind:'message',text:'One second elapsed'}}]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'scoped-physics.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'World physics',exact:true});
  const speed=panel.getByLabel('Movement speed',{exact:true}),cap=panel.getByLabel('Maximum player fall speed',{exact:true});

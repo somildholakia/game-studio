@@ -43,7 +43,7 @@ test('rehearse a pinned static release and rollback while retaining the actual w
  const types:Record<string,string>={'.html':'text/html','.js':'text/javascript','.css':'text/css','.txt':'text/plain','.json':'application/json'};
  const server=createServer(async(req,res)=>{
   const release=active;
-  const path=req.url==='/'?'index.html':req.url?.slice(1)??'';
+  const path=req.url==='/'||req.url==='/?advanced'?'index.html':req.url?.slice(1)??'';
   if(!release.paths.has(path)){res.writeHead(404).end('Not in release');return;}
   try{const bytes=await readFile(join(release.root,path));res.writeHead(200,{'Content-Type':types[extname(path)]??'application/octet-stream','Cache-Control':'no-store'}).end(bytes);}
   catch{res.writeHead(500).end('Cannot read release file');}
@@ -56,7 +56,7 @@ test('rehearse a pinned static release and rollback while retaining the actual w
   const manifest=await res.json();return manifest.revision;
  }));
  try{
-  await page.goto(origin);expect(await revision()).toBe(previous.revision);
+  await page.goto(origin+'/?advanced');expect(await revision()).toBe(previous.revision);
   const project={...treasureTemplate(),name:'Rollback rehearsal workspace'};
   await page.locator('header input[type=file]').setInputFiles({name:'rollback.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
   await expect(page.locator('header')).toContainText(project.name);

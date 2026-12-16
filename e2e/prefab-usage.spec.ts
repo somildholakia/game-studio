@@ -13,7 +13,7 @@ test('inspect a prefab across levels before updating without affecting independe
  const independent={...instantiatePrefab(prefab),name:'Vault independent'};
  const replacement={...entity('box'),name:'New finish',color:'#994411'};
  const fixture:Project={version:1,name:'Prefab usage',sceneId:'dock',sceneName:'Dock',entities:[a,replacement],prefabs:[prefab],levels:[{id:'yard',name:'Yard',entities:[]},{id:'vault',name:'Vault',entities:[b,c,independent]}],sceneOrder:['yard','dock','vault']};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'prefab-usage.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await page.getByRole('button',{name:'New finish',exact:true}).click();
  const group=page.getByRole('group',{name:'Reusable prefabs',exact:true});
@@ -55,7 +55,7 @@ test('inspect the first linked prefab object using the chosen level ID',async({p
  const later={...instantiatePrefab(prefab,true),name:'Second remote linked crate'};
  const fixture:Project={version:1,name:'Prefab inspection',sceneId:'main',sceneName:'Warehouse',entities:[local],prefabs:[prefab],
   levels:[{id:'other',name:'Warehouse',entities:[snapshot,remote,later]}],sceneOrder:['other','main']};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'inspect-prefab.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const group=page.getByRole('group',{name:'Reusable prefabs',exact:true});
  await group.getByRole('button',{name:'Show linked levels for Reusable crate',exact:true}).click();
@@ -87,7 +87,7 @@ test('rename only the chosen prefab and use its new label when placing a linked 
  const linked={...instantiatePrefab(second,true),name:'Existing linked crate'},other={...instantiatePrefab(second,true),name:'Remote linked crate'};
  const fixture:Project={version:1,name:'Prefab rename',sceneId:'main',sceneName:'Dock',entities:[linked],prefabs:[first,second],
   levels:[{id:'remote',name:'Remote',entities:[other]}],sceneOrder:['main','remote']};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'prefab-rename.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const group=page.getByRole('group',{name:'Reusable prefabs',exact:true});
  await group.getByText('Rename saved prefab',{exact:true}).click();
@@ -119,7 +119,7 @@ test('duplicate a prefab definition and update the variant without changing orig
  const original={...instantiatePrefab(prefab,true),name:'Existing crate'};
  const replacement={...entity('box'),name:'Copper finish',color:'#994411'};
  const fixture:Project={version:1,name:'Prefab variants',entities:[original,replacement],prefabs:[prefab]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'prefab-variants.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const group=page.getByRole('group',{name:'Reusable prefabs',exact:true});
  async function exportProject():Promise<Project>{
@@ -164,7 +164,7 @@ test('confirmed prefab removal keeps keyboard focus in the library and leaves ob
  const remote={...instantiatePrefab(prefab,true),name:'Vault crate'};
  const fixture:Project={version:1,name:'Prefab removal',sceneId:'dock',sceneName:'Dock',entities:[local],prefabs:[prefab,survivor],
   levels:[{id:'vault',name:'Vault',entities:[remote]}]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'prefab-removal.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const group=page.getByRole('group',{name:'Reusable prefabs',exact:true});
  const remove=group.getByRole('button',{name:'Remove prefab Retired crate',exact:true});

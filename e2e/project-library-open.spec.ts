@@ -23,7 +23,7 @@ test('saved-copy open never offers to replace workspace edits made during its re
  });
  let dialogs=0;
  page.on('dialog',async dialog=>{dialogs++;await dialog.accept();});
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.getByRole('button',{name:'Load Treasure Run'}).click();
  const library=page.getByRole('group',{name:'Project library',exact:true});
  await library.getByLabel('Project name').fill('Saved treasure');

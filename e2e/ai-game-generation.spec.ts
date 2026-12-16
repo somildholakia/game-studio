@@ -17,7 +17,7 @@ test('mocked BYOK response generates a reviewed, playable and exported key quest
  ]};
  let called=0;
  await page.route('**/api/ai/plan',async route=>{const request=route.request().postDataJSON();expect(request.context).toContain('plan-local ref');expect(request.task).toContain('key');called++;await route.fulfill({json:{plan:JSON.stringify(plan)}});});
- await page.goto('/');await page.locator('header input[type=file]').setInputFiles({name:'base.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(base))});
+ await page.goto('/?advanced');await page.locator('header input[type=file]').setInputFiles({name:'base.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(base))});
  const ai=page.getByRole('group',{name:'AI Studio · Command preview'});
  await ai.getByText('Generate with your own API key (local server)',{exact:true}).click();await ai.getByLabel('Model ID').fill('fixture-model');await ai.getByLabel('Describe your game or change').fill('Create a key quest with a door and exit');
  await ai.getByLabel(/I allow this project context/).check();await ai.getByRole('button',{name:'Generate edit plan'}).click();
@@ -40,7 +40,7 @@ test('authenticated BYOK requires both credentials and previews without persisti
   const input=req.postDataJSON();expect(input.apiKey).toBe('synthetic-provider-key');expect(input.task).toBe('Create a scene');calls++;
   await route.fulfill({json:{plan:JSON.stringify(plan)}});
  });
- await page.goto('/');const ai=page.getByRole('group',{name:'AI Studio · Command preview'});
+ await page.goto('/?advanced');const ai=page.getByRole('group',{name:'AI Studio · Command preview'});
  await ai.getByText('Generate with your own API key (local server)',{exact:true}).click();
  await ai.getByLabel('Use configured authenticated private service').check();
  await ai.getByLabel('Model ID').fill('fixture-model');await ai.getByLabel('Describe your game or change').fill('Create a scene');

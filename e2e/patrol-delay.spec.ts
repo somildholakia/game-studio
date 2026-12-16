@@ -10,7 +10,7 @@ test('delay a moving pickup on the simulation clock in editor and offline play',
  const fixture:Project={version:1,name:'Delayed pickup fixture',entities:[
   ground,player,{...gem,name:'Delayed gem',position:[4,.6,-6],patrol:{offset:[-4,0,0],period:1}},exit
  ],logic:{autoWin:true,rules:[{id:'one-second',event:'second',timing:{start:1,repeat:0},minScore:0,action:{kind:'message',text:'One second elapsed'}}]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'patrol-delay.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Delayed gem collectible',exact:true});
  await object.click();

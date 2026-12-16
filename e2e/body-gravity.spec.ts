@@ -14,7 +14,7 @@ test('author zero gravity for one prop and keep it above the route in an offline
   {id:'t1',event:'second',timing:{start:1,repeat:0},minScore:0,action:{kind:'message',text:'Ready to cross'}},
   {id:'t4',event:'second',timing:{start:4,repeat:0},minScore:0,action:{kind:'message',text:'Path blocked'}}
  ]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'gravity.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Hover prop dynamic',exact:true});await object.click();
  const gravity=page.getByRole('spinbutton',{name:'Body gravity multiplier',exact:true});
@@ -56,7 +56,7 @@ test('reuse only body translation and contacts without importing a donor hinge',
   {id:'ready',event:'second',timing:{start:1,repeat:0},minScore:0,action:{kind:'message',text:'Ready to cross'}},
   {id:'wait',event:'second',timing:{start:4,repeat:0},minScore:0,action:{kind:'message',text:'Path blocked'}}
  ]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'scoped-body.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Route prop dynamic',exact:true});await object.click();
  const panel=page.getByRole('group',{name:'Dynamic body',exact:true});
@@ -102,7 +102,7 @@ test('reset one dynamic body in a single keyboard edit without changing its geom
   rotation:[0,1,0] as [number,number,number],scale:[2,1,1] as [number,number,number],body};
  const neighbor={...entity('sphere'),name:'Neighbor body',role:'dynamic' as const,body:{...defaultBody,mass:3}};
  const fixture:Project={version:1,name:'Reset body fixture',entities:[target,neighbor]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'body-reset.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Reset test body dynamic',exact:true});
  await object.click();

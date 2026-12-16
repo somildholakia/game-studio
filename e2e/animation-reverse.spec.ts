@@ -8,7 +8,7 @@ test('reverse a clip without editing its object and keep the new direction on ex
  const initial:Clip={loop:true,pingPong:true,interpolation:'smooth',keys:[frame(0,1),frame(.75,3),frame(4,8)]};
  const target={...entity('box'),name:'Reversible prop',animation:initial};
  const project:Project={version:1,name:'Reverse proof',entities:[target]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'reverse.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
  const object=page.getByRole('button',{name:'Reversible prop',exact:true});await object.click();
  const timeline=page.getByRole('group',{name:'Animation Studio · Transform timeline',exact:true});

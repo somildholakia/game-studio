@@ -6,7 +6,7 @@ import {meshFromObj} from '../src/core/meshOperations';
 test('align imported geometry to its pivot without rewriting the object transform or topology',async({page})=>{
  const model={...entity('mesh'),name:'Offset asset',position:[7,2,1] as [number,number,number],rotation:[0,.6,0] as [number,number,number],scale:[2,1,1] as [number,number,number]};
  const fixture:Project={version:1,name:'Mesh placement',entities:[model]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'pivot.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:model.name,exact:true});await object.click();
  const raw='v 1 1 -1\nv 5 1 -1\nv 1 3 -3\nf 1 2 3\n';

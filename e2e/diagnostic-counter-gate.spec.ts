@@ -8,7 +8,7 @@ test('locate a zero-state gate in diagnostics and repair it for editor and offli
  const fixture:Project={version:1,name:'Gate diagnostics',entities:[
   {...entity('box'),name:'Player',role:'player',position:[-3,.75,0]},barrier,{...entity('box'),name:'Exit',role:'goal',position:[3,.75,0]},
  ],logic:{autoWin:true,rules:[{id:'permit',event:'start',minScore:0,action:{kind:'counter',mode:'set',key:'permit',amount:2}}]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'gate-diagnostics.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const diagnostics=page.getByRole('group',{name:'Project diagnostics',exact:true});
  const warning=diagnostics.getByRole('listitem').filter({hasText:'Market barrier: no compatible event rule'});

@@ -1,5 +1,14 @@
 # Game Studio
 
+## Build a game with blocks
+
+Open **Level flow** at the site root. Press **Play** and hold the up arrow to try Peach Valley. Drag a block to a plus sign, or select a plus sign and tap a block. Drag by the dotted grip to change the order. On a phone, **Add block** opens the library. Select a step to change it, duplicate it or remove it. **Start game** controls lives and speed.
+
+**Game rules** pairs an event with an action. For example, add **Give points** when a gem is collected, then **Win level** on the same event with a minimum score of 30. Actions run in order. A timer runs once per level. Additional win rules can end a level before reaching the portal. **Next level** inserts a portal and resets progress on the new trail.
+
+The project menu downloads an editable flow or a standalone HTML game. Browser storage remembers one flow per origin. Download it before switching browsers or deployments. The lightweight player uses the simulation and a perspective canvas renderer for trail games. Export a separate 3D project to import it into **Advanced editor** at `/?advanced`, or download the Babylon WebGL game directly. Advanced scene edits stay separate from the flow. The full editor workflows below are available from **Advanced editor**.
+
+
 Browser-native 3D game authoring with a modular editor, local project persistence, and a separate playable HTML runtime.
 
 The product direction combines Godot-inspired scene and event authoring, Unity-inspired prefab and material workflows, and Unreal-inspired visual gameplay and shader authoring. Game Studio currently runs on its own browser project model with Babylon.js rendering. See [the architecture guide](docs/architecture.md) for the implemented surfaces and their limits.
@@ -45,3 +54,13 @@ Angular contact physics and identity-bound tenant matchmaking reference incremen
 To create a larger objective, open **Build a key-and-exit objective**, choose **Every collectible**, select the exit (or any exit), and create the objective. The editor writes one scoped collection rule for each item and one threshold-gated win rule. It picks an unused counter name, enables named counters in the HUD, and disables automatic goal wins. The visual preview lets you test each item and verify the exit remains blocked until all are collected. Undo removes the complete setup and its HUD setting in one step.
 
 Each preset appends ordinary level rules in one undo step. Existing project storage and standalone exports use these same rules. Preview state is temporary and disappears when the flow closes.
+
+## Open a complete 3D campaign
+
+Choose **Load Skyforge Expedition** in the Workspace. The starter campaign contains three editable levels, a rigged character, distinct fogged environments, emissive shard materials, checkpoint-preserved progress, counter-locked portal gates and pushable physics objects. Its Cloud Bridges level requires jumping between isolated supports and riding the moving Cloudlift across a wide gap, with a patrolling hazard near the exit. Press **Play campaign** to run it, then use **Export playable HTML** to package the same campaign for offline hosting. All content is generated from the project model and remains editable in the scene, character, environment, material and gameplay panels.
+
+## Make a first game
+
+Choose **Create a game**. Drag a piece onto the island, or tap a piece and then a square. Hero and Exit move when placed again. Erase all gems for a race, or add gems to lock the exit until every gem is collected. Try **Patrol** for a moving hazard and **Checkpoint** to keep collected gems after a fall. **Undo placement** reverses map edits. The draft stays in memory until the page reloads.
+
+Choose **Open in 3D** to replace the current project in one undoable step. Use **Play** to test the route and **Export playable HTML** to download it. The board creates a fresh level. Later 3D edits stay in the main editor and do not update the board.

@@ -7,7 +7,7 @@ import {treasureTemplate} from '../src/core/templates';
 test('move the HUD to free the left side, retaining timer and controls in editor Play and narrow offline export',async({page},testInfo)=>{
  const title='LongUnbrokenTitle'.repeat(5);
  const fixture={...treasureTemplate(),presentation:{...defaultPresentation,hudTitle:title,showTimer:true,contrastBackdrop:true,hudSize:'extra-large'}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'hud-position.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Game UI and camera',exact:true});
  const position=panel.getByRole('combobox',{name:'HUD position',exact:true});

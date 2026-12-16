@@ -12,7 +12,7 @@ test('eased patrol changes collision arrival in the editor and downloaded game',
   {id:'close',event:'second',timing:{start:4,repeat:0},minScore:0,action:{kind:'counter',key:'window',mode:'set',amount:0}},
   {id:'success',event:'collect',sourceId:pickup.id,minScore:0,condition:{key:'window',comparison:'eq',value:1},action:{kind:'score',amount:27}}
  ]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'patrol-easing.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Easing gem collectible',exact:true});await object.click();
  const motion=page.getByRole('combobox',{name:'Motion easing',exact:true});

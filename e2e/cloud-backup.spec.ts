@@ -46,7 +46,7 @@ test('editor saves, verifies, restores and isolates private backup history over 
  let dismissNextHostDialog=false;const hostPrompts:string[]=[];
  const dialogs=(p:typeof page)=>p.on('dialog',d=>{if(p===page){hostPrompts.push(d.message());if(dismissNextHostDialog){dismissNextHostDialog=false;void d.dismiss();return;}}void d.accept();});dialogs(page);dialogs(guest);
  try{
-  await page.goto(editor);await page.getByRole('button',{name:'Load Treasure Run'}).click();
+  await page.goto(editor+'/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();
   const panel=page.getByRole('group',{name:'Cloud backups',exact:true});await panel.getByText('Connect private backup service').click();
   await panel.getByLabel('Backup access token').fill(a);await panel.getByRole('button',{name:'Refresh backup history'}).click();
   await expect(panel.getByRole('status')).toHaveText('No backup revisions yet.');
@@ -102,7 +102,7 @@ test('editor saves, verifies, restores and isolates private backup history over 
    await expect(row).toHaveCount(0);
    expect(await activeRevision()).toBe(prior);
    // The exact downloaded file opens in a separate workspace without cloud credentials.
-   await guest.goto(editor);
+   await guest.goto(editor+'/?advanced');
    await guest.locator('header input[type=file]').setInputFiles({name:downloaded.suggestedFilename(),mimeType:'application/json',buffer:bytes});
    await expect(guest.locator('header')).toContainText('Treasure Run');
    await expect(guest.getByRole('button',{name:'Gem A collectible',exact:true})).toBeVisible();
@@ -154,7 +154,7 @@ test('editor saves, verifies, restores and isolates private backup history over 
   // Concurrent write bypasses this browser's cached head; the UI must reject it and require refresh.
   await store.restore('a','game',1,4);await panel.getByRole('button',{name:'Save current backup'}).click();await expect(panel.getByRole('alert')).toContainText('Remote history changed');
   await expect(panel.getByRole('button',{name:'Save current backup'})).toHaveCount(0);
-  await guest.goto(editor);const other=guest.getByRole('group',{name:'Cloud backups',exact:true});await other.getByText('Connect private backup service').click();
+  await guest.goto(editor+'/?advanced');const other=guest.getByRole('group',{name:'Cloud backups',exact:true});await other.getByText('Connect private backup service').click();
   await other.getByLabel('Backup access token').fill(b);await other.getByRole('button',{name:'Refresh backup history'}).click();await expect(other.getByRole('status')).toHaveText('No backup revisions yet.');
   await other.getByLabel('Backup access token').fill(reader);await other.getByRole('button',{name:'Refresh backup history'}).click();await expect(other.getByRole('status')).toHaveText('Loaded 5 backup revisions.');
   await other.getByRole('button',{name:'Save current backup'}).click();await expect(other.getByRole('alert')).toContainText('Backup write permission denied');
@@ -179,7 +179,7 @@ test('editor saves, verifies, restores and isolates private backup history over 
 });
 
 test('stalled backup operations can be cancelled or cleared without applying late history',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  const panel=page.getByRole('group',{name:'Cloud backups',exact:true});
  await panel.getByText('Connect private backup service').click();
  const token=panel.getByLabel('Backup access token'),refresh=panel.getByRole('button',{name:'Refresh backup history'});
@@ -217,7 +217,7 @@ test('refresh detects a different committed revision and changing credentials fo
   if(route.request().method()==='PUT'){writes++;await route.fulfill({status:503,json:{error:'Fixture write unavailable'}});return;}
   reads++;await route.fulfill({json:{revisions:showCompeting?[{revision:1,sha:'f'.repeat(64)}]:[]}});
  });
- await page.goto('/');
+ await page.goto('/?advanced');
  const panel=page.getByRole('group',{name:'Cloud backups',exact:true});
  await panel.getByText('Connect private backup service').click();
  const token=panel.getByLabel('Backup access token'),refresh=panel.getByRole('button',{name:'Refresh backup history'});

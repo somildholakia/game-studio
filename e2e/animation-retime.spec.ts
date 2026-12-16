@@ -10,7 +10,7 @@ test('retime a transform key in the editor without overwriting poses and keep it
  animated.position=[6,1,0];animated.animation=capture(animated,2);
  const original=structuredClone(animated.animation);
  const fixture:Project={version:1,name:'Retime editor fixture',entities:[animated]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'retime-fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Moving prop',exact:true});
  await object.click();
@@ -61,7 +61,7 @@ test('scale a whole transform clip while preserving pose spacing and the relativ
  animated.position=[6,1,0];animated.animation=capture(animated,3);
  const original=structuredClone(animated.animation);
  const fixture:Project={version:1,name:'Scale animation fixture',entities:[animated]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'scale-fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Scaled prop',exact:true});
  await object.click();
@@ -107,7 +107,7 @@ test('copy an authored pose without replacing a key or changing the object trans
  animated.position=[6,1,0];animated.animation=capture(animated,2);
  const original=structuredClone(animated.animation);
  const fixture:Project={version:1,name:'Copy animation fixture',entities:[animated]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'copy-fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Repeating prop',exact:true});
  await object.click();
@@ -155,7 +155,7 @@ test('deleting the last transform key clamps preview and keeps keyboard focus',a
  animated.position=[6,1,0];animated.animation=capture(animated,3);
  const original=structuredClone(animated.animation);
  const fixture:Project={version:1,name:'Delete animation key fixture',entities:[animated]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'delete-key.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Preview key prop',exact:true});await object.click();
  const timeline=page.getByRole('group',{name:'Animation Studio · Transform timeline',exact:true});

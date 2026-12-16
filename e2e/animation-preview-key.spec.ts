@@ -8,7 +8,7 @@ test('preview an exact fractional stepped keyframe without committing the pose',
  const animation:Clip={loop:true,interpolation:'step',keys:[key(0,-3),key(.124,3),key(1,0)]};
  const target={...entity('box'),position:[-3,1,0] as [number,number,number],scale:[1.8,1.8,1.8] as [number,number,number],name:'Stepped prop',color:'#fb008d',animation};
  const project:Project={version:1,name:'Exact preview',entities:[target]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'exact.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
  const object=page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:target.name,exact:true});
  await expect(object).toBeVisible();

@@ -5,7 +5,7 @@ import {cubeMesh} from '../src/core/mesh';
 import {readMeshModifierState} from '../src/core/meshModifiers';
 
 test('check draft modifier topology against the authored source without editing the mesh',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'+ mesh',exact:true}).click();
  const panel=page.getByRole('group',{name:'Model Studio · Non-destructive modifiers',exact:true});
  const validate=panel.getByRole('button',{name:'Check modifier draft',exact:true});
  const apply=panel.getByRole('button',{name:'Apply modifier stack',exact:true});
@@ -69,7 +69,7 @@ test('reuse applied modifier steps as a draft on a different base mesh',async({p
  const donor={...entity('mesh'),name:'Modifier donor',mesh:donorResult.mesh,meshModifiers:donorResult.state};
  const recipient={...entity('mesh'),name:'Wide recipient',mesh:base};
  const fixture:Project={version:1,name:'Reusable modifier fixture',entities:[donor,recipient]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'modifier-reuse.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const item=page.getByRole('button',{name:recipient.name,exact:true});await item.click();
  const panel=page.getByRole('group',{name:'Model Studio · Non-destructive modifiers',exact:true});

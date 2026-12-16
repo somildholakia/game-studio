@@ -45,6 +45,25 @@ it('dispatches collect events only once per item and preserves the authored rule
  expect(state.logic.score).toBe(10);expect(state.won).toBe(true);
 });
 
+it('keeps a guided multi-key objective closed until every key is collected and the exit is re-entered',()=>{
+ const p=world();
+ p.entities[1]={...p.entities[1],id:'key-a',position:[1,1,0],scale:[.2,.2,.2]};
+ p.entities[2]={...p.entities[2],position:[2,1,0],scale:[.5,.5,.5]};
+ p.entities.push({...entity('sphere'),id:'key-b',role:'collectible',position:[4,1,0],scale:[.2,.2,.2]});
+ p.logic={autoWin:false,rules:[
+  {id:'key-a',event:'collect',sourceId:'key-a',minScore:0,action:{kind:'counter',key:'keys',mode:'add',amount:1}},
+  {id:'key-b',event:'collect',sourceId:'key-b',minScore:0,action:{kind:'counter',key:'keys',mode:'add',amount:1}},
+  {id:'exit',event:'goal',sourceId:p.entities[2].id,minScore:0,condition:{key:'keys',comparison:'gte',value:2},action:{kind:'win'}}
+ ]};
+ let state=begin(p);
+ for(let i=0;i<6;i++)state=step(p,state,{x:1,z:0},.05);
+ expect(state.logic.counters?.keys).toBe(1);expect(state.insideGoal).toBe(true);expect(state.won).toBe(false);
+ for(let i=0;i<14;i++)state=step(p,state,{x:1,z:0},.05);
+ expect(state.logic.counters?.keys).toBe(2);expect(state.insideGoal).toBe(false);expect(state.won).toBe(false);
+ for(let i=0;i<10&&!state.won;i++)state=step(p,state,{x:-1,z:0},.05);
+ expect(state.insideGoal).toBe(true);expect(state.won).toBe(true);
+});
+
 describe('checkpoints and hazards',()=>{
  it('sets a checkpoint once, then respawns there on hazard contact',()=>{
  const p:Project={version:1,name:'Checkpoint',entities:[{...entity('box'),role:'player',position:[0,.75,0]},{...entity('box'),id:'checkpoint',role:'checkpoint',position:[2,.2,0],scale:[.5,.2,.5]},{...entity('box'),role:'hazard',position:[5,.75,0],scale:[.6,1,.6]}],logic:{autoWin:false,rules:[{id:'cp',event:'checkpoint',minScore:0,action:{kind:'score',amount:10}},{id:'r',event:'respawn',minScore:0,action:{kind:'message',text:'Try again'}}]}};

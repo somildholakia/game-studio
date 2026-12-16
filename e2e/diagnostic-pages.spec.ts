@@ -9,7 +9,7 @@ test('find and repair a warning hidden beyond the first diagnostics page',async(
  const issue={...entity('box'),name:'Later object',scale:[0,1,1] as [number,number,number]};
  const nobody=target.entities.filter(e=>e.role!=='player');
  const fixture:Project={...start,sceneId:'first',sceneName:'Warehouse',entities:[...start.entities,...regular],levels:[{id:'second',name:'Warehouse',entities:[...nobody,issue]}],sceneOrder:['first','second']};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'diagnostics.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Project diagnostics',exact:true});
  const next=panel.getByRole('button',{name:'Next diagnostics page',exact:true});

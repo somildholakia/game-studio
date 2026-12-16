@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {treasureTemplate} from '../src/core/templates';
 
 test('rename a stored label without replacing the active workspace or saved game title',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  const importProject=async(name:string)=>{
   const p={...treasureTemplate(),name};
   await page.locator('header input[type=file]').setInputFiles({name:'project.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(p))});

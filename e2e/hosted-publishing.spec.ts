@@ -22,7 +22,7 @@ test('download and host a generated campaign, then recover corrupt cached level 
  const asset=(name:string,color:string)=>{const bytes=meshToGlb({...entity('mesh'),color});const hash=createHash('sha256').update(bytes).digest('hex');return {id:'sha256:'+hash,name,format:'glb',data:Buffer.from(bytes).toString('base64')};};
  const a=asset('first.glb','#ff8844'),b=asset('second.glb','#44aaff');const model=(id:string,assetId:string)=>({...entity('model'),id,assetId,position:[3,1,3]});
  const fixture={version:1,name:'Hosted campaign test',sceneId:'a',sceneName:'First stage',presentation:{...defaultPresentation,hudPosition:'top-right'},sceneOrder:['a','b'],assets:[a,b],entities:[player('p1'),model('m1',a.id)],logic,levels:[{id:'b',name:'Second stage',entities:[player('p2'),model('m2',b.id)],logic}]};
- await page.goto('/');await page.locator('header input[type=file]').setInputFiles({name:'campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ await page.goto('/?advanced');await page.locator('header input[type=file]').setInputFiles({name:'campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText('Hosted campaign test');
  const publish=page.getByRole('group',{name:'Hosted game publishing',exact:true});
  const exportZip=publish.getByRole('button',{name:'Export hosted website ZIP',exact:true});
@@ -133,7 +133,7 @@ test('retry a corrupt opening level in an actual generated hosted game without r
  const player={...entity('box'),role:'player'};
  const goal={...entity('box'),role:'goal',position:[5,.75,0]};
  const fixture={version:1,name:'Opening retry fixture',entities:[player,goal]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'opening-retry.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText(fixture.name);
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export hosted website ZIP',exact:true}).click();
@@ -176,7 +176,7 @@ test('restore the current hosted level after its replacement fails during real W
  const fixture={version:1,name:'Interrupted transfer fixture',sceneId:'a',sceneName:'Current stage',sceneOrder:['a','b'],
   presentation:{...defaultPresentation,showTimer:true},entities:[player,ground,goal],
   levels:[{id:'b',name:'Replacement stage',entities:[{...player,id:'p2'},ground,goal]}]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'transfer.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText(fixture.name);
  const download=page.waitForEvent('download');
@@ -235,7 +235,7 @@ test('stalled hosted chunks release controls and allow a clean retry',async({pag
  const goal={...entity('box'),id:'goal',role:'goal',position:[5,1,0]};
  const fixture={version:1,name:'Stalled download campaign',sceneId:'a',sceneName:'Opening stage',sceneOrder:['a','b'],
   entities:[player,ground,goal],levels:[{id:'b',name:'Follow-up stage',entities:[player,ground,goal]}]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'stall-campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText(fixture.name);
  const downloaded=page.waitForEvent('download');

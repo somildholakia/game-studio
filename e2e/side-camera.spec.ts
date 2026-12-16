@@ -25,7 +25,7 @@ test('author and export a side-on view without changing world-axis movement',asy
   {...entity('box'),name:'Near green reference',position:[3,.75,-2],color:'#09ff09'},
   {...entity('box'),name:'Gold goal',role:'goal',position:[6,.75,0],color:'#ffbd00'},
  ]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'side-camera.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Game UI and camera',exact:true});
  const camera=panel.getByRole('combobox',{name:'Camera mode',exact:true});
@@ -69,7 +69,7 @@ test('author the X-axis side-on view, retain world Z movement, and play the offl
   {...entity('box'),name:'Right green reference',position:[2,.75,3],color:'#09ff09'},
   {...entity('box'),name:'Gold goal',role:'goal',position:[0,.75,6],color:'#ffbd00'},
  ]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'side-x.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Game UI and camera',exact:true});
  const camera=panel.getByRole('combobox',{name:'Camera mode',exact:true});

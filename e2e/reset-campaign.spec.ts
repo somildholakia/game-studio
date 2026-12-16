@@ -10,7 +10,7 @@ test('start a fresh offline campaign without modifying previously downloaded sav
  const logic:Logic={autoWin:false,rules:[{id:'instant',event:'start',minScore:0,action:{kind:'win'}}]};
  const fixture:Project={version:1,name:'New campaign fixture',sceneId:'main',sceneName:'Walkway',entities:[ground,player,{...goal,position:[0,.6,-3]}],
   levels:[{id:'tower',name:'Tower',entities:[ground,player],logic},{id:'pier',name:'Pier',entities:[ground,player],logic}],sceneOrder:['main','tower','pier']};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'new-campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export playable HTML',exact:true}).click();
  const path=info.outputPath('new-campaign.html');await copyFile((await (await pending).path())!,path);

@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 test('compact authoring keeps viewport usable and edits, undoes, saves and reopens a scene',async({page})=>{
- await page.setViewportSize({width:390,height:844});await page.goto('/');
+ await page.setViewportSize({width:390,height:844});await page.goto('/?advanced');
  const viewport=page.getByLabel('3D game viewport',{exact:true});
  await expect(viewport).toBeVisible();const box=await viewport.boundingBox();expect(box?.width).toBeGreaterThanOrEqual(380);expect(box?.height).toBeGreaterThanOrEqual(175);
  await page.getByRole('button',{name:'Load Treasure Run'}).click();

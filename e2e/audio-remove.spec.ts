@@ -24,7 +24,7 @@ test('keyboard WAV removal stops its preview, retains focus and restores the aut
   collect:{name:'Collected.wav',data:Buffer.alloc(32000*2).toString('base64')},
   jump:{name:'Retained.wav',data:Buffer.alloc(1600*2).toString('base64')}
  }}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'remove-sound.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const audio=page.getByRole('group',{name:'Audio Studio · Event sounds',exact:true});
  const remove=audio.getByRole('button',{name:'Remove WAV effect',exact:true});

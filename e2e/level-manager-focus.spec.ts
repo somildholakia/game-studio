@@ -8,7 +8,7 @@ test('keyboard level selection retains a clear destination and a useful next Tab
  const fixture:Project={...main,name:'Keyboard campaign',sceneId:'yard',sceneName:'Yard',
   levels:[{id:'tower',name:'Tower',entities:main.entities},{id:'cellar',name:'Cellar',entities:main.entities.filter(entity=>entity.role!=='player')}],
   sceneOrder:['yard','tower','cellar']};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'keyboard-campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const manager=page.getByRole('group',{name:'Level Manager',exact:true});
  const edit=manager.getByRole('button',{name:'Edit level 2',exact:true});
@@ -50,7 +50,7 @@ test('keyboard level selection retains a clear destination and a useful next Tab
 
 test('adding or renaming a level by keyboard leads back to the affected row',async({page})=>{
  const fixture:Project={...treasureTemplate(),name:'Level name keyboard campaign',sceneId:'yard',sceneName:'Yard'};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'level-name-keyboard.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const manager=page.getByRole('group',{name:'Level Manager',exact:true});
  await expect(manager.getByRole('heading',{name:'1. Yard (editing)',exact:true})).toBeVisible();
@@ -98,7 +98,7 @@ test('keyboard level deletion keeps focus on the surviving active level and canc
  const fixture:Project={...base,name:'Level deletion keyboard campaign',sceneId:'yard',sceneName:'Yard',
   levels:[{id:'tower',name:'Tower',entities:base.entities},{id:'cellar',name:'Cellar',entities:base.entities}],
   sceneOrder:['yard','tower','cellar']};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'level-deletion.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const manager=page.getByRole('group',{name:'Level Manager',exact:true});
  const yard=manager.getByRole('heading',{name:'1. Yard (editing)',exact:true});

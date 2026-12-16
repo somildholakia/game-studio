@@ -1,0 +1,243 @@
+import {Fragment,useEffect,useRef,useState,type PointerEvent} from 'react'
+import {activities,block,compileFlow,effects,events,example,insert,readFlow,worlds,type Block,type Flow,type Kind} from './model'
+import {start,commit,undo,redo} from '../core/history'
+import {downloadJson,downloadProjectJson} from '../editor/projectDownload'
+import {downloadGame} from '../core/exportGame'
+import {downloadFlowGame} from './download'
+import {Run,Picture} from './Run'
+import {Icon,type SymbolName} from './Icon'
+import './studio.css'
+import './run.css'
+
+const key='studio:flow:1'
+const hints:Record<Kind,string>={
+ gems:'The portal opens after you collect every gem in this level.',
+ save:'If you fall, restart here with the gems and points you had when you crossed.',
+ gate:'The gate opens after you collect all gems placed before it in this level.',
+ jump:'Press Space or tap Jump to clear the hurdle.',
+ gap:'Jump just before the edge. Falling costs a life.',
+ patrol:'The guard moves across the path. Time your run or jump over it.',
+ crate:'Drag this into the route to add a box you can push or dodge.',
+ note:'The player sees this message when they pass the sign.',
+ level:'Add a portal and start a fresh level. Lives, score and gems reset.',
+ points:'Add these points each time the event happens.',
+ say:'Replace the current hint with your message.',
+ chime:'Play a short sound after the event.',
+ win:'Finish the level early, even if gems remain.',
+ lose:'Stop the run when the condition is met.'
+}
+const groups:[string,Kind[]][]=[['Collect & progress',['gems','save','gate']],['Obstacles',['jump','gap','patrol','crate']],['Story & levels',['note','level']]]
+function icon(name:SymbolName){
+ return <span className={'badge b-'+name}><Icon name={name} size={21}/></span>
+}
+function load(){
+ try{const raw=localStorage.getItem(key);return {data:raw?readFlow(raw):example(),ok:true}}
+ catch{return {data:example(),ok:false}}
+}
+function describe(b:Block,gems:number){
+ if(effects.includes(b.kind))return 'When '+events[b.event].toLowerCase()+(b.event==='second'?' ('+b.after+'s)':'')+(b.minimum?' · score ≥ '+b.minimum:'')
+ switch(b.kind){
+  case 'gems':return b.n+(b.n===1?' gem':' gems')+' · '+['Left','Center','Right'][b.lane+1]+' lane'
+  case 'patrol':return 'Crosses the trail every '+b.n/2+'s'
+  case 'jump':return ['Low','Medium','High'][b.n-1]+' hurdle'
+  case 'gap':return ['Short','Medium','Long'][b.n-1]+' jump'
+  case 'save':return 'Keep gems and points'
+  case 'gate':return gems?'Requires '+gems+(gems===1?' gem':' gems'):'Open · add gems above'
+  case 'level':return 'Finish here and start a new trail'
+  case 'note':return b.text||'Empty sign'
+  default:return ['Left','Center','Right'][b.lane+1]+' lane'
+ }
+}
+export function Studio(){
+ const [boot]=useState(load)
+ const [history,set]=useState(()=>start(boot.data)),f=history.present
+ const [tab,switchTab]=useState<'blocks'|'rules'>('blocks')
+ const [id,select]=useState(f.blocks[0]?.id??'start')
+ const [drawer,show]=useState<''|'library'|'settings'>('')
+ const [playing,play]=useState(false),[saved,save]=useState(boot.ok)
+ const [query,search]=useState(''),[slot,choose]=useState<number|null>(null)
+ const [alert,notify]=useState(''),[busy,wait]=useState(false)
+ const file=useRef<HTMLInputElement>(null),menu=useRef<HTMLDialogElement>(null)
+ const runButton=useRef<HTMLButtonElement>(null)
+ const stage=useRef<HTMLDivElement>(null)
+ const [hover,mark]=useState<number|null>(null)
+ const touch=useRef<{pointer:number;x:number;y:number;b:Block;active:boolean}|null>(null)
+ const ghost=useRef<HTMLDivElement>(null)
+ const rules=tab==='rules',list=f[tab],i=list.findIndex(b=>b.id===id),item=list[i]
+ const dest=slot??list.length
+ const currentLevel=rules?0:list.slice(0,i<0?0:i+1).filter(b=>b.kind==='level').length
+ const levelCount=f.blocks.filter(b=>b.kind==='level').length+1
+ useEffect(()=>{
+  if(!boot.ok)return
+  try{localStorage.setItem(key,JSON.stringify(f));save(true)}catch{save(false)}
+ },[f,boot])
+ useEffect(()=>{
+  if(!alert)return
+  const timer=setTimeout(()=>notify(''),3800)
+  return ()=>clearTimeout(timer)
+ },[alert])
+ const edit=(patch:Partial<Flow>)=>set(h=>commit(h,{...h.present,...patch}))
+ const update=(patch:Partial<Block>)=>edit({[tab]:list.map(b=>b.id===id?{...b,...patch}:b)})
+ function resetUI(next:Flow){
+  switchTab('blocks');select(next.blocks[0]?.id??'start');choose(null);search('');show('');menu.current?.close()
+ }
+ function place(b:Block,at:number){
+  try{
+   edit({[tab]:insert(list,b,at)})
+   select(b.id);choose(null);show(rules&&!list.includes(b)?'settings':'');mark(null)
+   requestAnimationFrame(()=>document.getElementById('step-'+b.id)?.scrollIntoView({block:'nearest'}))
+  }catch(e){notify((e as Error).message)}
+ }
+ function findSlot(y:number){
+  const rows=Array.from(stage.current!.querySelectorAll('[data-row]'))
+  const index=rows.findIndex(el=>{const box=el.getBoundingClientRect();return box.top+box.height/2>y})
+  return index<0?list.length:index
+ }
+ function draggable(get:()=>Block){
+  return {
+   onPointerDown(e:PointerEvent<HTMLButtonElement>){
+    if(!e.isPrimary||e.button!==0||e.pointerType==='touch'&&!(e.target as Element).closest('.grip'))return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    touch.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,b:get(),active:false}
+   },
+   onPointerMove(e:PointerEvent<HTMLButtonElement>){
+    const t=touch.current
+    if(!t||t.pointer!==e.pointerId||(!t.active&&Math.hypot(t.x-e.clientX,t.y-e.clientY)<6))return
+    t.active=true
+    const g=ghost.current!;g.hidden=false;g.textContent=activities[t.b.kind][0]
+    g.style.left=e.clientX+'px';g.style.top=e.clientY+'px'
+    const box=stage.current!.getBoundingClientRect()
+    if(e.clientY<box.top+45)stage.current!.scrollTop-=12
+    if(e.clientY>box.bottom-45)stage.current!.scrollTop+=12
+    mark(findSlot(e.clientY))
+   },
+   onLostPointerCapture(){if(touch.current)endTouch()},
+   onPointerCancel(){endTouch()},
+   onPointerUp(e:PointerEvent<HTMLButtonElement>){if(e.pointerId===touch.current?.pointer)endTouch(e)}
+  }
+ }
+ function handle(){
+  return <span className="grip" aria-hidden="true">⠿</span>
+ }
+ function endTouch(e?:PointerEvent){
+  const t=touch.current;touch.current=null;ghost.current!.hidden=true;mark(null)
+  if(!e||!t?.active)return
+  const box=stage.current!.getBoundingClientRect()
+  if(e.clientY>=box.top&&e.clientY<=box.bottom&&e.clientX>=box.left&&e.clientX<=box.right)place(t.b,findSlot(e.clientY))
+  const target=e.currentTarget
+  target.addEventListener('click',ev=>{ev.stopPropagation();ev.preventDefault()},{once:true,capture:true,signal:AbortSignal.timeout(250)})
+ }
+ function connector(n:number){
+  return <div className={'wire '+(hover===n||slot===n?'target':'')}><button aria-label={'Insert at position '+(n+1)} onClick={()=>{choose(slot===n?null:n);show('library');search('')}}><Icon name="add" size={14}/></button></div>
+ }
+ function changeTab(next:typeof tab){
+  switchTab(next);select(f[next][0]?.id??'start');choose(null);search('');show('');stage.current?.scrollTo(0,0)
+ }
+ async function download(webgl=false){
+  wait(true);menu.current?.close()
+  try{if(webgl)await downloadGame(compileFlow(f));else await downloadFlowGame(f)}
+  catch(e){notify(String(e))}finally{wait(false)}
+ }
+ async function open(file:File){
+  try{if(file.size>50000)throw Error('Choose a smaller flow file')
+   const next=readFlow(await file.text());edit(next);resetUI(next)
+  }catch(e){notify('Cannot open file. Choose a saved .flow.json file.')}
+ }
+ const palette:[string,Kind[]][]=rules?[['Actions',effects]]:groups
+ const matches=palette.map(([name,kinds])=>({name,kinds:kinds.filter(k=>activities[k][0].toLowerCase().includes(query.trim().toLowerCase()))})).filter(g=>g.kinds.length)
+ const current=item?activities[item.kind]:null
+ let gems=0
+ if(playing)return <Run flow={f} close={()=>{play(false);requestAnimationFrame(()=>runButton.current?.focus())}}/>
+ return <div className="flowStudio">
+ <div className="flowTop">
+ <div className="wordmark"><span><Icon name="level" size={25}/></span>Game Studio</div>
+ <button className="projectName" onClick={()=>menu.current?.showModal()}><Icon name="folder"/><b>{f.name||'My game'}</b><Icon name="down" size={14}/></button>
+ <span className="persist">{saved?'✓ Saved here':'Unsaved · download flow'}</span>
+ <div className="spacer"/>
+ <button className="square" aria-label="Undo" disabled={!history.past.length} onClick={()=>{set(undo);choose(null)}}><Icon name="undo"/></button>
+ <button className="square" aria-label="Redo" disabled={!history.future.length} onClick={()=>{set(redo);choose(null)}}><Icon name="redo"/></button>
+ <button className="exportBtn" aria-label="Export game" disabled={busy} onClick={()=>menu.current?.showModal()}><Icon name="download"/><span>Export</span></button>
+ <button className="primary" ref={runButton} onClick={()=>play(true)}><Icon name="play" size={16}/>Play</button>
+ </div>
+ <div className={'flowLayout drawer-'+drawer}>
+ <div className="shelf">
+ <div className="panelTitle">{rules?'Actions':'Blocks'}<button className="mobileOnly" onClick={()=>show('')} aria-label="Close blocks"><Icon name="close"/></button></div>
+ <div className="searchBar"><Icon name="search"/><input type="search" placeholder={rules?'Find an action':'Find a block'} aria-label="Find blocks" value={query} onChange={e=>search(e.target.value)}/></div>
+ {slot!==null&&<button className="insertNote" onClick={()=>{choose(null);show('')}}>Insert at step {slot+1} <Icon name="close" size={15}/></button>}
+ {!matches.length&&<p>No matches. Try a shorter name.</p>}
+ {matches.map(group=><Fragment key={group.name}><h3>{group.name}</h3>
+ {group.kinds.map(k=><button key={k} className="brick" {...draggable(()=>block(k))} onClick={()=>place(block(k),dest)}>
+ {icon(k)}{activities[k][0]}{handle()}</button>)}</Fragment>)}
+ <a className="advanced" href="?advanced">Advanced editor ↗</a>
+ </div>
+ <div className="flowMid">
+ <div className="modeBar">
+ <div className="switches"><button aria-pressed={!rules} onClick={()=>changeTab('blocks')}><Icon name="route"/>Level flow</button>
+ <button aria-pressed={rules} onClick={()=>changeTab('rules')}><Icon name="rules"/>Game rules</button></div>
+ <button className="mobileOnly square" onClick={()=>show('settings')} aria-label="Open settings"><Icon name="edit"/></button>
+ </div>
+ <div className="flowCanvas" ref={stage}>
+ <div className="rail">
+ <p className="intro">{rules?'Choose an action, then set when it happens. Rules run in order on every level.':<><span className="desktopOnly">Drag blocks between steps or click a block to add it.</span><span className="mobileOnly">Tap + to insert a block. Drag its handle to move it.</span></>}</p>
+ <button className={'cap '+(id==='start'?'focused':'')} onClick={()=>{select('start');show('settings')}}>{icon(rules?'rules':'start')}{rules?'When an event happens':'Start game'}</button>
+ {connector(0)}
+ {list.map((b,n)=>{
+  if(b.kind==='level')gems=0
+  if(b.kind==='gems')gems+=b.n
+  return <Fragment key={b.id}><button data-row id={'step-'+b.id} {...draggable(()=>b)} aria-pressed={id===b.id}
+  className="flowCard" onClick={()=>{select(b.id);choose(null);show('settings')}}>
+  {handle()}{icon(b.kind)}<span><b>{activities[b.kind][0]}{b.kind==='points'?'  +'+b.n:''}</b>
+  <small>{describe(b,gems)}</small></span><span className="number">{String(n+1).padStart(2,'0')}</span></button>
+  {connector(n+1)}</Fragment>
+ })}
+ {!list.length&&<button className="emptySlot" onClick={()=>{show('library');choose(0)}}>＋ Add your first {rules?'action':'block'}</button>}
+ <div className="cap end">{icon(rules?'save':'finish')}{rules?'Continue playing':'Reach the portal'}</div>
+ </div></div>
+ <div className="flowBottom"><span>{levelCount} level{levelCount===1?'':'s'}　·　{f.blocks.length} block{f.blocks.length===1?'':'s'}　·　{f.rules.length} rule{f.rules.length===1?'':'s'}</span>
+ <button className="mobileOnly primary" onClick={()=>{choose(null);show('library')}}>＋ Add {rules?'action':'block'}</button>
+ <button className="desktopOnly" onClick={()=>{const fresh=example(true);edit(fresh);resetUI(fresh)}}>Start blank</button></div>
+ </div>
+ <div className="details">
+ <div className="panelTitle">Game preview<button aria-label="Close settings" className="mobileOnly" onClick={()=>show('')}><Icon name="close"/></button></div>
+ <button className="picture" aria-label="Play from first level" onClick={()=>play(true)}><Picture flow={f} level={currentLevel} focus={item?.id}/><span>Level {currentLevel+1}</span></button>
+ <div className="settings">
+ {item&&current?<><div className="settingsTitle">{icon(item.kind)}<b>{current[0]}</b></div>
+ {rules&&<label>When<select value={item.event} onChange={e=>update({event:e.target.value as Block['event']})}>
+ {Object.entries(events).map(([value,name])=><option value={value} key={value}>{name}</option>)}</select></label>}
+ {rules&&item.event==='second'&&<Range label="After (seconds)" min={1} max={300} value={item.after} set={after=>update({after})}/>}
+ {current.length>1&&<Range label={current[1]!} min={current[2]!} max={current[3]!} value={item.n} set={n=>update({n})}/>}
+ {(item.kind==='note'||item.kind==='say')&&<label>Message<input value={item.text} maxLength={100} onChange={e=>update({text:e.target.value})}/></label>}
+ {(item.kind==='gems'||item.kind==='crate')&&<label>Lane<select value={item.lane} onChange={e=>update({lane:+e.target.value})}><option value="-1">Left</option><option value="0">Center</option><option value="1">Right</option></select></label>}
+ {rules&&<Range label="Minimum score" min={0} max={1000} value={item.minimum} set={minimum=>update({minimum})}/>}
+ <p>{hints[item.kind]}</p>
+ <div className="arrange">{(['up','down','copy','trash'] as const).map((name,n)=><button key={name} aria-label={['Move up','Move down','Duplicate block','Remove block'][n]} disabled={n===0&&i===0||n===1&&i===list.length-1}
+ onClick={()=>{if(n<2)place(item,n===0?i-1:i+2);else if(n===2)place({...item,id:crypto.randomUUID()},i+1);else{edit({[tab]:list.filter(b=>b!==item)});select(list[i+1]?.id??list[i-1]?.id??'start');choose(null)}}}><Icon name={name}/></button>)}</div>
+ </>:<><b>Game settings</b><Range label="Lives" min={1} max={9} value={f.lives} set={lives=>edit({lives})}/>
+ <Range label="Running speed" min={4} max={8} value={f.speed} set={speed=>edit({speed})}/></>}
+ </div>
+ <div className="worlds"><h3>World</h3>{(Object.keys(worlds) as Flow['world'][]).map(w=><button key={w} aria-pressed={w===f.world} onClick={()=>edit({world:w})}><span style={{background:'linear-gradient(155deg,'+worlds[w][0]+' 48%,'+worlds[w][2]+' 49%)'}}/>{w}</button>)}</div>
+ {item&&<button className="configure" onClick={()=>select('start')}>Edit speed & lives</button>}
+ </div>
+ </div>
+ <div ref={ghost} hidden className="ghost"/>
+ {alert&&!menu.current?.open&&<div role="alert" className="toast">{alert}</div>}
+ <input ref={file} hidden type="file" accept=".json" onChange={e=>{const data=e.target.files?.[0];if(data)void open(data);e.target.value=''}}/>
+ <dialog ref={menu} className="fileMenu">
+ <div className="panelTitle">Your game<button aria-label="Close" onClick={()=>menu.current?.close()}><Icon name="close"/></button></div>
+ {alert&&<p role="alert">{alert}</p>}
+ <label>Game name<input value={f.name} maxLength={48} onChange={e=>edit({name:e.target.value})}/></label>
+ <button className="primary" disabled={busy} onClick={()=>void download()}><Icon name="download"/>Download playable game</button>
+ <button onClick={()=>downloadJson(f,'game.flow.json')}>Save editable flow</button>
+ <button onClick={()=>file.current?.click()}>Open saved flow</button>
+ <div className="arrange">{[true,false].map(blank=><button key={String(blank)} onClick={()=>{const next=example(blank);edit(next);resetUI(next)}}>{blank?'New blank game':'Try example'}</button>)}</div>
+ <details><summary>Advanced 3D tools</summary>
+ <p>Export an independent copy for the 3D editor. Changes there stay separate from your flow.</p>
+ <button onClick={()=>downloadProjectJson(compileFlow(f),'course.game-studio.json')}>Download 3D project</button>
+ <button disabled={busy} onClick={()=>void download(true)}>Download WebGL game</button>
+ <a href="?advanced">Open advanced editor ↗</a></details>
+ </dialog>
+ </div>
+}
+function Range({label,min,max,value,set}:{label:string;min:number;max:number;value:number;set:(v:number)=>void}){
+ return <label className="flowRange">{label}<output>{value}</output><input type="range" aria-label={label} min={min} max={max} value={value} onChange={e=>set(+e.target.value)}/></label>
+}

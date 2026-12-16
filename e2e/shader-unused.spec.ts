@@ -11,7 +11,7 @@ test('prune unreachable shader nodes without altering the draft output or live s
  const reduced:ShaderGraph={version:1,nodes:[original.nodes[0],original.nodes[2],{kind:'multiply',a:0,b:1}]};
  const object={...entity('box'),name:'Prune shader cube',position:[0,1,0] as [number,number,number],shader:original};
  const fixture:Project={version:1,name:'Shader prune fixture',entities:[object]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'shader-prune.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const box=page.getByRole('button',{name:object.name,exact:true});await box.click();
  const panel=page.getByRole('group',{name:'Shader Studio · GPU surface graph',exact:true});
@@ -58,7 +58,7 @@ test('make an earlier branch the draft output without replacing the live shader 
  const isolated:ShaderGraph={version:1,nodes:[original.nodes[1],original.nodes[2],{kind:'multiply',a:0,b:1}]};
  const object={...entity('box'),name:'Shader branch cube',position:[0,1,0] as [number,number,number],shader:original};
  const fixture:Project={version:1,name:'Shader branch fixture',entities:[object]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'shader-branch.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await page.getByRole('button',{name:object.name,exact:true}).click();
  const panel=page.getByRole('group',{name:'Shader Studio · GPU surface graph',exact:true});

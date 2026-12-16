@@ -5,7 +5,7 @@ test('profile complex mesh rendering at desktop and compact viewport budgets',as
  const mesh=complexMesh(),entities=Array.from({length:8},(_,i)=>({id:'stress-'+i,name:'Stress mesh '+i,kind:'mesh',position:[(i%4-1.5)*2,1,Math.floor(i/4)*2],rotation:[0,0,0],scale:[1,1,1],color:'#6688bb',role:'decoration',mesh,smoothNormals:true}));
  const fixture={version:1,name:'Mesh benchmark',entities};
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
- await page.setViewportSize({width:1280,height:800});await page.goto('/');
+ await page.setViewportSize({width:1280,height:800});await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'benchmark.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText('Mesh benchmark');const metrics=page.locator('.render-metrics');await expect(metrics).toContainText('Total vertices');
  await expect.poll(async()=>Number(await metrics.locator('dd').nth(2).textContent()),{timeout:20000}).toBeGreaterThanOrEqual(8*3968*3);

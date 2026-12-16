@@ -3,7 +3,7 @@ import {copyFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 
 async function exportTreasure(page:Page,info:TestInfo){
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
  const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export playable HTML',exact:true}).click();
  const path=info.outputPath('treasure.html');await copyFile((await (await pending).path())!,path);
  return pathToFileURL(path).href;

@@ -23,7 +23,7 @@ test('mirror a decorative path and render the changed preview without changing t
  const clip:Clip={loop:true,pingPong:true,interpolation:'smooth',keys:[frame(0,0,1),frame(1,2,1),frame(2,3,1.2)]};
  const target={...entity('box'),name:'Mirror prop',color:'#fb008d',animation:clip};
  const fixture:Project={version:1,name:'Reflected animation',entities:[target]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'reflected.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Mirror prop',exact:true});await object.click();
  const panel=page.getByRole('group',{name:'Animation Studio · Transform timeline',exact:true});
@@ -55,7 +55,7 @@ test('mirror a decorative rise into a drop in the viewport and saved project',as
  const clip:Clip={loop:true,pingPong:true,interpolation:'smooth',keys:[start,end]};
  const target={...entity('box'),name:'Rising lantern',color:'#fb008d',animation:clip};
  const fixture:Project={version:1,name:'Vertical reflection',entities:[target]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'vertical-reflection.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Rising lantern',exact:true});
  await object.click();

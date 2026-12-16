@@ -14,7 +14,7 @@ test('use a current-level rule counter to open an authored gate in editor and of
   {id:'clock',event:'second',minScore:0,timing:{start:2,repeat:0},action:{kind:'message',text:'Two seconds elapsed'}},
   {id:'read',event:'collect',minScore:0,condition:{key:'notWritten',comparison:'eq',value:1},action:{kind:'score',amount:10}},
  ]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'gate-picker.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const barrier=page.getByRole('button',{name:'Market barrier solid',exact:true});
  await barrier.click();
@@ -62,7 +62,7 @@ test('reuse an authored condition and open the actual copied gate in editor and 
  const fixture:Project={version:1,name:'Reuse a permit',entities:[
   {...entity('box'),name:'Player',role:'player',position:[-3,.75,0]},donor,wrong,gate,{...entity('box'),name:'Finish',role:'goal',position:[3,.75,0]},
  ],logic:{autoWin:true,rules:[{id:'permit',event:'start',minScore:0,action:{kind:'counter',key:'permit',mode:'set',amount:2}}]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'copy-gate.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Local barrier solid',exact:true});await object.click();
  const panel=page.getByRole('group',{name:'Counter gate',exact:true});

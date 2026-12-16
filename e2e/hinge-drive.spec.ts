@@ -28,7 +28,7 @@ test('author a hinge angle drive, then see the lever move in editor and offline 
   {id:'lever',kind:'box',name:'Signal lever',position:[-2,2.5,0],rotation:[0,0,0],scale:[2,.15,.15],color:'#ff00ff',role:'dynamic',
    material:{metallic:0,roughness:.65,emissive:'#ff00ff'},body:{mass:1,restitution:.2,friction:4,velocity:[0,0,0]}},
  ]};
- await page.goto('/');await page.locator('header input[type=file]').setInputFiles({name:'lever.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ await page.goto('/?advanced');await page.locator('header input[type=file]').setInputFiles({name:'lever.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const lever=page.getByRole('button',{name:'Signal lever dynamic',exact:true});
  await lever.click();
  const panel=page.getByRole('group',{name:'Dynamic body',exact:true});
@@ -81,7 +81,7 @@ test('collect a key to drive a counter-controlled hinge in editor and offline ex
   {id:'lever',kind:'box',name:'Gate lever',position:[.5,2.5,0],rotation:[0,0,0],scale:[2,.15,.15],color:'#ff00ff',role:'dynamic',material:{metallic:0,roughness:.65,emissive:'#ff00ff'},
    body:{mass:1,restitution:.2,friction:4,velocity:[0,0,0],angular:{velocity:[0,0,0],damping:.1,pin:[0,0,0],hingeAxis:2,limits:{minDegrees:0,maxDegrees:90},motor:{targetDegrees:0,maxSpeed:2.5,maxTorque:50}}}},
  ],logic:{autoWin:true,rules:[{id:'unavailable',event:'collect',sourceId:'missing-collectible',minScore:0,action:{kind:'counter',mode:'add',key:'invalid_key',amount:1}}]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'key-and-lever.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText('Key and lever');
  const lever=page.getByRole('button',{name:'Gate lever dynamic',exact:true});

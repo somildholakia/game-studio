@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 test('export, inspect and restore a checksummed compressed project backup',async({page,browser})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();
  const panel=page.getByRole('group',{name:'Compressed project backup'});
  const download=page.waitForEvent('download');await panel.getByRole('button',{name:'Export compressed project'}).click();const f=await download;
  await page.getByRole('button',{name:'Load Sky Steps'}).click();await expect(page.locator('header')).toContainText('Sky Steps');
@@ -55,7 +55,7 @@ test('export, inspect and restore a checksummed compressed project backup',async
  await expect(page.locator('header')).toContainText('Meadow Explorer');
  const isolated=await browser.newContext();
  try{
-  const restored=await isolated.newPage();await restored.goto(new URL(page.url()).origin);
+  const restored=await isolated.newPage();await restored.goto(new URL(page.url()).origin+'/?advanced');
   await restored.locator('header input[type=file]').setInputFiles({name:json.suggestedFilename(),mimeType:'application/json',buffer:data});
   await expect(restored.locator('header')).toContainText('Treasure Run');
   await expect(restored.getByRole('button',{name:'Gem A collectible',exact:true})).toBeVisible();

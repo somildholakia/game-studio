@@ -9,7 +9,7 @@ test('mirror the current character pose and capture it only when requested',asyn
  const clip={loop:false,keys:[{time:0,pose:original}]};
  const character={...entity('character'),name:'Mirror rehearsal',rig:{...defaultRig,pose:original,clip}};
  const fixture:Project={version:1,name:'Mirror authoring fixture',entities:[character]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'mirror-pose.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:character.name,exact:true});await object.click();
  const rig=page.getByRole('group',{name:'Character Studio · Appearance and joints',exact:true});
@@ -41,7 +41,7 @@ test('mirror all saved primary keys as one edit without changing base pose or se
  const blend={weight:.25,speed:1,clip:{loop:false,keys:[{time:0,pose:base},{time:1,pose:first}]}};
  const model={...entity('character'),name:'Gesture rehearsal',rig:{...defaultRig,pose:base,clip,blend}};
  const fixture:Project={version:1,name:'Mirror key authoring',entities:[model]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'joint-keys.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:model.name,exact:true});await object.click();
  const rig=page.getByRole('group',{name:'Character Studio · Appearance and joints',exact:true});
@@ -76,7 +76,7 @@ test('reverse a decorative joint clip in the viewport and export without changin
  const blend={weight:.2,speed:1,clip:{loop:false,keys:[{time:0,pose:base}]}};
  const character={...entity('character'),name:'Reversible gesture',rig:{...defaultRig,pose:base,clip,blend}};
  const fixture:Project={version:1,name:'Reverse gesture',entities:[character]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'reverse-gesture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const model=page.getByRole('button',{name:character.name,exact:true}); await model.click();
  const panel=page.getByRole('group',{name:'Joint animation timeline',exact:true});

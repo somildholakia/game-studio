@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {deviceProfileFixture} from '../src/core/performanceFixtures';
 
 test('scene objects have one Tab stop and filtered selection works with the keyboard',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
  const workspace=page.getByRole('complementary',{name:'Workspace'});
  const search=workspace.getByRole('searchbox',{name:'Find scene objects'});
  const tools=workspace.getByRole('toolbar',{name:'Scene objects'});
@@ -34,7 +34,7 @@ test('scene objects have one Tab stop and filtered selection works with the keyb
 
 test('the 126-object benchmark stays a single keyboard stop',async({page})=>{
  const fixture=deviceProfileFixture();
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'benchmark.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const tools=page.getByRole('toolbar',{name:'Scene objects'});
  const rows=tools.getByRole('button');
@@ -53,7 +53,7 @@ test('large scene rows stay bounded without losing keyboard focus, search or sel
   id:'object-'+(i+1),name:'Marker '+String(i+1).padStart(3,'0'),kind:'box',role:'decoration',
   position:[(i%23-11)*1.5,1,Math.floor(i/23)*1.5],rotation:[0,0,0],scale:[.3,.3,.3],color:'#7799bb',
  }))};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'large-scene.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText('Large authoring scene');
  const workspace=page.getByRole('complementary',{name:'Workspace'}),search=workspace.getByRole('searchbox',{name:'Find scene objects'});
@@ -96,7 +96,7 @@ test('large scene rows stay bounded without losing keyboard focus, search or sel
 });
 
 test('keyboard deletion keeps focus in the Inspector and the object can be restored',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
  const workspace=page.getByRole('complementary',{name:'Workspace'});
  const scene=workspace.getByRole('toolbar',{name:'Scene objects'});
@@ -133,7 +133,7 @@ test('keyboard deletion keeps focus in the Inspector and the object can be resto
 });
 
 test('undo and redo keep keyboard focus when the final history action becomes disabled',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
  const header=page.locator('header');
  await expect(header).toContainText('Treasure Run');
@@ -155,7 +155,7 @@ test('undo and redo keep keyboard focus when the final history action becomes di
 });
 
 test('role filter combines with search without selecting or editing an object',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
  const workspace=page.getByRole('complementary',{name:'Workspace'});
  const inspector=page.getByRole('complementary',{name:'Inspector'});
  const roles=workspace.getByRole('combobox',{name:'Filter scene objects by role',exact:true});
@@ -189,7 +189,7 @@ test('reveal the selected row across pages without changing loaded filters or ex
   kind:'box',role:i===3||i===300?'decoration':'solid',
   position:[(i%24-12)*1.5,1,Math.floor(i/24)*1.5],rotation:[0,0,0],scale:[.3,.3,.3],color:'#7799bb',
  }))};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'scene-selection.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const workspace=page.getByRole('complementary',{name:'Workspace'}),search=workspace.getByRole('searchbox',{name:'Find scene objects'});
  const role=workspace.getByLabel('Filter scene objects by role');

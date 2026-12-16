@@ -4,7 +4,7 @@ test('touch-capable mobile profiles author, edit, save and reopen a scene in bot
  const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,...(browserName==='firefox'?{}:{isMobile:true})});
  const page=await context.newPage();
  try{
-  await page.goto('/');await expect(page.getByLabel('3D game viewport',{exact:true})).toBeVisible();
+  await page.goto('/?advanced');await expect(page.getByLabel('3D game viewport',{exact:true})).toBeVisible();
   // Some Linux browser engines report zero maxTouchPoints even with Playwright touch emulation.
   // Require trusted touch pointer delivery instead of overriding navigator or dispatching synthetic DOM events.
   const touchPoints=await page.evaluate(()=>navigator.maxTouchPoints);
