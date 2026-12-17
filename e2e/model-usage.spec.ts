@@ -16,7 +16,7 @@ test('find model dependencies across inactive levels and prefab definitions with
   sceneOrder:['warehouse','shop'],assets:[used,unused],entities:[model('Shop display')],
   levels:[{id:'warehouse',name:'Warehouse',entities:[model('Warehouse display A'),model('Warehouse display B')]}],
   prefabs:[{id:'display-prefab',name:'Reusable display',source:model('Prefab source')}]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'model-usage.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText(fixture.name);
  const models=page.getByRole('group',{name:'3D models',exact:true});
@@ -58,7 +58,7 @@ test('find model dependencies across inactive levels and prefab definitions with
 test('download the original imported GLB and reimport it into a separate workspace',async({page,browser})=>{
  const original=Buffer.from(meshToGlb({...entity('mesh'),color:'#2c889e'}));
  const modelFile={name:'Signal arch.glb',mimeType:'model/gltf-binary',buffer:original};
- await page.goto('/');
+ await page.goto('/?advanced');
  const models=page.getByRole('group',{name:'3D models',exact:true});
  const importButton=models.getByRole('button',{name:'Import GLB',exact:true});
  await expect(importButton).toBeVisible();
@@ -110,7 +110,7 @@ test('a delayed GLB cannot add assets to a workspace opened during the read',asy
    });
   };
  });
- await page.goto('/');
+ await page.goto('/?advanced');
  const models=page.getByRole('group',{name:'3D models',exact:true});
  const pick=models.getByRole('button',{name:'Import GLB',exact:true});
  const modelInput=models.locator('input[type=file]');

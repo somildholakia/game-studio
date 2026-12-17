@@ -29,7 +29,7 @@ async function load(page:Page,data:object){
 }
 
 test('offline campaign restores completed history without starting the final replay won',async({page},info)=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'milestone-campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText(fixture.name);
  const pending=page.waitForEvent('download');
@@ -88,7 +88,7 @@ test('editor playtests a later campaign level and its transition without changin
   entities:[entity('Middle ground','ground','decoration',[0,0,0]),entity('Middle player','box','player',[0,.6,0])],
   logic:{autoWin:false,rules:[{id:'middle-win',event:'start',minScore:0,action:{kind:'win'}}]},
  });
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'later-level-preview.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
  await expect(page.locator('header')).toContainText(project.name);
  const later=page.getByRole('button',{name:'Play campaign from current level',exact:true});
@@ -129,7 +129,7 @@ test('download just the active level and play it offline without exposing the re
  p.entities.push({...templateEntity('model'),id:'private-model',assetId:first.id});
  p.levels![0].entities.push({...templateEntity('model'),id:'demo-model',assetId:final.id,position:[4,1,4]});
 
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'private-campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(p))});
  await expect(page.locator('header')).toContainText(p.name);
  await page.getByRole('button',{name:'Edit level 2',exact:true}).click();
@@ -172,7 +172,7 @@ test('campaign readiness lists all missing requirements and clears as levels are
  p.name='Campaign readiness test';
  p.logic=undefined; // The opening already has a player but no win condition.
  p.levels![0].entities.find(e=>e.role==='player')!.role='decoration';
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'campaign-readiness.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(p))});
  await expect(page.locator('header')).toContainText(p.name);
  const panel=page.getByRole('group',{name:'Level Manager',exact:true});
@@ -214,7 +214,7 @@ test('single-level readiness shows the real export blocker and accepts a playabl
   entity('Learner','box','decoration',[0,.6,0]),
   entity('Practice gem','sphere','collectible',[2,.6,0]),
  ]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'single-readiness.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(sandbox))});
  const manager=page.getByRole('group',{name:'Level Manager',exact:true});
  const check=manager.getByRole('button',{name:'Check campaign readiness',exact:true});

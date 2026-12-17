@@ -17,7 +17,7 @@ test('edit a synthesized fallback without replacing its WAV',async({page})=>{
   collect:{name:'Retained.wav',data:pcm.toString('base64')},
   jump:{name:'Not copied.wav',data:Buffer.alloc(1600*2).toString('base64')}
  }}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'fallback-edit.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const audio=page.getByRole('group',{name:'Audio Studio · Event sounds',exact:true});
  await expect(audio.getByText('Retained.wav',{exact:true})).toBeVisible();

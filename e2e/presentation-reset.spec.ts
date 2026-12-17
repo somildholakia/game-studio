@@ -7,7 +7,7 @@ import type {Project} from '../src/core/project';
 
 test('reset HUD and camera independently without adding duplicate edit history',async({page},testInfo)=>{
  const presentation={...defaultPresentation,camera:'side' as const,distance:20,hudTitle:'Moon market',hudSize:'extra-large' as const,showTimer:true,showScore:false};
- await page.goto('/');
+ await page.goto('/?advanced');
  const fixture={...treasureTemplate(),presentation};
  await page.locator('header input[type=file]').setInputFiles({name:'presentation.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Game UI and camera',exact:true});

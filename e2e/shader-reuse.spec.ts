@@ -8,7 +8,7 @@ test('load only another applied shader into a draft, and apply it as one reversi
  const donor={...entity('box'),name:'Graph source',shader};
  const target={...entity('sphere'),name:'Graph target',material:{metallic:.6,roughness:.25,emissive:'#000000'}};
  const fixture:Project={version:1,name:'Shader reuse',entities:[donor,target]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'shader-reuse.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await page.getByRole('button',{name:target.name,exact:true}).click();
  const panel=page.getByRole('group',{name:'Shader Studio · GPU surface graph',exact:true});
@@ -48,7 +48,7 @@ test('download the applied shader only and explicitly apply it in a different pr
   await page.getByRole('button',{name:'Export project',exact:true}).click();
   return JSON.parse(await readFile((await (await pending).path())!,'utf8')) as Project;
  };
- await page.goto('/');
+ await page.goto('/?advanced');
  await importFile(source);
  await page.getByRole('button',{name:donor.name,exact:true}).click();
  const panel=page.getByRole('group',{name:'Shader Studio · GPU surface graph',exact:true});

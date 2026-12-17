@@ -7,7 +7,7 @@ import {orderedScenes} from '../src/core/scenes';
 test('open and repair a level-only diagnostic without confusing equally named levels',async({page})=>{
  const first=treasureTemplate(),second=treasureTemplate();
  const fixture:Project={...first,sceneId:'first',sceneName:'Warehouse',sceneOrder:['first','second'],levels:[{id:'second',name:'Warehouse',entities:second.entities.filter(e=>e.role!=='player')}]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'diagnostic-level.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const workspace=page.getByRole('toolbar',{name:'Workspace sections',exact:true});
  const diagnostics=page.getByRole('group',{name:'Project diagnostics',exact:true});

@@ -15,7 +15,7 @@ test('copy a decorated linked object into the chosen same-name level without cha
  const fixture:Project={...a,sceneId:'main',sceneName:'Source',entities:[...a.entities,source],prefabs:[prefab],
   levels:[{id:'other',name:'Depot',entities:b.entities},{id:'target',name:'Depot',entities:c.entities,logic:{autoWin:true,rules:[{id:'welcome',event:'start',minScore:0,action:{kind:'score',amount:5}}]}}],
   sceneOrder:['main','other','target']};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'decoration.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await page.getByRole('button',{name:'Signal lamp',exact:true}).click();
  await page.getByText('Copy decoration to another level',{exact:true}).click();

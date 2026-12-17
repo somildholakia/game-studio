@@ -8,7 +8,7 @@ test('reuse only the material finish, retaining target texture and geometry in p
  const donor={...entity('mesh'),id:'first',name:'Finish sample',material:{metallic:.3,roughness:.7,emissive:'#118844'}};
  const chosen={...entity('mesh'),id:'second',name:'Finish sample',material:{metallic:.8,roughness:.2,emissive:'#cc0000',texture:{...defaultTexture,repeatU:6}}};
  const p:Project={version:1,name:'Finish workshop',entities:[target,donor,chosen]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'finish.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(p))});
  const object=page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:target.name,exact:true});
  const material=page.getByRole('group',{name:'Material Studio',exact:true});

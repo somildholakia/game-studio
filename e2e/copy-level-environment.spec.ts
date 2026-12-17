@@ -9,10 +9,12 @@ test('copy another level’s atmosphere and render it without switching levels',
  const target={...defaultEnvironment,sky:'#18203f'};
  const fixture:Project={version:1,name:'Copy atmosphere',sceneId:'main',sceneName:'Destination',entities:[cube],environment:target,
   levels:[{id:'source',name:'Source',entities:[],environment:source},{id:'default',name:'Default',entities:[]}],sceneOrder:['main','source','default']};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'atmospheres.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Environment Studio',exact:true});
- await panel.getByText('Copy environment from another level',{exact:true}).click({timeout:5000});
+ await expect(panel.getByLabel('Sky color',{exact:true})).toHaveValue(target.sky);
+ // The inspector reflows when the renderer mounts. Activate the disclosure by keyboard.
+ await panel.getByText('Copy environment from another level',{exact:true}).press('Enter');
  const levels=panel.getByRole('combobox',{name:'Source level environment',exact:true});
  const copy=panel.getByRole('button',{name:'Copy environment into this level',exact:true});
  await expect(copy).toBeDisabled();
@@ -57,7 +59,7 @@ test('copy only the selected environment settings and preserve the rest of the l
  const source={...environmentPresets.Sunset,sky:'#145ce6',fogEnabled:true,fogColor:'#00ff00',fogRange:{start:0,end:1}};
  const fixture:Project={version:1,name:'Partial atmosphere',sceneId:'main',sceneName:'Destination',entities:[marker],environment:target,
   levels:[{id:'source',name:'Source',entities:[],environment:source}],sceneOrder:['main','source']};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'partial-environment.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Environment Studio',exact:true});
  const sky=panel.getByLabel('Sky color',{exact:true});

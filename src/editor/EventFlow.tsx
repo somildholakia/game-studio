@@ -1,8 +1,10 @@
 import {useState} from 'react';
 import type {Entity} from '../core/project';
 import {events,eventSourceRole,type Action,type EventKind,type Logic,type Rule} from '../runtime/rules';
-import {previewEvent} from './eventPreview';
+import {previewEventSequence,type EventPreviewInput} from './eventPreview';
 import './eventFlow.css';
+
+const MAX_EVENT_TEST_STEPS=50;
 
 const actions={
  'Award 10 points':[{kind:'score',amount:10}],
@@ -44,8 +46,7 @@ function Board({logic,entities,selected,onChange,onCreateObjective,onEdit}:Props
  const [objectiveMode,setObjectiveMode]=useState<'one'|'all'>('one');
  const [objectiveKey,setObjectiveKey]=useState('');
  const [objectiveExit,setObjectiveExit]=useState('');
- const [run,setRun]=useState<{logic:Logic;input:string;preview:ReturnType<typeof previewEvent>}>();
- const preview=run?.logic===logic?run.preview:undefined;
+ const [run,setRun]=useState<{logic:Logic;inputs:EventPreviewInput[]}>();
  const role=eventSourceRole(event);
  const sources=role?entities.filter(e=>e.role===role):[];
  const collectibles=entities.filter(e=>e.role==='collectible');
@@ -58,7 +59,12 @@ function Board({logic,entities,selected,onChange,onCreateObjective,onEdit}:Props
  const staleObjectiveExit=Boolean(objectiveExit&&!objectiveGoal);
  const objectiveSelectionInvalid=goals.length===0||(objectiveMode==='one'?staleObjectiveSource||!objectiveSource:collectibles.length===0);
  const source=sources.find(e=>e.id===object);
- const input=JSON.stringify([event,source?.id,second]);
+ const inputFor=(value:EventPreviewInput)=>JSON.stringify([value.event,value.sourceId,value.event==='second'?value.second:undefined]);
+ const input=inputFor({event,...(source?{sourceId:source.id}:{}),...(event==='second'?{second:Number(second)}:{})});
+ const steps=run?.logic===logic?previewEventSequence(logic,{score:0,message:'',won:false},run.inputs):[];
+ const lastStep=steps.at(-1);
+ const preview=lastStep?{state:lastStep.state,results:lastStep.results,sounds:new Set(lastStep.sounds)}:undefined;
+ const showingLatest=Boolean(lastStep&&input===inputFor(lastStep.input));
  const stale=Boolean(object&&!source);
  const current=entities.find(e=>e.id===selected);
  const binding=current&&events.find(e=>eventSourceRole(e)===current.role);
@@ -108,8 +114,10 @@ function Board({logic,entities,selected,onChange,onCreateObjective,onEdit}:Props
   announce('Built a key-and-exit objective. Collect '+(objectiveMode==='all'?'all '+objectiveSources.length+' items':objectiveSources[0].name)+' before reaching the exit. Automatic goal wins are off and the named-counter HUD is on.');
  }
  function simulate(){
-  const state=preview?.state??{score:0,message:'',won:false};
-  setRun({logic,input,preview:previewEvent(logic,state,event,source?.id,Number(second))});
+  const previous=run?.logic===logic?run.inputs:[];
+  if(previous.length>=MAX_EVENT_TEST_STEPS)return;
+  const next:EventPreviewInput={event,...(source?{sourceId:source.id}:{}),...(event==='second'?{second:Number(second)}:{})};
+  setRun({logic,inputs:[...previous,next]});
  }
  const state=preview?.state;
  return <>
@@ -149,7 +157,7 @@ function Board({logic,entities,selected,onChange,onCreateObjective,onEdit}:Props
   <div className="flow-track">
    {rows.map(({rule:r,index},position)=>{
     const bound=r.sourceId?sources.find(e=>e.id===r.sourceId):undefined;
-    const result=run?.input===input?preview?.results.get(r.id):undefined;
+    const result=showingLatest?lastStep?.results.get(r.id):undefined;
     return <button type="button" key={r.id} draggable={rows.length>1}
      data-target={target===r.id&&drag!==r.id}
      onDragStart={e=>{setDrag(r.id);e.dataTransfer.setData('application/x-studio-rule',r.id);e.dataTransfer.effectAllowed='move'}}
@@ -170,10 +178,22 @@ function Board({logic,entities,selected,onChange,onCreateObjective,onEdit}:Props
    })}
   </div>
   {!rows.length&&<p className="hint">No actions for this event yet.</p>}
-  <p className="hint">Test rules in sequence. Only the selected event runs. World physics, built-in rewards and automatic wins are excluded. Choose a source to test object-specific rules.</p>
+  <p className="hint">Each test runs the selected event using the previous test’s result, so you can check multi-step objectives. Reset test starts a fresh sequence. World physics, built-in rewards and automatic wins are excluded. Choose a source to test object-specific rules.</p>
   {event==='second'&&<label>Test second<input type="number" min="1" value={second} onChange={e=>setSecond(e.target.value)}/></label>}
-  <button type="button" disabled={stale||event==='second'&&(!Number.isSafeInteger(+second)||+second<1)} onClick={simulate}>Test {event}</button>
-  <button type="button" disabled={!preview} onClick={()=>setRun(undefined)}>Reset test</button>
+  <button type="button" disabled={steps.length>=MAX_EVENT_TEST_STEPS||stale||event==='second'&&(!Number.isSafeInteger(+second)||+second<1)} onClick={simulate}>{steps.length>=MAX_EVENT_TEST_STEPS?'Test limit reached':'Test '+event}</button>
+  {steps.length>=MAX_EVENT_TEST_STEPS&&<p role="status" className="hint">This test session has reached 50 steps. Reset it to test a new sequence.</p>}
+  <button type="button" disabled={!steps.length} onClick={()=>setRun(undefined)}>Reset test</button>
+  {steps.length>0&&<ol className="flow-test-history" aria-label="Event test history">{steps.map((step,index)=>{
+   const sourceName=entities.find(entity=>entity.id===step.input.sourceId)?.name;
+   const outcomes=[...new Set(step.results.values())];
+   const detail=[sourceName,step.input.event==='second'?'At '+step.input.second+'s':undefined,
+    outcomes.length?'Rules '+outcomes.join(', '):'No matching rules',
+    'Score '+step.state.score,
+    ...Object.entries(step.state.counters??{}).map(([key,value])=>key+' '+value),
+    step.state.message,step.state.won?'Won':step.state.lost?'Lost':undefined,
+    ...step.sounds.map(cue=>'Sound '+cue)].filter(Boolean).join(' · ');
+   return <li key={index}><strong>Step {index+1} · {step.input.event}</strong><span>{detail}</span></li>;
+  })}</ol>}
   {state&&<p aria-live="polite" className="flow-outcome">{[
    'Score '+state.score,...Object.entries(state.counters??{}).map(([k,v])=>k+' '+v),
    state.message,state.won?'Won':state.lost?'Lost':'',...[...preview.sounds].map(c=>'Sound '+c)

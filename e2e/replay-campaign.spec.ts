@@ -9,7 +9,7 @@ test('replay unlocked offline levels without losing the furthest stage or comple
  const logic:Logic={autoWin:false,rules:[{id:'instant-win',event:'start',minScore:0,action:{kind:'win'}}]};
  const fixture:Project={...treasureTemplate(),name:'Replay campaign fixture',sceneId:'main',sceneName:'Boardwalk',logic,
  levels:[{id:'tower',name:'Tower',entities:treasureTemplate().entities,logic},{id:'pier',name:'Pier',entities:treasureTemplate().entities,logic}],sceneOrder:['main','tower','pier']};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'replay-campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Export playable HTML',exact:true}).click();
  const path=testInfo.outputPath('replay-campaign.html');await copyFile((await (await pending).path())!,path);

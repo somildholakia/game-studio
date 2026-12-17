@@ -15,7 +15,7 @@ test('diagnose an unavailable campaign win source and repair it for offline play
  const fixture:Project={...first,sceneId:'first',sceneName:'Warehouse',sceneOrder:['first','second'],levels:[
   {id:'second',name:'Warehouse',entities:second.entities,logic:{autoWin:false,rules:[invalid]}}
  ]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'win-diagnostic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const diagnostics=page.getByRole('group',{name:'Project diagnostics',exact:true});
  const message='No usable win rule or automatic goal. Check the win rule’s event objects.';

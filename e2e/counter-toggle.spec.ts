@@ -12,7 +12,7 @@ test('toggle a gate counter in the real game and its offline export',async({page
  ],presentation:{...defaultPresentation,showCounters:true},logic:{autoWin:true,rules:[
   {id:'pulse',event:'second',timing:{start:1,repeat:2},minScore:0,action:{kind:'counter',key:'switch',mode:'add',amount:2}},
  ]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'counter-toggle.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const rule=page.getByRole('group',{name:'Rule 1',exact:true});
  const operation=rule.getByLabel('Counter operation');

@@ -9,7 +9,7 @@ test('normalize imported-size geometry without changing the object transform or 
  const expected:MeshData={vertices:[[-1,0,0],[7,0,0],[-1,4,0]],triangles:mesh.triangles};
  const model={...entity('mesh'),name:'Sizing triangle',mesh,position:[7,0,0] as [number,number,number],scale:[2,1,1] as [number,number,number]};
  const fixture:Project={version:1,name:'Mesh sizing fixture',entities:[model]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'mesh-fit.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:model.name,exact:true});await object.click();
  const panel=page.getByRole('group',{name:'Fit mesh size',exact:true});

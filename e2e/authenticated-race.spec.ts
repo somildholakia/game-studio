@@ -23,7 +23,7 @@ test('authenticated editor clients join a shared course with verified identity a
  const ca=await browser.newContext(),cb=await browser.newContext(),a=await ca.newPage(),b=await cb.newPage();
  try{
   for(const page of [a,b]){
-   await page.goto(origin);await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'▶ Play',exact:true}).click();
+   await page.goto(origin+'/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'▶ Play',exact:true}).click();
    await page.getByRole('button',{name:'Use shared race tools'}).click();await page.getByRole('button',{name:'Use authenticated matchmaking'}).click();
   }
   const pa=a.getByRole('group',{name:'Authenticated matchmaking'}),pb=b.getByRole('group',{name:'Authenticated matchmaking'});
@@ -101,7 +101,7 @@ test('persistent relay failure expires recovery, Leave cancels it, and auth reje
   expect(body.ticket).toBe(ticket);
   await route.fulfill(startFailure?{status:failedStatus,json:{error:'Fixture service response'}}:{json:{phase:'queued',course:'course',ticket}});
  });
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'▶ Play',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();await page.getByRole('button',{name:'▶ Play',exact:true}).click();
  await page.getByRole('button',{name:'Use shared race tools'}).click();await page.getByRole('button',{name:'Use authenticated matchmaking'}).click();
  const panel=page.getByRole('group',{name:'Authenticated matchmaking'}),token=panel.getByLabel('Matchmaking access token');
  await token.fill('fixture-token');const join=panel.getByRole('button',{name:'Join authenticated race'});

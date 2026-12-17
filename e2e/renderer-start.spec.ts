@@ -1,4 +1,30 @@
 import {test,expect} from '@playwright/test';
+test('keeps project authoring responsive while the 3D viewport bundle loads',async({page})=>{
+ let resume:()=>void=()=>{},intercepted=false;
+ const blocked=new Promise<void>(resolve=>{resume=resolve;});
+ const viewportChunk='**/assets/viewport-*.js';
+ await page.route(viewportChunk,async route=>{intercepted=true;await blocked;await route.continue();});
+ try{
+  await page.goto('/?advanced');
+  const load=page.getByRole('button',{name:'Load Treasure Run',exact:true});
+  await expect(load).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText:'Loading the 3D viewport'})).toBeVisible();
+  await expect.poll(()=>intercepted).toBe(true);
+  await load.click();
+  await expect(page.locator('header')).toContainText('Treasure Run');
+  await expect(page.locator('footer')).toContainText('Saved on this device');
+  const play=page.getByRole('button',{name:'▶ Play',exact:true});
+  await expect(play).toBeDisabled();
+  resume();
+  await expect(play).toBeEnabled({timeout:20000});
+  await play.click();
+  await expect(page.locator('.game-hud')).toContainText('Collectibles 0 / 2');
+ }finally{
+  resume();
+  await page.unroute(viewportChunk);
+ }
+});
+
 test('retry renderer startup on a fresh canvas after temporary context allocation failure',async({page})=>{
  await page.addInitScript(()=>{
  const original=HTMLCanvasElement.prototype.getContext;let blocked:HTMLCanvasElement|null=null;
@@ -7,7 +33,7 @@ test('retry renderer startup on a fresh canvas after temporary context allocatio
   return Reflect.apply(original,this,[kind,...args]);
  } as typeof original;
  });
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();
  await expect(page.locator('html')).toHaveAttribute('data-blocked-renderer','yes');await expect(page.locator('html')).toHaveAttribute('data-retried-renderer','yes',{timeout:20000});
  await expect(page.getByRole('button',{name:'▶ Play',exact:true})).toBeEnabled({timeout:20000});
  await page.getByRole('button',{name:'▶ Play',exact:true}).click();
@@ -48,7 +74,7 @@ test('uses a lower-allocation viewport after repeated startup failures and plays
    return Reflect.apply(original,this,[kind,...args]);
   } as typeof original;
  });
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.getByRole('button',{name:'Load Treasure Run'}).click();
  await expect(page.locator('html')).toHaveAttribute('data-initial-viewport-power','high-performance');
  await expect(page.locator('html')).toHaveAttribute('data-reduced-viewport','yes',{timeout:20000});
@@ -71,7 +97,7 @@ test('permanent allocation failure stops automatic retries; manual recovery keep
    return Reflect.apply(original,this,[kind,...args]);
   } as typeof original;
  });
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run'}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run'}).click();
  const retry=page.getByRole('button',{name:'Retry renderer'});
  await expect(retry).toBeVisible({timeout:25000});
  await expect(page.getByRole('button',{name:'▶ Play',exact:true})).toBeDisabled();

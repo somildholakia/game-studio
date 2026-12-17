@@ -10,7 +10,7 @@ test('rename a reusable material without changing applied copies or play identit
  const texture=builtInMaterials[3];
  const materialPresets:MaterialPreset[]=[{...texture,name:'Facade'},{...steel,name:'Steel'},{...clay,name:'Clay'}];
  const fixture:Project={version:1,name:'Rename material fixture',entities:[target],materialPresets};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'materials.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Steel crate',exact:true});
  await object.click();
@@ -53,7 +53,7 @@ test('keyboard preset deletion focuses a surviving control and undo restores onl
  const target={...applyMaterial(entity('box'),steel),name:'Painted test object'};
  const presets:MaterialPreset[]=[{...steel,name:'Fixture Steel'},{...clay,name:'Fixture Clay'},{...steel,name:'Fixture Spare'}];
  const fixture:Project={version:1,name:'Delete material fixture',entities:[target],materialPresets:presets};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'materials.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await page.getByRole('button',{name:target.name,exact:true}).click();
  const library=page.getByRole('group',{name:'Material library',exact:true});

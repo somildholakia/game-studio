@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 test('generate a new playable game offline, review, win and undo the workspace replacement',async({page})=>{
- await page.goto('/');const panel=page.getByRole('group',{name:'Quick game generator (offline)'});
+ await page.goto('/?advanced');const panel=page.getByRole('group',{name:'Quick game generator (offline)'});
  await panel.getByLabel('Generated game title').fill('Offline generated quest');
  await panel.getByLabel('Game genre').selectOption('key-quest');await panel.getByRole('button',{name:'Generate playable draft'}).click();
  await expect(panel.getByText('Generated draft: Offline generated quest')).toBeVisible();await expect(page.locator('header')).not.toContainText('Offline generated quest');

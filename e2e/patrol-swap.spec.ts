@@ -13,7 +13,7 @@ test('swap patrol endpoints and observe the new pickup timing in the editor and 
   {id:'pickup',event:'collect',sourceId:pickup.id,minScore:0,action:{kind:'score',amount:19}},
   {id:'timer',event:'second',minScore:0,timing:{start:1,repeat:0},action:{kind:'message',text:'One second passed'}}
  ]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'swap.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Reverse delivery collectible',exact:true});await object.click();
  const play=page.getByRole('button',{name:'▶ Play',exact:true}),stop=page.getByRole('button',{name:'■ Stop',exact:true});

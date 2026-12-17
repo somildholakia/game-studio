@@ -9,7 +9,7 @@ test('keyboard OBJ import edits the selected mesh once and retains the trigger',
  const target={...entity('mesh'),name:'Editable target',mesh:initial,position:[1,2,3] as [number,number,number]};
  const other={...entity('mesh'),name:'Other object',mesh:initial};
  const fixture:Project={version:1,name:'OBJ keyboard fixture',entities:[target,other]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'mesh.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await page.getByRole('button',{name:target.name,exact:true}).click();
  const trigger=page.getByRole('button',{name:'Import mesh OBJ',exact:true});

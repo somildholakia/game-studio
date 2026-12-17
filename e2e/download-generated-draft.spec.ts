@@ -4,7 +4,7 @@ import {treasureTemplate} from '../src/core/templates';
 import type {Project} from '../src/core/project';
 
 test('download the reviewed offline game without replacing the current workspace',async({page,browser})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  const original={...treasureTemplate(),name:'Existing workspace'};
  await page.locator('header input[type=file]').setInputFiles({name:'existing.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(original))});
  await expect(page.locator('header')).toContainText(original.name);

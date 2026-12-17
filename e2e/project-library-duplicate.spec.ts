@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {treasureTemplate} from '../src/core/templates';
 
 test('duplicate the saved snapshot without changing the workspace or original save',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  const original={...treasureTemplate(),name:'Original game'};
  const other={...treasureTemplate(),name:'Different workshop'};
  async function load(p:typeof original){

@@ -7,7 +7,7 @@ import {treasureTemplate} from '../src/core/templates';
 test('author readable larger HUD text and timer in the editor and a narrow offline export',async({page},testInfo)=>{
  const title='LongUnbrokenTitle'.repeat(5);
  const fixture={...treasureTemplate(),presentation:{...defaultPresentation,hudTitle:title,showTimer:true}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'hud-size.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Game UI and camera',exact:true});
  const size=panel.getByRole('combobox',{name:'HUD text size',exact:true});

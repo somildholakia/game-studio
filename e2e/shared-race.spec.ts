@@ -10,7 +10,7 @@ test('two browser clients play a shared authoritative race without replacing aut
  const object=(id:string,role:string,position:number[])=>({id,name:id,kind:'box',role,position,rotation:[0,0,0],scale:[1,1,1],color:'#55aacc'});
  const project={version:1,name:'Shared race fixture',entities:[object('spawn','player',[0,.75,0]),object('gem','collectible',[2,.75,0]),object('exit','goal',[4,.75,0])]};
  try{
-  await page.goto(origin);await expect(page.getByRole('button',{name:'▶ Play',exact:true})).toBeEnabled({timeout:45000});
+  await page.goto(origin+'/?advanced');await expect(page.getByRole('button',{name:'▶ Play',exact:true})).toBeEnabled({timeout:45000});
   await page.locator('header input[type=file]').setInputFiles({name:'race.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
   await expect(page.locator('header')).toContainText('Shared race fixture');
   await page.getByRole('button',{name:'▶ Play',exact:true}).click();
@@ -19,7 +19,7 @@ test('two browser clients play a shared authoritative race without replacing aut
   await host.getByLabel('Race display name').fill('Alice');await host.getByRole('button',{name:'Create shared race'}).click();
   await expect(host.getByRole('status')).toHaveText('Waiting for start',{timeout:20000});
   const code=await host.locator('strong').textContent();expect(code).toMatch(/^[a-f0-9]{8}$/);
-  await guest.goto(origin);await expect(guest.getByRole('button',{name:'▶ Play',exact:true})).toBeEnabled({timeout:45000});
+  await guest.goto(origin+'/?advanced');await expect(guest.getByRole('button',{name:'▶ Play',exact:true})).toBeEnabled({timeout:45000});
   await guest.getByRole('button',{name:'Load Treasure Run'}).click();
   await guest.getByRole('button',{name:'▶ Play',exact:true}).click();
   await guest.getByRole('button',{name:'Use shared race tools'}).click();

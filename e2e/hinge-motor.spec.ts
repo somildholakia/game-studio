@@ -4,7 +4,7 @@ import {entity,type Entity} from '../src/core/project';
 import {treasureTemplate} from '../src/core/templates';
 
 test('author, export, reopen and remove a velocity motor on a playground crate',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.getByRole('button',{name:'Load Physics Playground',exact:true}).click();
  const crate=page.getByRole('button',{name:'Pushable crate dynamic',exact:true});
  await crate.click();
@@ -31,7 +31,7 @@ test('author, export, reopen and remove a velocity motor on a playground crate',
 });
 
 test('door travel limits survive a project round trip and clear when the hinge is removed',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Physics Playground',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Physics Playground',exact:true}).click();
  const crate=page.getByRole('button',{name:'Pushable crate dynamic',exact:true});await crate.click();
  const panel=page.getByRole('group',{name:'Dynamic body',exact:true});await panel.getByLabel('Enable angular dynamics').check();
  await panel.getByLabel('Pin body to world').check();const joint=panel.getByLabel('Joint type');await joint.selectOption('1');
@@ -50,7 +50,7 @@ test('copy a dynamic body setup without replacing the recipient or source',async
  const recipient:Entity={...entity('cylinder'),id:'recipient',name:'Recipient',role:'dynamic',position:[-4,3,2],rotation:[0,.3,0],body:{mass:8,restitution:.2,friction:4,velocity:[0,0,0]}};
  const unrelated:Entity={...entity('box'),id:'other',name:'Unrelated solid',role:'solid'};
  const project=treasureTemplate();
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'body-copy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...project,entities:[...project.entities,donor,recipient,unrelated]}))});
  const selected=page.getByRole('button',{name:'Recipient dynamic',exact:true});
  await selected.click();

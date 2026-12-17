@@ -13,7 +13,7 @@ test('mirror a patrol in one edit and collect the moving object in editor and of
   {id:'collect',event:'collect',sourceId:pickup.id,minScore:0,action:{kind:'score',amount:27}},
   {id:'time',event:'second',minScore:0,timing:{start:2,repeat:0},action:{kind:'message',text:'Patrol has arrived'}}
  ]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'patrol-mirror.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Mirrored delivery collectible',exact:true});
  await object.click();

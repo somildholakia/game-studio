@@ -10,7 +10,7 @@ test('update a reusable preset without repainting objects; reapply explicitly af
  const accent={...clay,name:'Accent'};
  const savedPreset={...steel,name:'Facade'};
  const fixture:Project={version:1,name:'Update material fixture',entities:[source,existing],materialPresets:[accent,savedPreset]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'materials.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const openObject=async(name:string)=>{await page.getByRole('button',{name,exact:true}).click();};
  const library=page.getByRole('group',{name:'Material library',exact:true});
@@ -51,7 +51,7 @@ test('duplicate a material preset without repainting objects and independently u
  const source={...applyMaterial(entity('box'),steel),name:'Variant donor'};
  const earlier={...applyMaterial(entity('box'),facade),name:'Original facade'};
  const fixture:Project={version:1,name:'Material variant fixture',entities:[source,earlier],materialPresets:[facade]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'material-variants.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const select=async(name:string)=>page.getByRole('button',{name,exact:true}).click();
  await select(source.name);
@@ -91,7 +91,7 @@ test('transfer one saved preset to another workspace without repainting or overw
  const target={...applyMaterial(entity('box'),steel),name:'Transfer target'};
  const load=async(view:typeof page,object:typeof source,presets?:Project['materialPresets'])=>{
   const fixture:Project={version:1,name:object.name,entities:[object],materialPresets:presets};
-  await view.goto('/');
+  await view.goto('/?advanced');
   await view.locator('header input[type=file]').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
   await view.getByRole('button',{name:object.name,exact:true}).click();
   return view.getByRole('group',{name:'Material library',exact:true});

@@ -3,7 +3,7 @@ import {copyFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 
 test('place the current level first in one undoable edit, save it and start the new campaign order',async({page},info)=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.getByRole('button',{name:'Load Adventure Campaign',exact:true}).click();
  const manager=page.getByRole('group',{name:'Level Manager',exact:true});
  const duplicate=manager.getByRole('button',{name:'Duplicate level 2',exact:true});
@@ -52,7 +52,7 @@ test('place the current level first in one undoable edit, save it and start the 
 });
 
 test('keyboard one-slot moves keep focus on the moved inactive level across either boundary',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.getByRole('button',{name:'Load Adventure Campaign',exact:true}).click();
  const manager=page.getByRole('group',{name:'Level Manager',exact:true});
  const moveUp=manager.getByRole('button',{name:'Move level 2 up',exact:true});

@@ -11,7 +11,7 @@ test('start a fresh local checkpoint playtest without changing normal or exporte
   {id:'arrived',event:'collect',sourceId:late.id,minScore:0,action:{kind:'score',amount:12}},
   {id:'confirm',event:'second',timing:{start:2,repeat:1},minScore:12,action:{kind:'win'}}
  ]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'checkpoint-playtest.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await page.getByRole('button',{name:'Bridge checkpoint checkpoint',exact:true}).click();
  const preview=page.getByRole('button',{name:'Play from this checkpoint',exact:true});

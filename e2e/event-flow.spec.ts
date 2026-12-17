@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {skyTransitTemplate} from '../src/core/templates';
 test('attach, simulate, undo and persist a two-action flow',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.getByRole('button',{name:'Load Treasure Run'}).click();
  const open=page.getByText('Visual event flow',{exact:true});
  await open.click();
@@ -38,7 +38,7 @@ test('attach, simulate, undo and persist a two-action flow',async({page})=>{
 });
 
 test('build a key-and-exit objective and simulate both events',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.getByRole('button',{name:'Load Treasure Run'}).click();
  await page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:/Gem A/}).click();
  await page.getByText('Visual event flow',{exact:true}).click();
@@ -70,6 +70,17 @@ test('build a key-and-exit objective and simulate both events',async({page})=>{
  await flow.getByLabel('Flow source').selectOption({index:1});
  await flow.getByRole('button',{name:'Test goal'}).click();
  await expect(flow.locator('.flow-outcome')).toContainText('Won');
+ const history=flow.getByRole('list',{name:'Event test history'});
+ await expect(history.locator('li')).toHaveCount(5);
+ await expect(history.locator('li')).toContainText([
+  /Step 1 · goal.*Counter condition unmet/,
+  /Step 2 · collect.*Gem A.*keys 1/,
+  /Step 3 · goal.*Counter condition unmet.*keys 1/,
+  /Step 4 · collect.*Gem B.*keys 2/,
+  /Step 5 · goal.*keys 2.*Won/,
+ ]);
+ await flow.getByRole('button',{name:'Reset test'}).click();
+ await expect(history).toHaveCount(0);
  await page.getByRole('button',{name:'Undo',exact:true}).click();
  await expect(flow.getByText('No actions for this event yet.')).toBeVisible();
  await expect(page.getByLabel('Win at goal after collecting everything')).toBeChecked();
@@ -92,7 +103,7 @@ test('build a key-and-exit objective and simulate both events',async({page})=>{
 });
 
 test('build a single-key objective and keep its counter visible',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.getByRole('button',{name:'Load Treasure Run'}).click();
  await page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:/Gem A/}).click();
  await page.getByText('Visual event flow',{exact:true}).click();
@@ -124,7 +135,7 @@ test('build a single-key objective and keep its counter visible',async({page})=>
 });
 
 test('stale guided-objective targets must be replaced before creating rules',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.getByRole('button',{name:'Load Treasure Run'}).click();
  const objects=page.getByRole('toolbar',{name:'Scene objects'});
  await objects.getByRole('button',{name:/Gem A/}).click();
@@ -152,7 +163,7 @@ test('guided objective choices remain touch-sized at a compact viewport',async({
  const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,...(browserName==='firefox'?{}:{isMobile:true})});
  try{
   const page=await context.newPage();
-  await page.goto('/');
+  await page.goto('/?advanced');
   await page.getByRole('button',{name:'Load Treasure Run'}).click();
   await page.getByText('Visual event flow',{exact:true}).click();
   const flow=page.locator('.event-flow');
@@ -166,7 +177,7 @@ test('guided objective choices remain touch-sized at a compact viewport',async({
 
 test('guided objective avoids reusing a counter referenced only by an existing gate',async({page})=>{
  const project=skyTransitTemplate();project.logic={autoWin:true,rules:[]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'gate-only-counter.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
  await page.getByRole('toolbar',{name:'Scene objects'}).getByRole('button',{name:/Transit key/}).click();
  await page.getByText('Visual event flow',{exact:true}).click();

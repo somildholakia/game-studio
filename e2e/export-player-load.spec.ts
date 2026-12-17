@@ -12,7 +12,7 @@ test('cold editor plays without fetching the export player and a failed export c
  });
  const exportGame=page.getByRole('button',{name:'Export playable HTML',exact:true});
  try{
-  await page.goto('/');
+  await page.goto('/?advanced');
   await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
   await page.getByRole('button',{name:'▶ Play',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Collectibles 0 / 2');

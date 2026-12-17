@@ -9,7 +9,7 @@ test('copy another object’s patrol in one reversible edit without replacing ei
  const target={...entity('box'),name:'Destination hazard',role:'hazard' as const,position:[3,2,1] as [number,number,number]};
  const plain={...entity('box'),name:'Unconfigured hazard',role:'hazard' as const};
  const fixture:Project={version:1,name:'Reusable patrol',entities:[donor,target,plain]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'patrol.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await page.getByRole('button',{name:target.name+' hazard',exact:true}).click();
  const panel=page.getByRole('group',{name:'Moving gameplay object',exact:true});

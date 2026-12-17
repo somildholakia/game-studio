@@ -14,7 +14,7 @@ test('link an existing gameplay object without replacing its identity or rule re
  const fixture:Project={version:1,name:'Link existing proof',entities:[floor,player,original,replacement,exit],prefabs:[prefab,wrong],logic:{autoWin:true,rules:[
   {id:'score-link',event:'collect',sourceId:original.id,minScore:0,action:{kind:'score',amount:12}}
  ]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'link.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:'Delivery token collectible',exact:true});await object.click();
  const group=page.getByRole('group',{name:'Reusable prefabs',exact:true});

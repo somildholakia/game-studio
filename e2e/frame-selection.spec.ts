@@ -6,7 +6,7 @@ import {treasureTemplate} from '../src/core/templates';
 test('keyboard framing centers a distant selected object and never edits the project',async({page})=>{
  const project=treasureTemplate();
  project.entities.push({...entity('box'),id:'distant-cube',name:'Distant cube',position:[800,12,-1800],scale:[2,2,2],color:'#f90090'});
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'distant.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
  const tools=page.getByLabel('Transform tools'),frame=tools.getByRole('button',{name:'Frame selection',exact:true});
  await expect(frame).toBeDisabled();
@@ -55,7 +55,7 @@ test('keyboard framing centers a distant selected object and never edits the pro
 });
 
 test('viewport transform modes have one keyboard stop and activate only on Enter or Space',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  const controls=page.getByRole('group',{name:'Transform tools',exact:true});
  const modes=controls.getByRole('toolbar',{name:'Viewport transform modes',exact:true});
  const select=modes.getByRole('button',{name:'select',exact:true});

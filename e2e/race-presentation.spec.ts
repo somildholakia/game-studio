@@ -38,7 +38,7 @@ test('render shared-race camera motion between snapshots without delaying the se
  });
  try{
   await page.clock.install();
-  await page.goto('/');
+  await page.goto('/?advanced');
   await page.locator('header input[type=file]').setInputFiles({name:'race-camera.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
   await expect(page.locator('header')).toContainText('Race camera proof');
   await page.getByRole('button',{name:'▶ Play',exact:true}).click();

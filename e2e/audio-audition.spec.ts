@@ -14,7 +14,7 @@ test('compare a WAV override with the retained tone without editing the project'
  });
  const pcm=Buffer.alloc(32000*2);for(let i=0;i<32000;i++)pcm.writeInt16LE(Math.round(Math.sin(i/8)*250),i*2);
  const fixture:Project={...treasureTemplate(),audio:{...defaultAudio,samples:{collect:{name:'Collect effect.wav',data:pcm.toString('base64')}}}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'audio-audition.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const audio=page.getByRole('group',{name:'Audio Studio · Event sounds',exact:true});
  await expect(audio.getByText('Collect effect.wav',{exact:true})).toBeVisible();
@@ -55,7 +55,7 @@ test('stop a pending or playing sound preview without editing the saved cue',asy
  });
  const pcm=Buffer.alloc(64000);for(let i=0;i<32000;i++)pcm.writeInt16LE(Math.round(Math.sin(i/8)*300),i*2);
  const fixture:Project={...treasureTemplate(),audio:{...defaultAudio,samples:{collect:{name:'Audition.wav',data:pcm.toString('base64')}}}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'audition.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Audio Studio · Event sounds',exact:true});
  await expect(panel.getByText('Audition.wav',{exact:true})).toBeVisible();

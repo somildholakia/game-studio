@@ -7,7 +7,7 @@ test('keep nearby geometry clear or fade it with authored linear fog distances',
  const fixture:Project={version:1,name:'Linear fog proof',entities:[
   {...entity('box'),name:'Calibration cube',position:[0,1,0],scale:[2,2,2],color:'#d12222'}
  ],environment:{...defaultEnvironment,fogColor:'#00ff00'}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'fog-project.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Environment Studio',exact:true});
  const mode=panel.getByRole('combobox',{name:'Fog mode',exact:true});

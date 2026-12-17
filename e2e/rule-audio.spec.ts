@@ -67,7 +67,7 @@ test('author a source-scoped sound rule and play the same cue in editor and down
   {id:'quiet',event:'zone-enter',sourceId:'quiet',minScore:0,action:{kind:'message',text:'Quiet room entered'}},
   {id:'sound',event:'zone-enter',sourceId:'sound',minScore:0,action:{kind:'message',text:'Sound room entered'}},
  ]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'rooms.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
  await expect(page.locator('header')).toContainText('Two sound rooms');
  await page.getByRole('button',{name:'+ Add event rule',exact:true}).click();

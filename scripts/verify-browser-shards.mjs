@@ -95,10 +95,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
  if(!browser)throw Error('Unknown browser: '+requested);
  const hasIndependentFull=reports.length===6;
  if(hasIndependentFull)assertSameDiscovery(reports[0],reports[1]);
- const {total,counts}=verifyShards(reports[0],reports.slice(hasIndependentFull?2:1,hasIndependentFull?4:3),reports.slice(hasIndependentFull?4:3),browser);
+ const executionReports=reports.slice(hasIndependentFull?4:3);
+ const {total,counts}=verifyShards(reports[0],reports.slice(hasIndependentFull?2:1,hasIndependentFull?4:3),executionReports,browser);
  const performancePath=process.env.GAME_STUDIO_PERFORMANCE_OUTPUT;
  if(performancePath){
-  const evidence=collectPerformanceEvidence(process.env.GITHUB_SHA,requested,reports.slice(3));
+  const evidence=collectPerformanceEvidence(process.env.GITHUB_SHA,requested,executionReports);
   writeFileSync(performancePath,JSON.stringify(evidence,null,2)+'\n');
   console.log(browser+' performance evidence: mesh and active-game desktop/compact measurements pinned to '+evidence.revision+'.');
  }

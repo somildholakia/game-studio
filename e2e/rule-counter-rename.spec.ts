@@ -12,7 +12,7 @@ test('rename a counter with all active-level writers, conditions and gates',asyn
   {id:'reader',event:'start',minScore:0,condition:{key:'permit',comparison:'eq',value:2},action:{kind:'score',amount:31}},
   {id:'existing',event:'start',minScore:0,condition:{key:'reserved',comparison:'gte',value:1},action:{kind:'score',amount:90}},
  ]},levels:[{id:'other',name:'Other market',entities:[{...player,id:'other-player'},{...goal,id:'other-goal'},{...gate,id:'other-gate'}]}],sceneOrder:['main','other']};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'rename-counter.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  await expect(page.locator('header')).toContainText(fixture.name);
  const studio=page.getByRole('group',{name:'Gameplay Studio · Events',exact:true});

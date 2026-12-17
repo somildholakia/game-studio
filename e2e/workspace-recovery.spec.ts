@@ -2,11 +2,11 @@ import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 
 test('recovering a stale tab preserves both sets of edits and keeps the current saved revision',async({page,context})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await expect(page.locator('footer')).toContainText('Saved on this device');
  const stale=await context.newPage();
  try{
-  await stale.goto('/');
+  await stale.goto('/?advanced');
   await expect(stale.locator('footer')).toContainText('Saved on this device');
   await page.getByRole('button',{name:'+ cylinder',exact:true}).click();
   await expect(page.locator('footer')).toContainText('Saved on this device');
@@ -55,7 +55,7 @@ test('the editor saves and reloads with IndexedDB while the old storage read is 
    return getItem.call(this,key);
   };
  });
- await page.goto('/');
+ await page.goto('/?advanced');
  await expect(page.locator('html')).toHaveAttribute('data-legacy-read-denied','true');
  const footer=page.locator('footer');
  await expect(footer).toContainText('Saved on this device');
@@ -69,7 +69,7 @@ test('the editor saves and reloads with IndexedDB while the old storage read is 
 });
 
 test('download a named saved copy without disturbing the active workspace or its undo history',async({page,browser})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  const footer=page.locator('footer');
  await expect(footer).toContainText('Saved on this device');
  const library=page.getByRole('group',{name:'Project library',exact:true});
@@ -110,7 +110,7 @@ test('download a named saved copy without disturbing the active workspace or its
  const fresh=await browser.newContext();
  try{
   const other=await fresh.newPage();
-  await other.goto(new URL('/',page.url()).href);
+  await other.goto(new URL('/?advanced',page.url()).href);
   await other.locator('header input[type=file]').setInputFiles({name:'saved.game-studio.json',mimeType:'application/json',buffer:bytes});
   await expect(other.locator('header')).toContainText('Saved workshop');
   await expect(other.getByRole('button',{name:'cylinder',exact:true})).toBeVisible();
@@ -119,7 +119,7 @@ test('download a named saved copy without disturbing the active workspace or its
 });
 
 test('saved copy rename restores the exact row focus after Escape, Cancel and keyboard save',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await expect(page.locator('footer')).toContainText('Saved on this device');
  const library=page.getByRole('group',{name:'Project library',exact:true});
  const name=library.getByRole('textbox',{name:'Project name',exact:true});

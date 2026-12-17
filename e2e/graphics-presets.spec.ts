@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url';
 import type {Project} from '../src/core/project';
 
 test('apply a graphics preset atomically and retain true render resolution in downloaded gameplay',async({page},info)=>{
- await page.goto('/');await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
+ await page.goto('/?advanced');await page.getByRole('button',{name:'Load Treasure Run',exact:true}).click();
  const panel=page.getByRole('group',{name:'Graphics and performance',exact:true});
  const presets=panel.getByRole('group',{name:'Graphics presets',exact:true});
  const low=presets.getByRole('button',{name:'Lightweight',exact:true});

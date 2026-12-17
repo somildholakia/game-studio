@@ -4,9 +4,9 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "build:player": "vite build --config vite.player.config.ts",
+    "build:player": "vite build --config vite.player.config.ts && vite build --config vite.flow.config.ts",
     "dev": "npm run build:player && vite",
-    "build": "npm run build:player && tsc --noEmit && vite build && npm run build:matchmaking",
+    "build": "npm run build:player && tsc --noEmit && vite build && npm run build:matchmaking && node scripts/verify-bundle-budgets.mjs dist src/generated/player-source.txt",
     "test": "vitest run src",
     "preview": "vite preview",
     "test:e2e": "playwright test",

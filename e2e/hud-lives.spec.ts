@@ -8,7 +8,7 @@ test('hide lives without disabling fatal hazards or restart in editor and offlin
  const fixture=treasureTemplate(),[ground,player]=fixture.entities;
  const hazard={...entity('box'),id:'hazard',role:'hazard' as const,position:[2,.6,-6] as [number,number,number]};
  const project:Project={...fixture,entities:[ground,player,hazard],logic:{autoWin:false,maxLives:1,rules:[]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'lives.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
  const panel=page.getByRole('group',{name:'Game UI and camera',exact:true});
  const counter=panel.getByRole('checkbox',{name:'Show lives counter',exact:true});

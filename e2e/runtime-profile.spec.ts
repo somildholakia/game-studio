@@ -6,7 +6,7 @@ test('profile actual gameplay in desktop and compact software-device configurati
  test.setTimeout(120000);
  const fixture=deviceProfileFixture();
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
- await page.setViewportSize({width:1280,height:800});await page.goto('/');
+ await page.setViewportSize({width:1280,height:800});await page.goto('/?advanced');
  await page.getByRole('button',{name:'Load Sky Steps',exact:true}).click();
  const authoredBytes=async()=>{
   const pending=page.waitForEvent('download');

@@ -6,7 +6,7 @@ import {treasureTemplate} from '../src/core/templates';
 
 test('use a readable contrasting HUD in Play and in the downloaded offline game',async({page},testInfo)=>{
  const fixture={...treasureTemplate(),presentation:{...defaultPresentation,hudColor:'#23262c',showTimer:true}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'hud-contrast.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Game UI and camera',exact:true});
  const contrast=panel.getByRole('checkbox',{name:'Use solid contrast backdrop',exact:true});

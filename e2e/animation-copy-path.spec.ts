@@ -10,7 +10,7 @@ test('reuse an object movement path at a new location without changing either ob
  const target={...entity('box'),name:'Placed target',position:[42,7,-3] as [number,number,number]};
  const stationary={...entity('box'),name:donor.name,animation:{...clip,keys:[frame(0,0,0)]}};
  const fixture:Project={version:1,name:'Reuse proof',entities:[donor,target,stationary]};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'paths.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const object=page.getByRole('button',{name:target.name,exact:true});
  await object.click();

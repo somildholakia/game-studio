@@ -8,7 +8,7 @@ test('inspect a historical Git project, restore locally, and save to the current
   const data=action==='inspect'?{exists:true,sha:branch===old?old:current,project:JSON.stringify(branch===old?historical:latest)}:{sha:'c'.repeat(40),commit:'d'.repeat(40)};
   await route.fulfill({json:data});
  });
- await page.goto('/');const panel=page.getByRole('group',{name:'GitHub · Project version control'});
+ await page.goto('/?advanced');const panel=page.getByRole('group',{name:'GitHub · Project version control'});
  await panel.getByText('Connect a repository',{exact:true}).click();await panel.getByLabel('Repository (owner/repo)').fill('example/game');await panel.getByLabel('GitHub token').fill('synthetic-test-token');
  await panel.getByLabel('Historical commit SHA').fill(old);await panel.getByRole('button',{name:'Inspect historical revision'}).click();
  await expect(panel.getByText(/Validated revision/)).toContainText('Historical game');
@@ -50,7 +50,7 @@ test('cancel a stalled GitHub read with keyboard and ignore its late response',a
    version:1,name:late?'Late ignored project':'Reviewed replacement',entities:[]
   })}}).catch(error=>{if(!late)throw error;}).finally(()=>{if(late)completed();});
  });
- await page.goto('/');const panel=page.getByRole('group',{name:'GitHub · Project version control'});
+ await page.goto('/?advanced');const panel=page.getByRole('group',{name:'GitHub · Project version control'});
  await panel.getByText('Connect a repository',{exact:true}).click();
  await panel.getByLabel('Repository (owner/repo)').fill('example/game');
  await panel.getByLabel('GitHub token').fill('synthetic-test-token');

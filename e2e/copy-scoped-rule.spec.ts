@@ -12,7 +12,7 @@ test('copy a scoped rule and only trigger it with the explicitly rebound object'
   {id:'target',name:'Target',entities:[floor,actor,{...first,name:'Wrong pickup',position:actor.position},{...second,name:'Bound pickup',position:[0,.6,-2.5]},exit]},
   {id:'empty',name:'Empty',entities:[{...floor,id:'empty-floor'},{...actor,id:'empty-player'},{...exit,id:'empty-exit'}]}
  ],sceneOrder:['main','target','empty']};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'scoped.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const region=page.getByRole('group',{name:'Copy gameplay rule to another level',exact:true});
  const choice=region.getByRole('combobox',{name:'Rule to copy',exact:true});

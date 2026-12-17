@@ -9,7 +9,7 @@ test('move an event rule directly and change the order of real gameplay outcomes
  const filler:Rule={id:'later',event:'collect',minScore:0,once:true,action:{kind:'message',text:'Found it'}};
  const setup:Rule={id:'setup',event:'start',minScore:0,action:{kind:'counter',key:'ready',mode:'set',amount:1}};
  const fixture={...treasureTemplate(),logic:{autoWin:true,rules:[award,filler,setup]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'rule-order.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const play=page.getByRole('button',{name:'▶ Play',exact:true}),stop=page.getByRole('button',{name:'■ Stop',exact:true});
  const assertScore=async(score:number)=>{
@@ -42,7 +42,7 @@ test('keyboard rule arrows preserve focus on the moved rule through both ends',a
  const buildRule=(id:string,text:string):Rule=>({id,event:'collect',minScore:0,action:{kind:'message',text}});
  const rules=[buildRule('first','First'),buildRule('middle','Middle'),buildRule('last','Last')];
  const fixture={...treasureTemplate(),logic:{autoWin:true,rules}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'keyboard-rules.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Gameplay Studio · Events',exact:true});
  const row=(position:number)=>panel.getByRole('group',{name:'Rule '+position,exact:true});
@@ -71,7 +71,7 @@ test('keyboard rule arrows preserve focus on the moved rule through both ends',a
 
 test('keyboard deletion keeps focus in Gameplay Studio and affects actual play',async({page})=>{
  const rules:Rule[]=[7,11,13].map(amount=>({id:'score-'+amount,event:'start',minScore:0,action:{kind:'score',amount}}));
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'rule-delete.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...treasureTemplate(),logic:{autoWin:true,rules}}))});
  const panel=page.getByRole('group',{name:'Gameplay Studio · Events',exact:true});
  const row=(position:number)=>panel.getByRole('group',{name:'Rule '+position,exact:true});
@@ -109,7 +109,7 @@ test('keyboard rule creation focuses the exact new rule and preserves real gamep
  const award:Rule={id:'award',event:'start',minScore:0,action:{kind:'score',amount:7}};
  const other:Rule={...award,id:'identical-controls'};
  const fixture={...treasureTemplate(),logic:{autoWin:true,rules:[award,other]}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'rule-creation.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Gameplay Studio · Events',exact:true});
  const row=(position:number)=>panel.getByRole('group',{name:'Rule '+position,exact:true});

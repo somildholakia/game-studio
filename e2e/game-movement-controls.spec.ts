@@ -44,7 +44,7 @@ async function playWithButtons(page:Page,hud:Locator){
 }
 
 test('keyboard holds move and jump through the actual editor and downloaded HTML',async({page},testInfo)=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'control-course.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(controlCourse()))});
  await expect(page.locator('header')).toContainText('Movement control course');
  await page.getByRole('button',{name:'▶ Play',exact:true}).click();
@@ -59,7 +59,7 @@ test('keyboard holds move and jump through the actual editor and downloaded HTML
 });
 
 test('virtual button activation jumps once and keyboard release does not cancel a pointer hold',async({page})=>{
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'control-course.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(controlCourse()))});
  await expect(page.locator('header')).toContainText('Movement control course');
  await page.getByRole('button',{name:'▶ Play',exact:true}).click();
@@ -122,7 +122,7 @@ async function resumeFrames(page:Page){
 
 test('delayed virtual Jump reaches the next editor simulation step once and clears on window blur',async({page})=>{
  await allowFrameHold(page);
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'control-course.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(controlCourse()))});
  await expect(page.locator('header')).toContainText('Movement control course');
  await page.getByRole('button',{name:'▶ Play',exact:true}).click();
@@ -143,7 +143,7 @@ test('delayed virtual Jump reaches the next editor simulation step once and clea
 
 test('downloaded offline player accepts a delayed virtual Jump and cancels it on restart',async({page},testInfo)=>{
  await allowFrameHold(page);
- await page.goto('/');
+ await page.goto('/?advanced');
  const project=controlCourse();
  // A stale action at restart would buffer until the fresh player is grounded.
  project.physics={...defaults,...project.physics,jumpBuffer:.3};
@@ -182,7 +182,7 @@ test('author a walking-only level without jump actions, retaining movement and r
  project.physics={...defaults,coyoteTime:.2,jumpBuffer:.2};
  project.sceneId='walking';project.sceneName='Walking stage';project.sceneOrder=['walking','jumping'];
  project.levels=[{id:'jumping',name:'Jumping stage',entities:controlCourse().entities,logic:controlCourse().logic}];
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'walking.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
  const speed=page.getByRole('spinbutton',{name:'Jump speed',exact:true});
  await expect(speed).toHaveValue('7');await speed.fill('0');

@@ -32,7 +32,7 @@ test('author a smoothing crease, observe the renderer, and export the sharp GLB 
   {id:'player',name:'Player',kind:'box',role:'player',position:[0,.75,-1],rotation:[0,0,0],scale:[1,1,1],color:'#5689bf'},
   {id:'mesh',name:'Crease block',kind:'mesh',role:'decoration',position:[0,1.4,2.5],rotation:[.25,.5,0],scale:[1,1,1],color:'#e8bf70',mesh:cubeMesh()},
  ]};
- await page.goto('/');await page.locator('header input[type=file]').setInputFiles({name:'crease.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+ await page.goto('/?advanced');await page.locator('header input[type=file]').setInputFiles({name:'crease.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const block=page.getByRole('button',{name:'Crease block',exact:true});await block.click();
  await page.getByRole('button',{name:'select',exact:true}).click();
  await page.getByRole('button',{name:'Frame selection',exact:true}).click();
@@ -60,7 +60,7 @@ test('author a smoothing crease, observe the renderer, and export the sharp GLB 
 test('apply complete mesh shading presets as one reversible edit with real exported normals',async({page})=>{
  const {entity}=await import('../src/core/project');
  const mesh={...entity('mesh'),name:'Preset block',position:[1,2,-1],material:{metallic:.2,roughness:.75,emissive:'#010203'}};
- await page.goto('/');
+ await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'shading-presets.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,name:'Preset normals',entities:[mesh]}))});
  const object=page.getByRole('button',{name:'Preset block',exact:true});await object.click();
  const panel=page.getByRole('group',{name:'Mesh shading',exact:true}),presets=panel.getByRole('group',{name:'Mesh shading presets',exact:true});
