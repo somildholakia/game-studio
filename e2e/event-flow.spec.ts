@@ -72,8 +72,13 @@ test('build a key-and-exit objective and simulate both events',async({page})=>{
  await expect(flow.locator('.flow-outcome')).toContainText('Won');
  const history=flow.getByRole('list',{name:'Event test history'});
  await expect(history.locator('li')).toHaveCount(5);
- await expect(history.locator('li').nth(1)).toContainText('Counter condition unmet');
- await expect(history.locator('li').last()).toContainText('Won');
+ await expect(history.locator('li')).toContainText([
+  /Step 1 · goal.*Counter condition unmet/,
+  /Step 2 · collect.*Gem A.*keys 1/,
+  /Step 3 · goal.*Counter condition unmet.*keys 1/,
+  /Step 4 · collect.*Gem B.*keys 2/,
+  /Step 5 · goal.*keys 2.*Won/,
+ ]);
  await flow.getByRole('button',{name:'Reset test'}).click();
  await expect(history).toHaveCount(0);
  await page.getByRole('button',{name:'Undo',exact:true}).click();

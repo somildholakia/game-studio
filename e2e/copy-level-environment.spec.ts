@@ -12,7 +12,9 @@ test('copy another level’s atmosphere and render it without switching levels',
  await page.goto('/?advanced');
  await page.locator('header input[type=file]').setInputFiles({name:'atmospheres.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
  const panel=page.getByRole('group',{name:'Environment Studio',exact:true});
- await panel.getByText('Copy environment from another level',{exact:true}).click({timeout:5000});
+ await expect(panel.getByLabel('Sky color',{exact:true})).toHaveValue(target.sky);
+ // The inspector reflows when the renderer mounts. Activate the disclosure by keyboard.
+ await panel.getByText('Copy environment from another level',{exact:true}).press('Enter');
  const levels=panel.getByRole('combobox',{name:'Source level environment',exact:true});
  const copy=panel.getByRole('button',{name:'Copy environment into this level',exact:true});
  await expect(copy).toBeDisabled();

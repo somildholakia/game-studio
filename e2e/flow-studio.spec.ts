@@ -179,8 +179,16 @@ test('play a saved campaign offline, reload and resume at the next portal',async
  const file=info.outputPath('campaign.html')
  await copyFile((await (await pending).path())!,file)
  // Serve the downloaded bytes locally at a stable origin. Some engines isolate file: storage on reload.
- await page.route('**/campaign.html',route=>route.fulfill({path:file,contentType:'text/html'}))
- await page.context().setOffline(true)
+ const external:string[]=[]
+ // Firefox rejects offline HTTP navigation before Playwright can fulfill it.
+ // Only the exported bytes are available. Reject and report any remote dependency.
+ await page.route('**/*',route=>{
+  const request=route.request()
+  if(request.isNavigationRequest()&&new URL(request.url()).pathname==='/campaign.html')
+   return route.fulfill({path:file,contentType:'text/html'})
+  if(/^https?:/i.test(request.url())&&!request.url().endsWith('/favicon.ico'))external.push(request.url())
+  return route.abort()
+ })
  await page.goto('/campaign.html')
  async function finish(label:string){
   await page.getByLabel('Playing your game').waitFor()
@@ -193,4 +201,5 @@ test('play a saved campaign offline, reload and resume at the next portal',async
  await page.getByText('Continue at level 2').click()
  await finish('You won!')
  await expect(page.getByText(/2 cleared · 55 pts/)).toBeVisible()
+ expect(external).toEqual([])
 })
