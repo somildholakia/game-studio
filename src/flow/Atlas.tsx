@@ -1,7 +1,7 @@
 import {Icon} from './Icon'
-import {copyLevel,gemCount,worlds,type Level} from './model'
+import {activities,copyLevel,gemCount,worlds,type Level} from './model'
 import {MAX_SCENES} from '../core/scenes'
-import type {RefObject} from 'react'
+import {useState,type RefObject} from 'react'
 
 export function Landscape({world}:{world:Level['world']}){
  const [sky,haze,grass,path,leaf,fruit]=worlds[world]
@@ -39,6 +39,9 @@ type Props={
  replace:(next:Level[],index:number)=>void
 }
 export function Atlas({modal,levels,current,open,test,replace}:Props){
+ const [filter,search]=useState('')
+ const [renaming,rename]=useState<number|null>(null)
+ const matching=levels.map((level,i)=>i===renaming||[i+1,levelName(level,i),level.world,...level.steps.map(b=>activities[b.kind][0])].join(' ').toLowerCase().includes(filter.trim().toLowerCase()))
  function change(i:number,action:'up'|'down'|'copy'|'trash'){
   const next=levels.slice()
   if(action==='copy'){
@@ -53,18 +56,20 @@ export function Atlas({modal,levels,current,open,test,replace}:Props){
    replace(next,dest)
   }
  }
- return <dialog className="atlas" ref={modal} aria-label="Campaign">
+ return <dialog className="atlas" ref={modal} aria-label="Campaign" onClose={()=>search('')}>
   <div className="panelTitle">Campaign · {levels.length} / {MAX_SCENES}
    <button aria-label="Close campaign" onClick={()=>modal.current?.close()}><Icon name="close"/></button>
   </div>
   <p>Each portal opens the next level. Select a landscape to edit that level.</p>
+  <input type="search" className="atlasSearch" placeholder="Find a level, world or block" aria-label="Find a level" value={filter} onChange={e=>search(e.target.value)}/>
   <div className="atlasList">
-   {levels.map((l,i)=><div className="atlasRow" key={i} data-current={i===current}>
+   {!matching.includes(true)&&<p>No levels match. Try a world name or a block like “bridge”.</p>}
+   {levels.map((l,i)=>matching[i]&&<div className="atlasRow" key={i} data-current={i===current}>
     <button className="openLevel" aria-label={'Open level '+(i+1)} onClick={()=>open(i)}>
      <Landscape world={l.world}/><span>{i+1}</span>
     </button>
     <div className="levelTitle">
-     <input aria-label={'Level '+(i+1)+' name'} maxLength={40} value={l.title} placeholder={'Level '+(i+1)}
+     <input aria-label={'Level '+(i+1)+' name'} maxLength={40} onFocus={()=>rename(i)} onBlur={()=>rename(null)} value={l.title} placeholder={'Level '+(i+1)}
       onChange={e=>replace(levels.map((part,n)=>n===i?{...part,title:e.target.value}:part),current)}/>
      <small>{l.world} · {l.steps.length} steps · {l.steps.reduce((n,b)=>n+gemCount(b),0)} gems</small>
     </div>
@@ -80,7 +85,10 @@ export function Atlas({modal,levels,current,open,test,replace}:Props){
    </div>)}
   </div>
   <div className="atlasFooter">
-   <button disabled={levels.length>=MAX_SCENES} onClick={()=>replace([...levels,{title:'',world:levels[current].world,steps:[]}],levels.length)}><Icon name="add"/>Add level</button>
+   <button disabled={levels.length>=MAX_SCENES} onClick={()=>{
+    search('');replace([...levels,{title:'',world:levels[current].world,steps:[]}],levels.length)
+    requestAnimationFrame(()=>modal.current?.querySelector<HTMLInputElement>('.atlasRow:last-child input')?.focus())
+   }}><Icon name="add"/>Add level</button>
    <button className="primary" onClick={()=>open(current)}>Edit level {current+1}</button>
   </div>
  </dialog>

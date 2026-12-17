@@ -11,3 +11,8 @@
 .runPad button{min-width:48px;min-height:48px;touch-action:none;font-size:18px;box-shadow:0 3px 0 #472337}
 .runPad button[data-control-active]{background:white;transform:translateY(3px)}
 @media(max-width:720px),(max-height:500px){.runPad span,.runBar b{display:none}.courseRun{font-size:12px;padding:6px;gap:4px}.runBar,.courseRun button{padding:5px 9px;gap:5px}.runPad{gap:4px}}
+.runFinish{max-width:min(92vw,460px);max-height:88dvh;overflow:auto;overflow-wrap:anywhere;top:50%;transform:translateY(-50%)}
+.runFinish small{color:#ffedc9;font-size:15px}
+.resumeGame{background:radial-gradient(ellipse at 50% 12%,#fff5ca 0 10%,transparent 10.2%),linear-gradient(#ff996b,#ffe3a3)}
+.runMessage,.runBar{max-width:100%;overflow-wrap:anywhere}
+@media(max-width:390px){.courseRun .runBar{gap:4px}.runBar span{width:100%;text-align:center}}

@@ -1,6 +1,6 @@
 import {createRoot} from 'react-dom/client'
 import {readFlow} from './model'
-import {Run} from './Run'
+import {ExportedGame} from './ExportedGame'
 const flow=readFlow(document.getElementById('flow')!.textContent!)
 document.title=flow.name
-createRoot(document.getElementById('app')!).render(<Run flow={flow}/>)
+createRoot(document.getElementById('app')!).render(<ExportedGame flow={flow}/>)

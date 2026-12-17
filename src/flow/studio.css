@@ -291,3 +291,17 @@
  .flowStudio .flowBottom .levelNav select{max-width:29vw}
  .flowStudio .levelBar .square,.flowStudio .newLevel{width:33px;padding:4px}
 }
+.flowStudio .sendStep{font-size:12px;margin-top:10px;color:#704166}
+.flowStudio .sendStep select{font-size:13px;padding:7px 9px}
+.flowStudio .saveSlots{margin:8px 0 14px;border-block:1px solid var(--line);padding:12px 0}
+.saveSlot{display:flex;align-items:center;gap:6px}
+.flowStudio .saveSlot button{width:auto;flex:none;padding:7px;font-size:12px}
+.flowStudio .saveSlot button:first-of-type{min-width:0;flex:1;align-items:stretch;flex-direction:column;text-align:left;gap:2px}
+.saveSlot b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.saveSlot small{color:var(--muted)}
+.atlas .atlasSearch{margin:0 0 10px}
+.atlas .atlasFooter{flex-wrap:wrap}
+.atlas .atlasFooter button{min-height:40px}
+.flowStudio .levelNav select{max-width:min(29vw,215px)}
+@media(max-width:990px){.flowStudio .levelNav select{max-width:145px}}
+@media(max-width:480px){.flowStudio .levelNav select{max-width:30vw}}

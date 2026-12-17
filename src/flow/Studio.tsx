@@ -1,3 +1,4 @@
+import {Saves} from './Saves'
 import {Play3D} from './Play3D'
 import {Atlas,Landscape,levelName} from './Atlas'
 import {MAX_SCENES} from '../core/scenes'
@@ -113,6 +114,13 @@ export function Studio(){
  }
  const tips=suggestions(f)
  const scroll=useRef(0)
+ useEffect(()=>{
+  const active=document.querySelector<HTMLElement>('.routeStrip button[aria-pressed=true]')
+  if(active&&active.parentElement){
+   const row=active.parentElement
+   row.scrollLeft+=active.getBoundingClientRect().left-row.getBoundingClientRect().left-row.clientWidth/2+active.offsetWidth/2
+  }
+ },[id,playing])
  useEffect(()=>{
   function shortcut(e:KeyboardEvent){
    if(playing!==null||menu.current?.open||atlas.current?.open||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return
@@ -348,7 +356,7 @@ export function Studio(){
  {levels.map((l,n)=><option key={n} value={n}>{n+1} / {levelCount} · {levelName(l,n)}</option>)}</select>
  <button aria-label={'Test level '+(currentLevel+1)} onClick={()=>run(currentLevel)}><Icon name="play" size={13}/>Test</button></div>:<span>{levelCount} level{levelCount===1?'':'s'}　·　{f.blocks.length} block{f.blocks.length===1?'':'s'}　·　{f.rules.length} rule{f.rules.length===1?'':'s'}</span>}
  <button className="mobileOnly primary" onClick={()=>{choose(null);show('library')}}>＋ Add {rules?'action':'block'}</button>
- <button className="desktopOnly" onClick={()=>{const fresh=example(true);replaceProject(fresh)}}>Start blank</button></div>
+ {levelCount===1&&<button className="desktopOnly" onClick={()=>{const fresh=example(true);replaceProject(fresh)}}>Start blank</button>}</div>
  </div>
  <div className="details">
  <div className="panelTitle">Game preview<button aria-label="Close settings" className="mobileOnly" onClick={()=>show('')}><Icon name="close"/></button></div>
@@ -366,6 +374,17 @@ export function Studio(){
  {(['gems','crate','bonus','wall','switch'].includes(item.kind))&&<label>Lane<select value={item.lane} onChange={e=>update({lane:+e.target.value})}><option value="-1">Left</option><option value="0">Center</option><option value="1">Right</option></select></label>}
  {rules&&<Range label="Minimum score" min={0} max={1000} value={item.minimum} set={minimum=>update({minimum})}/>}
  <p>{hints[item.kind]}</p>
+ {!rules&&levelCount>1&&<label className="sendStep">Copy step to another level
+ <select value="" onChange={e=>{
+  if(!e.target.value)return
+  const target=+e.target.value
+  const copy={...item,id:crypto.randomUUID()}
+  const next=levels.map((l,n)=>n===target?{...l,steps:[...l.steps,copy]}:l)
+  replaceLevels(next,target);reveal(copy.id);notify('Copied to level '+(target+1))
+ }}>
+ <option value="">Choose a level…</option>
+ {levels.map((l,n)=>n!==currentLevel&&<option key={n} value={n} disabled={l.steps.length>=24}>{n+1} · {levelName(l,n)}{l.steps.length>=24?' (full)':''}</option>)}
+ </select></label>}
  <div className="arrange">{(['up','down','copy','trash'] as const).map((name,n)=><button key={name} aria-label={['Move up','Move down','Duplicate block','Remove block'][n]} disabled={n===0&&i===0||n===1&&i===list.length-1}
  onClick={()=>{if(n<2)place(item,n===0?i-1:i+2);else if(n===2)place({...item,id:crypto.randomUUID()},i+1);else{changeList(list.filter(b=>b!==item));select(list[i+1]?.id??list[i-1]?.id??'start');choose(null)}}}><Icon name={name}/></button>)}</div>
  </>:<><b>Game settings</b><Range label="Lives" min={1} max={9} value={f.lives} set={lives=>edit({lives})}/>
@@ -386,6 +405,7 @@ export function Studio(){
  <button className="primary" disabled={busy} onClick={()=>void download()}><Icon name="download"/>Download playable game</button>
  <button onClick={()=>downloadJson(f,'game.flow.json')}>Save editable flow</button>
  <button onClick={()=>file.current?.click()}>Open saved flow</button>
+ <Saves flow={f} open={replaceProject} notify={notify}/>
  <div className="arrange">{[true,false].map(blank=><button key={String(blank)} onClick={()=>{const next=example(blank);replaceProject(next)}}>{blank?'New blank game':'Try example'}</button>)}</div>
  <button onClick={()=>{const next=challenge();replaceProject(next);changeTab('rules');select(next.rules[1].id)}}>Try Dusk Dash · branching rules</button>
  <button className="trailDemo" onClick={()=>{const next=expedition(f);replaceProject(next)}}><Landscape world="Maple"/>Try The Sunstone Trail · 6 levels</button>
