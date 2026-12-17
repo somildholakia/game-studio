@@ -58,7 +58,7 @@ export function Play3D({flow,initialLevel,close,fallback}:Props){
  return <div className="courseRun">
  <canvas aria-label="3D game" ref={canvas} tabIndex={0}/>
  <div className="runBar">
- <b>{flow.name} · {index+1}/{levels.length}</b>
+ <b>{flow.chapters?.[index]?.title.trim()||flow.name} · {index+1}/{levels.length}</b>
  {hud&&!failed&&<>
  <span>♥ {hud.livesRemaining}　◆ {hud.collected}/{hud.total}　{hud.score} pts{hud.elapsedSeconds!==undefined?'　'+hud.elapsedSeconds+'s':''}</span>
  {!done&&<button onClick={toggle}>{paused?'Resume':'Pause'}</button>}

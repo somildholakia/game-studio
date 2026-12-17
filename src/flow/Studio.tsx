@@ -1,9 +1,11 @@
 import {Play3D} from './Play3D'
-import {addBuild,builds,suggestions,type Build} from './guide'
+import {Atlas,Landscape,levelName} from './Atlas'
+import {MAX_SCENES} from '../core/scenes'
+import {addBuild,expedition,builds,suggestions,type Build} from './guide'
 import {stageCopy} from './Transfer'
 import {Fragment,useEffect,useRef,useState,type PointerEvent} from 'react'
 import {RuleCanvas,outcome} from './RuleCanvas'
-import {activities,challenge,block,compileFlow,effects,events,example,insert,readFlow,worlds,type Block,type Flow,type Kind} from './model'
+import {gemCount,maxFileBytes,joinLevels,splitLevels,type Level,activities,challenge,block,compileFlow,effects,events,example,insert,readFlow,worlds,type Block,type Flow,type Kind} from './model'
 import {start,commit,undo,redo} from '../core/history'
 import {downloadJson,downloadProjectJson} from '../editor/projectDownload'
 import {downloadGame} from '../core/exportGame'
@@ -15,6 +17,13 @@ import './run.css'
 
 const key='studio:flow:1'
 const hints:Record<Kind,string>={
+ bonus:'Run through the gold ring to earn points once. You can skip it and still finish.',
+ wander:'Catch the gem as it moves from side to side. It counts toward gates and the portal.',
+ switch:'Step on the gold pad to open its blue door. Choose a lane for the pad.',
+ wall:'A tall wall blocks one lane. Steer around it.',
+ lava:'Jump over the glowing strip. Touching it costs a life.',
+ ferry:'Wait at the edge for the raft. Step on, release forward and ride to the other side.',
+ tunnel:'A shaded arch with solid columns. Run through the center.',
  gems:'The portal opens after you collect every gem in this level.',
  save:'If you fall, restart here with the gems and points you had when you crossed.',
  gate:'The gate opens after you collect all gems placed before it in this level.',
@@ -30,7 +39,7 @@ const hints:Record<Kind,string>={
  win:'Finish the level early, even if gems remain.',
  lose:'Stop the run when the condition is met.'
 }
-const groups:[string,Kind[]][]=[['Collect & progress',['gems','save','gate']],['Obstacles',['jump','gap','patrol','crate']],['Story & levels',['note','level']]]
+const groups:[string,Kind[]][]=[['Collect & progress',['gems','wander','save','gate','switch','bonus']],['Obstacles',['jump','gap','patrol','crate','wall','lava','ferry']],['Story & levels',['note','tunnel','level']]]
 function icon(name:SymbolName){
  return <span className={'badge b-'+name}><Icon name={name} size={21}/></span>
 }
@@ -41,6 +50,10 @@ function load(){
 function describe(b:Block,gems:number){
  if(effects.includes(b.kind))return 'When '+events[b.event].toLowerCase()+(b.event==='second'?' ('+b.after+'s)':'')+(b.minimum?' · score ≥ '+b.minimum:'')
  switch(b.kind){
+  case 'bonus':return '+'+b.n+' points · '+['Left','Center','Right'][b.lane+1]+' lane'
+  case 'tunnel':return 'Pass through the center'
+  case 'lava':return ['Narrow','Medium','Wide'][b.n-1]+' strip'
+  case 'wander':case 'ferry':return 'Round trip · '+b.n+'s'
   case 'gems':return b.n+(b.n===1?' gem':' gems')+' · '+['Left','Center','Right'][b.lane+1]+' lane'
   case 'patrol':return 'Crosses the trail every '+b.n/2+'s'
   case 'jump':return ['Low','Medium','High'][b.n-1]+' hurdle'
@@ -56,7 +69,7 @@ export function Studio(){
  const [boot]=useState(load)
  const [history,set]=useState(()=>start(boot.data)),f=history.present
  const [tab,switchTab]=useState<'blocks'|'rules'>('blocks')
- const [id,select]=useState(f.blocks[0]?.id??'start')
+ const [id,select]=useState(splitLevels(f)[0].steps[0]?.id??'start')
  const [drawer,show]=useState<''|'library'|'settings'>('')
  const [use3D,mode]=useState(false)
  const [playing,play]=useState<number|null>(null),[saved,save]=useState(boot.ok)
@@ -68,33 +81,78 @@ export function Studio(){
  const [hover,mark]=useState<number|null>(null)
  const touch=useRef<{pointer:number;x:number;y:number;b:Block;when?:Block['event'];build?:Build;active:boolean}|null>(null)
  const ghost=useRef<HTMLDivElement>(null)
- const rules=tab==='rules',list=f[tab],i=list.findIndex(b=>b.id===id),item=list[i]
+ const atlas=useRef<HTMLDialogElement>(null)
+ const [levelIndex,go]=useState(0)
+ const levels=splitLevels(f),levelCount=levels.length
+ const currentLevel=Math.min(levelIndex,levelCount-1),level=levels[currentLevel]
+ const rules=tab==='rules',list=rules?f.rules:level.steps,i=list.findIndex(b=>b.id===id),item=list[i]
  const dest=slot??list.length
- const currentLevel=rules?0:list.slice(0,i<0?0:i+1).filter(b=>b.kind==='level').length
- const starts=['start',...f.blocks.filter(b=>b.kind==='level').map(b=>b.id)]
- const levelCount=starts.length
+ const [kitsOnly,browseKits]=useState(false)
+ function navigate(n:number){
+  go(n);switchTab('blocks');select(levels[n].steps[0]?.id??'start')
+  show('');choose(null);search('');browseKits(false);atlas.current?.close()
+  stage.current?.scrollTo(0,0)
+ }
+ function replaceLevels(next:Level[],n:number){
+  edit(joinLevels(f,next));go(n);choose(null)
+  if(!rules&&next[n].steps!==level.steps)select(next[n].steps[0]?.id??'start')
+ }
+ function patchLevel(patch:Partial<Level>){
+  edit(joinLevels(f,levels.map((l,n)=>n===currentLevel?{...l,...patch}:l)))
+ }
+ function changeList(next:Block[]){
+  if(rules)edit({rules:next})
+  else patchLevel({steps:next})
+ }
+ function splitHere(at:number){
+  if(levelCount>=MAX_SCENES){notify('This campaign already has 32 levels.');return}
+  const next=levels.slice()
+  next.splice(currentLevel,1,{...level,steps:list.slice(0,at)},{title:'',world:level.world,steps:list.slice(at)})
+  replaceLevels(next,currentLevel+1)
+  show('');search('');browseKits(false);stage.current?.scrollTo(0,0)
+ }
  const tips=suggestions(f)
  const scroll=useRef(0)
+ useEffect(()=>{
+  function shortcut(e:KeyboardEvent){
+   if(playing!==null||menu.current?.open||atlas.current?.open||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return
+   if(e.key==='Escape'){show('');choose(null);search('')}
+   if(e.key==='/'&&!e.ctrlKey&&!e.metaKey){
+    e.preventDefault();show('library')
+    requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('.searchBar input')?.focus())
+   }
+   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){
+    e.preventDefault();set(e.shiftKey?redo:undo);choose(null)
+   }
+  }
+  window.addEventListener('keydown',shortcut)
+  return ()=>window.removeEventListener('keydown',shortcut)
+ },[playing])
  function reveal(target:string){
   select(target);choose(null);show('')
   requestAnimationFrame(()=>document.getElementById('step-'+target)?.scrollIntoView({block:'nearest'}))
  }
  function addSet(k:Build,at:number){
   try{
-   const {blocks,first}=addBuild(f,k,at)
-   edit({blocks});reveal(first.id);notify('Added 3 steps. Select any step to change it.')
+   const {blocks,first}=addBuild({...f,blocks:list},k,at)
+   changeList(blocks);reveal(first.id);notify('Added 3 steps. Select any step to change it.')
   }catch(e){notify((e as Error).message)}
  }
  function tip(b:Block){
   const t=tips.get(b.id)
   if(!t)return null
   return <div className="flowTip"><span>{t.why}</span><button onClick={()=>{
-   try{edit(t.fix());notify('Updated your flow. Use Undo to go back.')}
+   try{const next=t.fix();edit(next)
+    if(next.blocks.length>f.blocks.length){
+     const index=next.blocks.findIndex(b=>!f.blocks.includes(b))
+     go(next.blocks.slice(0,index).filter(b=>b.kind==='level').length)
+    }
+    notify('Updated your flow. Use Undo to go back.')}
    catch(e){notify((e as Error).message)}
   }}>{t.label}</button></div>
  }
  function run(level:number,webgl=false){
-  mode(webgl)
+  atlas.current?.close();mode(webgl)
   scroll.current=stage.current?.scrollTop??0
   play(level);show('')
  }
@@ -108,13 +166,15 @@ export function Studio(){
   return ()=>clearTimeout(timer)
  },[alert])
  const edit=(patch:Partial<Flow>)=>set(h=>commit(h,{...h.present,...patch}))
- const update=(patch:Partial<Block>)=>edit({[tab]:list.map(b=>b.id===id?{...b,...patch}:b)})
- function resetUI(next:Flow){
-  switchTab('blocks');select(next.blocks[0]?.id??'start');choose(null);search('');show('');menu.current?.close()
+ const update=(patch:Partial<Block>)=>changeList(list.map(b=>b.id===id?{...b,...patch}:b))
+ function replaceProject(next:Flow){
+  set(h=>commit(h,next))
+  go(0);browseKits(false);stage.current?.scrollTo(0,0);switchTab('blocks');select(splitLevels(next)[0].steps[0]?.id??'start');choose(null);search('');show('');menu.current?.close()
  }
  function place(b:Block,at:number){
   try{
-   edit({[tab]:insert(list,b,at)})
+   if(b.kind==='level'){splitHere(at);return}
+   changeList(insert(list,b,at))
    select(b.id);choose(null);show(rules&&!list.includes(b)?'settings':'');mark(null)
    requestAnimationFrame(()=>document.getElementById('step-'+b.id)?.scrollIntoView({block:'nearest'}))
   }catch(e){notify((e as Error).message)}
@@ -187,10 +247,10 @@ export function Studio(){
   target.addEventListener('click',ev=>{ev.stopPropagation();ev.preventDefault()},{once:true,capture:true,signal:AbortSignal.timeout(250)})
  }
  function connector(n:number){
-  return <div className={'wire '+(hover===n||slot===n?'target':'')}><button aria-label={'Insert at position '+(n+1)} onClick={()=>{choose(slot===n?null:n);show('library');search('')}}><Icon name="add" size={14}/></button></div>
+  return <div className={'wire '+(hover===n||slot===n?'target':'')}><button aria-label={'Insert at position '+(n+1)} onClick={()=>{choose(slot===n?null:n);show('library');search('');browseKits(false)}}><Icon name="add" size={14}/></button></div>
  }
  function changeTab(next:typeof tab){
-  switchTab(next);select(f[next][0]?.id??'start');choose(null);search('');show('');stage.current?.scrollTo(0,0)
+  browseKits(false);switchTab(next);select((next==='blocks'?level.steps:f.rules)[0]?.id??'start');choose(null);search('');show('');stage.current?.scrollTo(0,0)
  }
  async function download(webgl=false){
   wait(true);menu.current?.close()
@@ -198,14 +258,15 @@ export function Studio(){
   catch(e){notify(String(e))}finally{wait(false)}
  }
  async function open(file:File){
-  try{if(file.size>50000)throw Error('Choose a smaller flow file')
-   const next=readFlow(await file.text());edit(next);resetUI(next)
-  }catch(e){notify('Cannot open file. Choose a saved .flow.json file.')}
+  try{if(file.size>maxFileBytes)throw Error('Choose a smaller flow file')
+   const next=readFlow(await file.text());replaceProject(next)
+  }catch(e){notify('Cannot open flow. '+(e as Error).message)}
  }
  const palette:[string,Kind[]][]=rules?[['Actions',effects]]:groups
- const matches=palette.map(([name,kinds])=>({name,kinds:kinds.filter(k=>activities[k][0].toLowerCase().includes(query.trim().toLowerCase()))})).filter(g=>g.kinds.length)
+ const matches=(!rules&&kitsOnly&&!query?[]:palette).map(([name,kinds])=>({name,kinds:kinds.filter(k=>activities[k][0].toLowerCase().includes(query.trim().toLowerCase()))})).filter(g=>g.kinds.length)
  const triggers=(Object.keys(events) as Block['event'][]).filter(k=>events[k].toLowerCase().includes(query.trim().toLowerCase()))
  const kits=rules?[]:(Object.keys(builds) as Build[]).filter(k=>(builds[k].label+' '+builds[k].hint).toLowerCase().includes(query.trim().toLowerCase()))
+ const visibleKits=!kitsOnly&&!query?kits.filter(k=>['treasure','leap','slalom'].includes(k)):kits
  const current=item?activities[item.kind]:null
  let gems=0
  function exitGame(){
@@ -214,7 +275,12 @@ export function Studio(){
  if(playing!==null)return use3D?<Play3D flow={f} initialLevel={playing} close={exitGame} fallback={level=>{mode(false);play(level)}}/>:<Run flow={f} initialLevel={playing} close={exitGame}/>
  return <div className="flowStudio">
  <div className="flowTop">
- <div className="wordmark"><span><Icon name="level" size={25}/></span>Game Studio</div>
+ <div className="wordmark"><svg width="42" height="40" viewBox="0 0 44 42" aria-hidden="true">
+ <path fill="#ea6028" d="M2 3L16 9Q22 7 28 9L42 3L39 23Q37 33 22 40Q7 33 5 23Z"/>
+ <path fill="#fff3d2" d="M5 21Q16 20 22 31Q28 20 39 21Q39 33 22 40Q5 33 5 21"/>
+ <path fill="#752f37" d="M6 8L13 12L7 16ZM38 8L31 12L37 16Z"/>
+ <path stroke="#402639" strokeLinecap="round" strokeWidth="3.5" d="M14 20v2M30 20v2M20 31h4l-2 2Z"/>
+ </svg>Game Studio</div>
  <button className="projectName" onClick={()=>menu.current?.showModal()}><Icon name="folder"/><b>{f.name||'My game'}</b><Icon name="down" size={14}/></button>
  <span className="persist">{saved?'✓ Saved here':'Unsaved · download flow'}</span>
  <div className="spacer"/>
@@ -225,13 +291,16 @@ export function Studio(){
  <button className="primary" ref={runButton} onClick={()=>run(0)}><Icon name="play" size={16}/>Play</button>
  </div>
  <div className={'flowLayout drawer-'+drawer}>
- <div className="shelf">
- <div className="panelTitle">{rules?'Rule blocks':'Blocks'}<button className="mobileOnly" onClick={()=>show('')} aria-label="Close blocks"><Icon name="close"/></button></div>
+ <div className="shelf" key={tab}>
+ <div className="panelTitle">{rules?'Rule blocks':'Block library'}<button className="mobileOnly" onClick={()=>show('')} aria-label="Close blocks"><Icon name="close"/></button></div>
  <div className="searchBar"><Icon name="search"/><input type="search" placeholder={'Find a block'} aria-label="Find blocks" value={query} onChange={e=>search(e.target.value)}/></div>
+ {!rules&&!query&&<div className="libraryTabs">
+ <button aria-pressed={!kitsOnly} onClick={()=>browseKits(false)}>All blocks</button>
+ <button aria-pressed={kitsOnly} onClick={()=>browseKits(true)}>Kits · {kits.length}</button></div>}
  {slot!==null&&<button className="insertNote" onClick={()=>{choose(null);show('')}}>Insert at step {slot+1} <Icon name="close" size={15}/></button>}
  {!kits.length&&!matches.length&&(!rules||!triggers.length)&&<p>No matches. Try a shorter name.</p>}
- {!!kits.length&&<><h3>Quick builds</h3>
- {kits.map(k=><button key={k} className={'brick kit kit-'+k} {...draggable(()=>block('gems'),undefined,k)} onClick={()=>addSet(k,dest)}>
+ {!!visibleKits.length&&<><h3>Quick builds</h3>
+ {visibleKits.map(k=><button key={k} className={'brick kit kit-'+k} {...draggable(()=>block('gems'),undefined,k)} onClick={()=>addSet(k,dest)}>
  {icon(builds[k].icon)}<span>{builds[k].label}<small>{builds[k].hint}</small></span>{handle()}</button>)}</>}
  {matches.map(group=><Fragment key={group.name}><h3>{group.name}</h3>
  {group.kinds.map(k=><button key={k} className="brick" {...draggable(()=>block(k))} onClick={()=>place(block(k),dest)}>
@@ -242,10 +311,19 @@ export function Studio(){
  </div>
  <div className="flowMid">
  <div className="modeBar">
+ <button className="atlasBtn" onClick={()=>{show('');atlas.current?.showModal()}} aria-label="Campaign"><Icon name="map"/><span>Campaign</span></button>
  <div className="switches"><button aria-pressed={!rules} onClick={()=>changeTab('blocks')}><Icon name="route"/>Level flow</button>
  <button aria-pressed={rules} onClick={()=>changeTab('rules')}><Icon name="rules"/>Game rules</button></div>
  <button className="mobileOnly square" onClick={()=>show('settings')} aria-label="Open settings"><Icon name="edit"/></button>
  </div>
+ {!rules&&<div className="levelBar">
+ <button className="landscapeBtn" onClick={()=>atlas.current?.showModal()} aria-label="Manage levels"><Landscape world={level.world}/></button>
+ <div className="currentTitle"><small>{levelCount>1?'Level '+(currentLevel+1)+' of '+levelCount:level.world} · {list.length} / 24 steps</small>
+ <button onClick={()=>atlas.current?.showModal()}>{levelName(level,currentLevel)} <Icon name="edit" size={14}/></button></div>
+ {levelCount>1&&<><button className="square" aria-label="Previous level" disabled={!currentLevel} onClick={()=>navigate(currentLevel-1)}><Icon name="left"/></button>
+ <button className="square" aria-label="Following level" disabled={currentLevel===levelCount-1} onClick={()=>navigate(currentLevel+1)}><Icon name="right"/></button></>}
+ <button className="newLevel" aria-label="Add a level" title="Add a level" disabled={levelCount>=MAX_SCENES} onClick={()=>splitHere(list.length)}><Icon name="add"/><span>Level</span></button>
+ </div>}
  <div className="flowCanvas" ref={stage}>
  <div className="rail">
  <p className="intro">{rules?'Drop an event on a rule or an action on a branch.':<><span className="desktopOnly">Drag blocks between steps or click a block to add it.</span><span className="mobileOnly">Tap + to insert a block. Drag its handle to move it.</span></>}</p>
@@ -254,27 +332,30 @@ export function Studio(){
  {list.map((b,n)=>{
   if(rules)return <Fragment key={b.id}><RuleCanvas item={b} number={n+1} selected={id===b.id} drag={draggable(()=>b)} pick={()=>{select(b.id);choose(null);show('settings')}} update={patch=>setRule(b,patch)}/>{tip(b)}{connector(n+1)}</Fragment>
   if(b.kind==='level')gems=0
-  if(b.kind==='gems')gems+=b.n
+  gems+=gemCount(b)
   return <Fragment key={b.id}><button data-row id={'step-'+b.id} {...draggable(()=>b)} aria-pressed={id===b.id}
-  className="flowCard" onClick={()=>{select(b.id);choose(null);show('settings')}}>
+  className={"flowCard kind-"+b.kind} onClick={()=>{select(b.id);choose(null);show('settings')}}>
   {handle()}{icon(b.kind)}<span><b>{activities[b.kind][0]}{b.kind==='points'?'  +'+b.n:''}</b>
   <small>{describe(b,gems)}</small></span><span className="number">{String(n+1).padStart(2,'0')}</span></button>
   {tip(b)}{connector(n+1)}</Fragment>
  })}
  {!list.length&&<button className="emptySlot" onClick={()=>{show('library');choose(0);search('');requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('.searchBar input')?.focus())}}>＋ Add your first {rules?'action':'block'}</button>}
- <div className="cap end">{icon(rules?'save':'finish')}{rules?'Continue playing':'Reach the portal'}</div>
+ <div className="cap end">{icon(rules?'save':'finish')}{rules?'Continue playing':currentLevel+1<levelCount?'Portal to level '+(currentLevel+2):'Reach the portal'}</div>
  </div></div>
  <div className="flowBottom">
  {!rules&&levelCount>1?<div className="levelNav">
- <select aria-label="Go to level" value={currentLevel} onChange={e=>{const index=+e.target.value;reveal(starts[index]);if(index===0)stage.current?.scrollTo(0,0)}}>
- {starts.map((target,n)=><option key={target} value={n}>Level {n+1} of {levelCount}</option>)}</select>
+ <select aria-label="Go to level" value={currentLevel} onChange={e=>navigate(+e.target.value)}>
+ {levels.map((l,n)=><option key={n} value={n}>{n+1} / {levelCount} · {levelName(l,n)}</option>)}</select>
  <button aria-label={'Test level '+(currentLevel+1)} onClick={()=>run(currentLevel)}><Icon name="play" size={13}/>Test</button></div>:<span>{levelCount} level{levelCount===1?'':'s'}　·　{f.blocks.length} block{f.blocks.length===1?'':'s'}　·　{f.rules.length} rule{f.rules.length===1?'':'s'}</span>}
  <button className="mobileOnly primary" onClick={()=>{choose(null);show('library')}}>＋ Add {rules?'action':'block'}</button>
- <button className="desktopOnly" onClick={()=>{const fresh=example(true);edit(fresh);resetUI(fresh)}}>Start blank</button></div>
+ <button className="desktopOnly" onClick={()=>{const fresh=example(true);replaceProject(fresh)}}>Start blank</button></div>
  </div>
  <div className="details">
  <div className="panelTitle">Game preview<button aria-label="Close settings" className="mobileOnly" onClick={()=>show('')}><Icon name="close"/></button></div>
- <button className="picture" aria-label={'Play from level '+(currentLevel+1)} onClick={()=>run(currentLevel)}><Picture flow={f} level={currentLevel} focus={item?.id}/><span>Level {currentLevel+1}</span></button>
+ <button className="picture" aria-label={'Play from level '+(currentLevel+1)} onClick={()=>run(currentLevel)}><Picture flow={f} level={currentLevel} focus={item?.id}/><span><Icon name="play" size={12}/> Test level {currentLevel+1}</span></button>
+ {!rules&&level.steps.length>1&&<div className="routeStrip" aria-label="Jump to step">
+ {level.steps.map((step,n)=><button key={step.id} className={'b-'+step.kind} aria-label={'Go to step '+(n+1)} title={activities[step.kind][0]} aria-pressed={step.id===id} onClick={()=>reveal(step.id)}><Icon name={step.kind} size={17}/></button>)}
+ </div>}
  <div className="settings">
  {item&&current?<><div className="settingsTitle">{icon(item.kind)}<b>{current[0]}</b></div>
  {rules&&<label>When<select value={item.event} onChange={e=>update({event:e.target.value as Block['event']})}>
@@ -282,18 +363,19 @@ export function Studio(){
  {rules&&item.event==='second'&&<Range label="After (seconds)" min={1} max={300} value={item.after} set={after=>update({after})}/>}
  {current.length>1&&<Range label={current[1]!} min={current[2]!} max={current[3]!} value={item.n} set={n=>update({n})}/>}
  {(item.kind==='note'||item.kind==='say')&&<label>Message<input value={item.text} maxLength={100} onChange={e=>update({text:e.target.value})}/></label>}
- {(item.kind==='gems'||item.kind==='crate')&&<label>Lane<select value={item.lane} onChange={e=>update({lane:+e.target.value})}><option value="-1">Left</option><option value="0">Center</option><option value="1">Right</option></select></label>}
+ {(['gems','crate','bonus','wall','switch'].includes(item.kind))&&<label>Lane<select value={item.lane} onChange={e=>update({lane:+e.target.value})}><option value="-1">Left</option><option value="0">Center</option><option value="1">Right</option></select></label>}
  {rules&&<Range label="Minimum score" min={0} max={1000} value={item.minimum} set={minimum=>update({minimum})}/>}
  <p>{hints[item.kind]}</p>
  <div className="arrange">{(['up','down','copy','trash'] as const).map((name,n)=><button key={name} aria-label={['Move up','Move down','Duplicate block','Remove block'][n]} disabled={n===0&&i===0||n===1&&i===list.length-1}
- onClick={()=>{if(n<2)place(item,n===0?i-1:i+2);else if(n===2)place({...item,id:crypto.randomUUID()},i+1);else{edit({[tab]:list.filter(b=>b!==item)});select(list[i+1]?.id??list[i-1]?.id??'start');choose(null)}}}><Icon name={name}/></button>)}</div>
+ onClick={()=>{if(n<2)place(item,n===0?i-1:i+2);else if(n===2)place({...item,id:crypto.randomUUID()},i+1);else{changeList(list.filter(b=>b!==item));select(list[i+1]?.id??list[i-1]?.id??'start');choose(null)}}}><Icon name={name}/></button>)}</div>
  </>:<><b>Game settings</b><Range label="Lives" min={1} max={9} value={f.lives} set={lives=>edit({lives})}/>
  <Range label="Running speed" min={4} max={8} value={f.speed} set={speed=>edit({speed})}/></>}
  </div>
- <div className="worlds"><h3>World</h3>{(Object.keys(worlds) as Flow['world'][]).map(w=><button key={w} aria-pressed={w===f.world} onClick={()=>edit({world:w})}><span style={{background:'linear-gradient(155deg,'+worlds[w][0]+' 48%,'+worlds[w][2]+' 49%)'}}/>{w}</button>)}</div>
+ <div className="worlds"><h3>Level world</h3>{(Object.keys(worlds) as Flow['world'][]).map(w=><button key={w} aria-pressed={w===level.world} onClick={()=>patchLevel({world:w})}><Landscape world={w}/>{w}</button>)}</div>
  {item&&<button className="configure" onClick={()=>select('start')}>Edit speed & lives</button>}
  </div>
  </div>
+ <Atlas modal={atlas} levels={levels} current={currentLevel} open={navigate} test={run} replace={replaceLevels}/>
  <div ref={ghost} hidden className="ghost"/>
  {alert&&!menu.current?.open&&<div role="alert" className="toast">{alert}</div>}
  <input ref={file} hidden type="file" accept=".json" onChange={e=>{const data=e.target.files?.[0];if(data)void open(data);e.target.value=''}}/>
@@ -304,8 +386,9 @@ export function Studio(){
  <button className="primary" disabled={busy} onClick={()=>void download()}><Icon name="download"/>Download playable game</button>
  <button onClick={()=>downloadJson(f,'game.flow.json')}>Save editable flow</button>
  <button onClick={()=>file.current?.click()}>Open saved flow</button>
- <div className="arrange">{[true,false].map(blank=><button key={String(blank)} onClick={()=>{const next=example(blank);edit(next);resetUI(next)}}>{blank?'New blank game':'Try example'}</button>)}</div>
- <button onClick={()=>{const next=challenge();edit(next);resetUI(next);changeTab('rules');select(next.rules[1].id)}}>Try Dusk Dash · branching rules</button>
+ <div className="arrange">{[true,false].map(blank=><button key={String(blank)} onClick={()=>{const next=example(blank);replaceProject(next)}}>{blank?'New blank game':'Try example'}</button>)}</div>
+ <button onClick={()=>{const next=challenge();replaceProject(next);changeTab('rules');select(next.rules[1].id)}}>Try Dusk Dash · branching rules</button>
+ <button className="trailDemo" onClick={()=>{const next=expedition(f);replaceProject(next)}}><Landscape world="Maple"/>Try The Sunstone Trail · 6 levels</button>
  <details><summary>Advanced 3D tools</summary>
  <p>Export an independent copy for the 3D editor. Changes there stay separate from your flow.</p>
  <button onClick={()=>{try{stageCopy(f)}catch{notify("Session storage unavailable. Download the 3D project instead.")}}}>Edit a 3D copy</button>

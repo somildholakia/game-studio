@@ -3,17 +3,17 @@ import {createAudio,type Cue} from '../runtime/audio'
 import {begin,advance,compileWorld} from '../runtime/simulation'
 import {bindTouchControls,type Control} from '../runtime/controls'
 import {campaign} from '../core/scenes'
-import {compileFlow,type Flow} from './model'
+import {compileFlow,previewLevel,type Flow} from './model'
 import {draw} from './landscape'
 
 export function Picture({flow,level=0,focus}:{flow:Flow;level?:number;focus?:string}){
  const canvas=useRef<HTMLCanvasElement>(null)
  useEffect(()=>{
   const positions=new Map<string,number>()
-  const project=campaign(compileFlow(flow,positions))[level]??compileFlow(flow)
+  const project=previewLevel(flow,level,positions)
   const view=canvas.current!,state=begin(project)
   state.position=[0,.8,positions.get(focus??'')??0]
-  const paint=()=>draw(view,project,state,flow.world,0)
+  const paint=()=>draw(view,project,state,flow.chapters?.[level]?.world??flow.world,0)
   const observer=new ResizeObserver(paint)
   observer.observe(view);paint()
   return ()=>observer.disconnect()
@@ -58,7 +58,7 @@ export function Run({flow,initialLevel=0,close}:{flow:Flow;initialLevel?:number;
   window.addEventListener('blur',blur)
   window.addEventListener('keydown',keydown)
   window.addEventListener('keyup',keyup)
-  const paint=()=>draw(view,project,state,flow.world,stride)
+  const paint=()=>draw(view,project,state,flow.chapters?.[index]?.world??flow.world,stride)
   const resize=new ResizeObserver(paint);resize.observe(view)
   function tick(now:number){
    const delta=Math.min(.1,(now-last)/1000);last=now
@@ -88,7 +88,7 @@ export function Run({flow,initialLevel=0,close}:{flow:Flow;initialLevel?:number;
  const done=hud.won||hud.lost,more=hud.won&&index+1<levels.length
  return <div className="courseRun">
  <canvas tabIndex={0} aria-label="Playing your game" ref={canvas}/>
- <div className="runBar"><b>{flow.name} · {index+1}/{levels.length}</b>
+ <div className="runBar"><b>{flow.chapters?.[index]?.title.trim()||flow.name} · {index+1}/{levels.length}</b>
  <span>♥ {hud.lives}　◆ {hud.gems}/{project.entities.filter(e=>e.role==='collectible').length}　{hud.score} pts　{hud.seconds}s</span>
  {!done&&<button onClick={toggle}>{paused?'Resume':'Pause'}</button>}
  <button onClick={()=>reset(index)}>Restart</button>

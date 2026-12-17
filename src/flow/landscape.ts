@@ -78,6 +78,10 @@ export function draw(canvas:HTMLCanvasElement,project:Project,state:GameState,th
    poly('#ffda38',[0,-.46],[.36,-.07],[0,.1],[-.36,-.07])
    poly('#fffbd5',[0,-.46],[-.1,-.04],[-.36,-.07])
    poly('#ffab15',[-.36,-.07],[0,.1],[0,.47])
+  }else if(e.name==='Bonus ring'){
+   c.lineWidth=.23;c.strokeStyle='#d86918';c.beginPath();c.arc(0,0,.86,0,Math.PI*2);c.stroke()
+   c.lineWidth=.14;c.strokeStyle='#ffe670';c.stroke()
+   poly('#fff5aa',[0,-.41],[.1,-.1],[.38,0],[.1,.1],[0,.42],[-.1,.1],[-.38,0],[-.1,-.1])
   }else if(e.role==='goal'){
    c.lineWidth=.39;c.strokeStyle='#157763';c.beginPath();c.arc(0,0,1,0,Math.PI*2);c.stroke()
    c.lineWidth=.17;c.strokeStyle='#87ffcf';c.stroke()
@@ -85,7 +89,7 @@ export function draw(canvas:HTMLCanvasElement,project:Project,state:GameState,th
    oval(0,0,.87,1.07,e.color);oval(.12,.23,.78,.86,'#3e294526')
    oval(-.28,-.46,.45,.42,'#ffffc332')
    for(const s of [-1,1])oval(.46*s,.23*s,.116,.116,e.color===leaf?'#ffc16d':'#ffe593')
-  }else if(e.role==='hazard'){
+  }else if(e.role==='hazard'&&e.kind==='sphere'){
    oval(0,0,.55,.54,e.color);oval(0,.04,.46,.27,'#491f39')
    for(const s of [-1,1])oval(.18*s,.04,.07,.11,'#fff7a4')
   }else if(e.role==='player'){
@@ -106,9 +110,17 @@ export function draw(canvas:HTMLCanvasElement,project:Project,state:GameState,th
    c.restore()
    if(e.gate&&z<pz)continue
    cuboid(x,y,z,sx*.75,sy*.75,sz*.75,e.color)
+   if(e.name==='Ferry'||e.name==='Lava'||e.name==='Switch pad'){
+    const a=sx*.75,t=sz*.75,top=y+sy*.75+.001
+    const fill=e.name==='Lava'?'#ffcb29':e.name==='Ferry'?'#9fe5cd':'#ffed95'
+    for(let i=-2;i<=2;i++){
+     const l=x+i*a*.37,r=l+.09
+     poly(fill,projectPoint(l,top,z-t),projectPoint(r,top,z-t),projectPoint(r,top,z+t),projectPoint(l,top,z+t))
+    }
+   }
    if(e.gate){
     c.fillStyle='white';c.font='bold '+Math.max(9,k*.38)+'px system-ui';c.textAlign='center'
-    c.fillText('◆ '+e.gate.value,u,v)
+    c.fillText(e.name==='Switch door'?'Step on the gold pad':'◆ '+e.gate.value,u,v)
    }
    continue
   }
